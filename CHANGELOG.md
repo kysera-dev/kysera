@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.3] - 2026-12-12
+
+_Packages: audit, cli, core, dal, debug, dialects, executor, infra, migrations, repository, rls, soft-delete, testing, timestamps · [v0.10.2...v0.10.3](https://github.com/kysera-dev/kysera/compare/v0.10.2...v0.10.3)_
+
+### 🐛 Bug Fixes
+
+- **cli:** refresh observed circuit breaker state and await watch shutdown (e662194)
+- **cli:** require explicit consent and preserve target state across interactive commands (ed0ae27)
+- **release:** resume sealed batches while npm indexes versions (77d3fdd)
+
+### 📝 Other Changes
+
+- Use verified private registry dependencies and read-only CI for Kysera releases (418259e)
+
 ## [0.10.2] - 2026-11-02
 
 _Packages: audit, cli, core, dal, debug, dialects, executor, infra, migrations, repository, rls, soft-delete, testing, timestamps · [v0.10.1...v0.10.2](https://github.com/kysera-dev/kysera/compare/v0.10.1...v0.10.2)_
