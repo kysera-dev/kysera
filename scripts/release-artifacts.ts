@@ -19,7 +19,7 @@ export const archiveIntegrity = (bytes: Buffer): string =>
 const missing = (error: unknown): boolean =>
   error instanceof Error && 'code' in error && error.code === 'ENOENT'
 
-const npmRegistry = 'https://registry.npmjs.org/'
+const npmRegistry = 'https://registry.omnitron.dev/'
 const registryArgs = ['--registry', npmRegistry, '--@kysera:registry=' + npmRegistry]
 
 /** Validate the immutable version metadata before considering an upload. */
@@ -59,7 +59,6 @@ export async function hasPublicationReceipt(artifact: ReleaseArtifact): Promise<
 
 interface PublicationOptions {
   run?: Run
-  provenance?: boolean
   otp?: () => Promise<string>
   progress?: (message: string) => void
   confirmationTimeoutMs?: number
@@ -119,8 +118,8 @@ export async function publishReleaseArtifact(root: string, artifact: ReleaseArti
     for (let attempt = 1; ; attempt++) {
       options.progress?.(`Publishing ${name}@${version} (${tag}, attempt ${attempt})`)
       try {
-        run(root, 'npm', ['publish', artifact.file, '--json', '--access', 'public', '--ignore-scripts', '--tag', tag,
-          ...(options.provenance ? ['--provenance'] : []), ...registryArgs], otp ? { ...process.env, npm_config_otp: otp } : undefined)
+        run(root, 'npm', ['publish', artifact.file, '--json', '--access', 'restricted', '--ignore-scripts', '--tag', tag,
+          ...registryArgs], otp ? { ...process.env, npm_config_otp: otp } : undefined)
       } catch (error) {
         const code = registryErrorCode(error)
         if (code === 'EOTP' && options.otp && attempt < 3) {

@@ -11,7 +11,6 @@
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/@kysera/core"><img src="https://img.shields.io/npm/v/@kysera/core?color=0d9488&label=npm" alt="npm version"></a>
   <a href="https://github.com/kysera-dev/kysera/blob/main/LICENSE"><img src="https://img.shields.io/github/license/kysera-dev/kysera?color=0d9488" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/TypeScript-strict-0d9488" alt="TypeScript strict">
   <img src="https://img.shields.io/badge/runtime-Node%2022%2B%20%7C%20Bun%20%7C%20Deno-0d9488" alt="Cross-runtime">
@@ -98,6 +97,42 @@ peer dependency, `zod` is optional everywhere except `@kysera/migrations` (requi
 | [`@kysera/testing`](https://kysera.dev/docs/api/testing) | Transaction-rollback isolation, factories, DB detection, plugin test harness | ~10 KB |
 | [`@kysera/dialects`](https://kysera.dev/docs/api/dialects) | PostgreSQL / MySQL / SQLite / MSSQL adapters, unified error matching | ~21 KB |
 | [`@kysera/cli`](https://kysera.dev/docs/cli/overview) | `doctor`, live-DB codegen, migrations, RLS DDL, scaffolding | — |
+
+## Private packages
+
+This workspace installs dependencies from [registry.omnitron.dev](https://registry.omnitron.dev/).
+Ask the registry administrator for a read-only account. Create a session in
+your user profile. Keep credentials out of Git and build images.
+
+```sh
+npm login --auth-type=legacy --registry=https://registry.omnitron.dev/
+npm whoami --registry=https://registry.omnitron.dev/
+pnpm install --frozen-lockfile
+```
+
+Sessions last two hours. Sign in again if the registry returns HTTP 401.
+A missing version must be reviewed and imported by the registry operator.
+There is no public fallback. CI uses its own reader via the
+`OMNITRON_REGISTRY_READ_PASSWORD` Actions secret. Fork jobs have no
+access to that secret. Never run unreviewed changes with a registry credential.
+Dependency checks send only locked names and versions to the [OSV API](https://google.github.io/osv.dev/post-v1-querybatch/).
+A finding or an incomplete response fails the check.
+
+### Publish a tagged batch
+
+From a clean checkout, prepare the release with read access. Review the
+commit, local tag and archive digests. Only the publisher can run the
+second command. Use a separate npm user configuration for that step.
+These commands leave remote Git refs unchanged.
+
+```sh
+pnpm release --version "$VERSION" --registry-only --skip-publish
+pnpm release --version "$VERSION" --registry-only --resume-from .
+```
+
+For an interrupted publication, repeat the second command with the same
+version and sealed archives. Verify the downloaded bytes before announcing
+the release.
 
 ## Quick start
 

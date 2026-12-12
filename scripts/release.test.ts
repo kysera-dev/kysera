@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, writeFile, readFile, readdir, symlink, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { archiveIntegrity } from './release-artifacts.js'
 import {
   command,
@@ -183,6 +184,32 @@ test('resumes after the remote release branch advances without rewinding it', as
   }
 })
 
+/** Keep real child processes and exit codes, even on a noexec fixture volume.
+ * Only the fixture CLI loads this adapter. Never fall through to a real registry. */
+async function fixtureCommand(root: string, program: 'npm' | 'pnpm', code: string): Promise<string> {
+  const mockFile = join(root, '.git', program + (program === 'npm' ? '.cjs' : '.mjs'))
+  const preload = join(root, '.git', 'test-commands.mjs')
+  await writeFile(mockFile, code)
+  await writeFile(preload, `
+    import { mock } from 'node:test'
+    import child from 'node:child_process'
+    import { syncBuiltinESMExports } from 'node:module'
+
+    for (const method of ['execFileSync', 'spawn']) {
+      const run = child[method]
+      mock.method(child, method, (file, args, options) => {
+        if (file === ${JSON.stringify(program)}) {
+          return run(process.execPath, [${JSON.stringify(mockFile)}, ...args], options)
+        }
+        if (['npm', 'pnpm'].includes(file)) throw Error('Unexpected package manager ' + file)
+        return run(file, args, options)
+      })
+    }
+    syncBuiltinESMExports()
+  `)
+  return pathToFileURL(preload).href
+}
+
 async function installReleaseFixture(root: string): Promise<void> {
   await mkdir(join(root, 'scripts'))
   for (const file of ['release.ts', 'release-safety.ts', 'release-artifacts.ts']) {
@@ -245,11 +272,11 @@ test('a separate publisher requires the entire sealed batch and resumes the exac
     const tagObject = command(f.remote, 'git', ['rev-parse', tag])
     const dir = join(f.root, '.release-artifacts', version, commit)
     await mkdir(dir, { recursive: true })
-    const bin = join(f.root, '.git', 'bin')
-    await mkdir(bin)
-    await writeFile(join(bin, 'npm'), `#!/usr/bin/env node
+    const preload = await fixtureCommand(f.root, 'npm', `
 const fs = require('node:fs'), path = require('node:path');
 const [action, spec, ...args] = process.argv.slice(2);
+const registry = 'https://registry.omnitron.dev/';
+if (args[args.indexOf('--registry') + 1] !== registry || !args.includes('--@kysera:registry=' + registry)) process.exit(93);
 const name = spec.split('/')[1].split('@')[0];
 const dir = process.env.FIXTURE_ARTIFACTS;
 const record = JSON.parse(fs.readFileSync(path.join(dir, name + '.json')));
@@ -260,9 +287,9 @@ if (action === 'view') {
   fs.copyFileSync(path.join(dir, record.file), path.join(args[args.indexOf('--pack-destination')+1], record.file));
   console.log(JSON.stringify([{ filename: record.file }]));
 } else { process.exit(95); }
-`, { mode: 0o755 })
-    const args = ['--import', 'tsx', 'scripts/release.ts', '--resume-from', f.root, '--version', version, '--yes']
-    const env = { ...process.env, PATH: bin + delimiter + (process.env['PATH'] ?? ''), FIXTURE_ARTIFACTS: dir }
+`)
+    const args = ['--import', preload, '--import', 'tsx', 'scripts/release.ts', '--resume-from', f.root, '--version', version, '--yes']
+    const env = { ...process.env, FIXTURE_ARTIFACTS: dir }
     for (const name of names) {
       assert.throws(() => command(process.cwd(), process.execPath, args, env), /Missing sealed release record/)
       const file = name + '.tgz', bytes = Buffer.from(name)
@@ -299,17 +326,15 @@ test('keeps the untagged candidate after a failed gate and releases that exact c
   const f = await fixture()
   try {
     await installReleaseFixture(f.root)
-    const bin = join(f.root, '.git', 'test-bin')
-    await mkdir(bin)
-    await writeFile(join(bin, 'pnpm'), `#!/usr/bin/env node
+    const preload = await fixtureCommand(f.root, 'pnpm', `
 const args = process.argv.slice(2)
 if (args[0] === 'run' && args[1] === 'test') {
   if (!args.includes('--concurrency=2') || process.env.VITEST_MAX_WORKERS !== '2') process.exit(93)
   if (process.env.FIXTURE_FAIL === 'yes') { console.error('original executor assertion'); process.exit(1) }
 } else if (!['build', 'install'].includes(args[0])) process.exit(94)
-`, { mode: 0o755 })
-    const env = { ...process.env, PATH: bin + delimiter + (process.env['PATH'] ?? '') }
-    const args = ['--import', 'tsx', 'scripts/release.ts', '--version', '0.10.2', '--yes', '--skip-publish']
+`)
+    const env = { ...process.env }
+    const args = ['--import', preload, '--import', 'tsx', 'scripts/release.ts', '--version', '0.10.2', '--yes', '--skip-publish']
     const remoteBefore = command(f.remote, 'git', ['rev-parse', 'refs/heads/main'])
     assert.throws(() => command(f.root, process.execPath, args, { ...env, FIXTURE_FAIL: 'yes' }), /Full test output/)
     assert.equal(command(f.root, 'git', ['status', '--porcelain']), '')
@@ -335,9 +360,7 @@ test('refuses to tag or push an unpackable candidate even when npm publishing is
     await writeFile(join(pkg, 'package.json'), JSON.stringify({ name: '@kysera/broken', version: '0.10.1', main: './missing.js' }))
     command(f.root, 'git', ['add', 'packages'])
     command(f.root, 'git', ['commit', '-m', 'fixture with an invalid public export'])
-    const bin = join(f.root, '.git', 'test-bin')
-    await mkdir(bin)
-    await writeFile(join(bin, 'pnpm'), `#!/usr/bin/env node
+    const preload = await fixtureCommand(f.root, 'pnpm', `
 import fs from 'node:fs'
 import path from 'node:path'
 import cp from 'node:child_process'
@@ -348,12 +371,21 @@ if (args.includes('pack')) {
   fs.copyFileSync('package.json',path.join(dest,'package/package.json'))
   cp.execFileSync('tar',['-czf',path.join(dest,'broken.tgz'),'-C',dest,'package'])
 } else if (args[0]!=='install') process.exit(95)
-`, { mode: 0o755 })
+`)
     const remote = command(f.remote, 'git', ['rev-parse', 'refs/heads/main'])
-    const args = ['--import', 'tsx', 'scripts/release.ts', '--version', '0.10.2', '--skip-tests', '--skip-build', '--skip-publish', '--yes']
-    assert.throws(() => command(f.root, process.execPath, args, { ...process.env, PATH: bin + delimiter + (process.env['PATH'] ?? '') }), /missing exported entry/)
+    const args = ['--import', preload, '--import', 'tsx', 'scripts/release.ts', '--version', '0.10.2', '--skip-tests', '--skip-build', '--skip-publish', '--yes']
+    assert.throws(() => command(f.root, process.execPath, args, { ...process.env }), /missing exported entry/)
     assert.equal(command(f.root, 'git', ['status', '--porcelain']), '')
     assert.equal(command(f.root, 'git', ['tag', '--list', 'v0.10.2']), '')
     assert.equal(command(f.remote, 'git', ['rev-parse', 'refs/heads/main']), remote)
   } finally { await f.close() }
+})
+
+test('private publication is explicit and cannot skip acceptance or write GitHub', () => {
+  const local = ['--registry-only', '--version', '0.10.3']
+  assert.equal(parseArgs(local).registryOnly, true)
+  assert.equal(parseArgs([...local, '--resume-from', '.']).resumeFrom, '.')
+  assert.throws(() => parseArgs(['--registry-only']))
+  for (const unsafe of ['--force', '--skip-tests', '--skip-build', '--github-release', '--github-only', '--provenance'])
+    assert.throws(() => parseArgs([...local, unsafe]))
 })

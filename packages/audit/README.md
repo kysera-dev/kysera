@@ -2,7 +2,7 @@
 
 > Comprehensive audit logging plugin for Kysera with automatic change tracking through @kysera/executor's Unified Execution Layer, user attribution, and transaction support.
 
-[![npm version](https://img.shields.io/npm/v/@kysera/audit.svg)](https://www.npmjs.com/package/@kysera/audit)
+[Private registry and installation](https://github.com/kysera-dev/kysera#private-packages)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6.0-blue)](https://www.typescriptlang.org/)
 

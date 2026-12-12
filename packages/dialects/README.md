@@ -2,7 +2,7 @@
 
 > Dialect-specific utilities for Kysely - PostgreSQL, MySQL, and SQLite support with unified adapter interface.
 
-[![Version](https://img.shields.io/npm/v/@kysera/dialects.svg)](https://www.npmjs.com/package/@kysera/dialects)
+[Private registry and installation](https://github.com/kysera-dev/kysera#private-packages)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6.0-blue)](https://www.typescriptlang.org/)
 

@@ -18,7 +18,7 @@
   "scripts": {
     "build": "tsup",
     "dev": "tsup --watch",
-    "test": "vitest run",
+    "test": "node ./node_modules/vitest/vitest.mjs run",
     "test:watch": "vitest watch",
     "test:types": "vitest run --typecheck.only --typecheck.ignoreSourceErrors",
     "test:coverage": "vitest run --coverage",
@@ -66,7 +66,8 @@
   },
   "homepage": "https://github.com/kysera-dev/kysera#readme",
   "publishConfig": {
-    "access": "public"
+    "access": "restricted",
+    "registry": "https://registry.omnitron.dev/"
   },
   "sideEffects": false,
   "engines": {

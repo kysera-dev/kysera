@@ -26,12 +26,11 @@
  * --yes                    Accept release/push prompts (requires --version)
  * --github-release         Create the GitHub Release after a successful push
  * --github-only            Finish GitHub for an existing remote tag; never publish npm
- * --resume-from <checkout> Resume a pushed tag using its complete set of sealed archives
- * --provenance             Publish with npm provenance attestation. Also
- *                          auto-enabled only when GitHub Actions OIDC is available.
+ * --resume-from <checkout> Resume the exact tag using its complete set of sealed archives
+ * --registry-only          Use local release tags and Verdaccio. Never update GitHub refs.
  */
 
-import { execSync } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import * as fs from 'node:fs/promises'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -79,7 +78,7 @@ interface ReleaseOptions {
   dryRun?: boolean
   force?: boolean
   listPackages?: boolean
-  provenance?: boolean
+  registryOnly?: boolean
   yes?: boolean
   githubRelease?: boolean
   githubOnly?: boolean
@@ -101,7 +100,9 @@ function exec(cmd: string, options: { cwd?: string; silent?: boolean } = {}): st
   try {
     // Typed as string (encoding set), but with stdio 'inherit' Node actually
     // returns null — the annotation reflects the runtime, not the lib types.
-    const result = execSync(cmd, {
+    const [program, ...args] = cmd.split(' ')
+    if (!program) throw new Error('Empty release command')
+    const result = execFileSync(program, args, {
       cwd,
       encoding: 'utf-8',
       stdio: silent ? 'pipe' : 'inherit'
@@ -621,11 +622,9 @@ async function prepareArtifacts(packages: Package[], version: string): Promise<R
   return artifacts
 }
 
-async function publishPackages(artifacts: ReleaseArtifact[], version: string, options: ReleaseOptions, root = ROOT_DIR): Promise<void> {
-  const oidc = process.env['GITHUB_ACTIONS'] === 'true' && process.env['ACTIONS_ID_TOKEN_REQUEST_URL'] && process.env['ACTIONS_ID_TOKEN_REQUEST_TOKEN']
+async function publishPackages(artifacts: ReleaseArtifact[], version: string, root = ROOT_DIR): Promise<void> {
   for (const artifact of artifacts) {
     await publishReleaseArtifact(root, artifact, {
-      provenance: options.provenance === true || Boolean(oidc),
       progress: console.log,
       otp: async () => {
         if (!process.stdin.isTTY) throw new Error('npm requires a one-time password. Resume from an interactive terminal.')
@@ -647,7 +646,8 @@ async function resumePublication(checkout: string, version: string, options: Rel
   try {
     if (command(root, 'git', ['status', '--porcelain'])) throw new Error('The release checkout must be clean')
     assertReleaseHead(root, version)
-    verifyRemoteTag(root, version, true)
+    if (!localReleaseCommit(root, version)) throw new Error('Missing local release tag')
+    verifyRemoteTag(root, version, !options.registryOnly)
     const packages = (await getAllPackages(root)).filter(pkg => !pkg.private)
     if (packages.length === 0 || packages.some(pkg => pkg.version !== version))
       throw new Error(`Expected public packages at version ${version} in the tagged checkout`)
@@ -663,7 +663,7 @@ async function resumePublication(checkout: string, version: string, options: Rel
     console.log(`Verified ${artifacts.length} sealed archives for v${version} at ${command(root, 'git', ['rev-parse', 'HEAD'])}`)
     if (options.dryRun) return
     if (!options.yes && await confirm({ message: `Resume publication of v${version} using these archives?` }) !== true) return
-    await publishPackages(artifacts, version, options, root)
+    await publishPackages(artifacts, version, root)
     if (options.githubRelease) console.log(await createGithubRelease(root, version, 'kysera-dev/kysera'))
   } finally { await unlock?.() }
 }
@@ -731,7 +731,7 @@ export function parseArgs(args: string[]): ReleaseOptions {
     '--force',
     '--list-packages',
     '--list',
-    '--provenance',
+    '--registry-only',
     '--yes',
     '--github-release',
     '--github-only'
@@ -756,7 +756,7 @@ export function parseArgs(args: string[]): ReleaseOptions {
     dryRun: args.includes('--dry-run'),
     force: args.includes('--force'),
     listPackages: args.includes('--list-packages') || args.includes('--list'),
-    provenance: args.includes('--provenance'),
+    registryOnly: args.includes('--registry-only'),
     yes: args.includes('--yes'),
     githubRelease: args.includes('--github-release'),
     githubOnly: args.includes('--github-only')
@@ -775,13 +775,16 @@ export function parseArgs(args: string[]): ReleaseOptions {
   if ((options.yes || options.githubOnly) && !options.version)
     throw new Error('--yes and --github-only require --version')
   if (options.version) releaseTag(options.version)
+  if (options.registryOnly && (!options.version || options.githubOnly || options.githubRelease || options.force ||
+      options.skipTests || options.skipBuild || options.listPackages))
+    throw new Error('--registry-only requires a checked version without GitHub changes or skipped checks')
   const resumeIndex = args.indexOf('--resume-from')
   if (resumeIndex !== -1) {
     const checkout = args[resumeIndex + 1]
     if (!checkout || resumeIndex !== args.lastIndexOf('--resume-from') || !options.version)
       throw new Error('Specify --resume-from once with an explicit --version')
     if (options.force || options.skipBuild || options.skipTests || options.skipPublish || options.githubOnly || options.listPackages)
-      throw new Error('--resume-from accepts only --version, --dry-run, --yes, --provenance and --github-release')
+      throw new Error('--resume-from accepts only --version, --dry-run, --yes, --registry-only or --github-release')
     options.resumeFrom = checkout
   }
 
@@ -833,6 +836,8 @@ async function main(): Promise<void> {
   const unlock = options.dryRun ? null : await acquireReleaseLock(ROOT_DIR)
   try {
     // 1. Check git status
+    console.log('Registry: https://registry.omnitron.dev/ (restricted)')
+    if (options.registryOnly) console.log('Git refs: local tag only')
     console.log(prism.cyan('📋 Checking environment...'))
     checkGitStatus(options)
     console.log(
@@ -924,7 +929,7 @@ async function main(): Promise<void> {
       ])
       if (!options.skipBuild) buildPackages()
       if (!options.skipTests) await runReleaseTests(ROOT_DIR, newVersion)
-      if (!options.skipPublish) exec('pnpm run audit:deps')
+      if (!options.skipPublish || options.registryOnly) exec('pnpm run audit:deps')
       artifacts = await prepareArtifacts(packages, newVersion)
       // Detect conflicts throughout the batch before tagging or pushing any refs.
       if (!options.skipPublish) for (const artifact of artifacts) registryArtifactMatches(ROOT_DIR, artifact)
@@ -932,14 +937,18 @@ async function main(): Promise<void> {
     }
 
     // Publish immutable Git refs before npm; a rejected push cannot leave npm ahead.
-    const pushed = await pushRelease(newVersion, options)
+    const pushed = options.registryOnly ? false : await pushRelease(newVersion, options)
+    if (options.registryOnly && !options.dryRun) {
+      assertReleaseHead(ROOT_DIR, newVersion)
+      if (!localReleaseCommit(ROOT_DIR, newVersion)) throw new Error('Missing local release tag')
+    }
     if (!options.skipPublish) {
-      if (!pushed && !options.dryRun)
+      if (!pushed && !options.registryOnly && !options.dryRun)
         throw new Error(
           'Release is prepared locally. Push its branch and tag before publishing npm; resume with the same --version'
         )
       if (options.dryRun) console.log('[DRY RUN] Would pack, verify npm archives and publish missing packages')
-      else await publishPackages(artifacts, newVersion, options)
+      else await publishPackages(artifacts, newVersion)
     }
     if (options.githubRelease && pushed)
       console.log(await createGithubRelease(ROOT_DIR, newVersion, 'kysera-dev/kysera'))
@@ -960,8 +969,8 @@ async function main(): Promise<void> {
       console.log(
         `npm: ${options.skipPublish ? 'skipped by request' : 'published or already present'}`
       )
-      console.log(`Git refs: ${pushed ? 'pushed' : 'pending'}`)
-      if (!options.githubRelease || !pushed)
+      console.log(`Git refs: ${options.registryOnly ? 'local tag only' : pushed ? 'pushed' : 'pending'}`)
+      if (!options.registryOnly && (!options.githubRelease || !pushed))
         console.log(
           `Finish GitHub only: bun run ./scripts/release.ts --version ${newVersion} --github-only`
         )

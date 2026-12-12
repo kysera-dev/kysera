@@ -22,7 +22,7 @@
   "scripts": {
     "build": "tsup",
     "dev": "tsup --watch",
-    "test": "vitest run",
+    "test": "node ./node_modules/vitest/vitest.mjs run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "typecheck": "tsc --noEmit",
@@ -72,5 +72,9 @@
   "engines": {
     "node": ">=22.0.0",
     "bun": ">=1.0.0"
+  },
+  "publishConfig": {
+    "access": "restricted",
+    "registry": "https://registry.omnitron.dev/"
   }
 }

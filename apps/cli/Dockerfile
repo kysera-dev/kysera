@@ -5,9 +5,12 @@ FROM ${NODE_IMAGE} AS build
 WORKDIR /build
 RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY . .
-RUN corepack enable && pnpm --filter . --filter @kysera/cli... install --frozen-lockfile
+RUN --mount=type=secret,id=npmrc,required=true node .github/registry.ts --docker
+ENV PATH=/opt/manager/bin:$PATH
+RUN --mount=type=secret,id=npmrc,target=/root/.npmrc,required=true \
+    pnpm --filter . --filter @kysera/cli... install --frozen-lockfile
 RUN pnpm exec turbo run build --filter=@kysera/cli...
-RUN pnpm --filter @kysera/cli --prod deploy /runtime && node /runtime/dist/index.js --version
+RUN --mount=type=secret,id=npmrc,target=/root/.npmrc,required=true pnpm --filter @kysera/cli --prod deploy /runtime && node /runtime/dist/index.js --version
 
 FROM ${NODE_IMAGE}
 ENV NODE_ENV=production

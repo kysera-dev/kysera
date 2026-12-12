@@ -35,12 +35,13 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Enable corepack (pnpm pinned via package.json#packageManager)
-        run: corepack enable
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
-          cache: pnpm
+      - name: Install locked pnpm from the private registry
+        env:
+          OMNITRON_REGISTRY_READ_PASSWORD: ${{ secrets.OMNITRON_REGISTRY_READ_PASSWORD }}
+        run: node --experimental-strip-types .github/registry.ts
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Audit all locked workspace dependencies
@@ -58,12 +59,13 @@ jobs:
         node-version: [22.x, 24.x]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Enable corepack (pnpm)
-        run: corepack enable
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: ${{ matrix.node-version }}
-          cache: pnpm
+      - name: Install locked pnpm from the private registry
+        env:
+          OMNITRON_REGISTRY_READ_PASSWORD: ${{ secrets.OMNITRON_REGISTRY_READ_PASSWORD }}
+        run: node --experimental-strip-types .github/registry.ts
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       # Deliberately no database services here: multi-db suites must
@@ -141,12 +143,13 @@ jobs:
       MSSQL_DB: kysera_test
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Enable corepack (pnpm)
-        run: corepack enable
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
-          cache: pnpm
+      - name: Install locked pnpm from the private registry
+        env:
+          OMNITRON_REGISTRY_READ_PASSWORD: ${{ secrets.OMNITRON_REGISTRY_READ_PASSWORD }}
+        run: node --experimental-strip-types .github/registry.ts
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Apply database init scripts (parity with docker-compose.test.yml)
@@ -177,12 +180,13 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Enable corepack (pnpm)
-        run: corepack enable
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
-          cache: pnpm
+      - name: Install locked pnpm from the private registry
+        env:
+          OMNITRON_REGISTRY_READ_PASSWORD: ${{ secrets.OMNITRON_REGISTRY_READ_PASSWORD }}
+        run: node --experimental-strip-types .github/registry.ts
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Build packages
@@ -204,12 +208,13 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Enable corepack (pnpm)
-        run: corepack enable
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
-          cache: pnpm
+      - name: Install locked pnpm from the private registry
+        env:
+          OMNITRON_REGISTRY_READ_PASSWORD: ${{ secrets.OMNITRON_REGISTRY_READ_PASSWORD }}
+        run: node --experimental-strip-types .github/registry.ts
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Build website (broken links fail the build)

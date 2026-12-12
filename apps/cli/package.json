@@ -23,7 +23,7 @@
   "scripts": {
     "build": "tsup",
     "dev": "tsup --watch",
-    "test": "vitest run",
+    "test": "node ./node_modules/vitest/vitest.mjs run",
     "test:unit": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration",
     "test:e2e": "vitest run tests/e2e",
@@ -55,8 +55,8 @@
   },
   "homepage": "https://github.com/kysera-dev/kysera#readme",
   "publishConfig": {
-    "access": "public",
-    "registry": "https://registry.npmjs.org/"
+    "access": "restricted",
+    "registry": "https://registry.omnitron.dev/"
   },
   "engines": {
     "node": ">=22.18.0",
@@ -87,7 +87,7 @@
     "@kysera/infra": "workspace:*",
     "@kysera/debug": "workspace:*",
     "@kysera/testing": "workspace:*",
-    "@xec-sh/kit": "^0.11.1"
+    "@xec-sh/kit": "0.13.1"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

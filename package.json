@@ -24,11 +24,11 @@
     "docs": "typedoc",
     "docs:serve": "pnpm docs && npx http-server docs/api -p 8080 -o",
     "docs:check-snippets": "tsx scripts/check-doc-snippets.ts",
-    "release": "tsx scripts/release.ts",
-    "release:dry": "tsx scripts/release.ts --dry-run",
+    "release": "node --import tsx scripts/release.ts",
+    "release:dry": "node --import tsx scripts/release.ts --dry-run",
     "test:release": "node --import tsx --test scripts/release.test.ts scripts/release-artifacts.test.ts",
-    "release:ci": "tsx scripts/release.ts --skip-tests --yes --github-release",
-    "audit:deps": "pnpm audit --audit-level low"
+    "release:ci": "node --import tsx scripts/release.ts --skip-tests --yes --github-release",
+    "audit:deps": "node --import tsx scripts/audit-dependencies.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -39,7 +39,7 @@
     "@types/semver": "^7.8.0",
     "@typescript-eslint/eslint-plugin": "^8.72.1",
     "@typescript-eslint/parser": "^8.72.1",
-    "@xec-sh/kit": "^0.11.1",
+    "@xec-sh/kit": "0.13.1",
     "better-sqlite3": "^13.0.3",
     "eslint": "^10.14.0",
     "eslint-config-prettier": "^10.1.8",
@@ -53,7 +53,8 @@
     "turbo": "^2.11.10",
     "typedoc": "^0.28.20",
     "typescript": "~6.0.3",
-    "typescript-eslint": "^8.72.1"
+    "typescript-eslint": "^8.72.1",
+    "yaml": "2.9.1"
   },
   "engines": {
     "node": ">=22.0.0",

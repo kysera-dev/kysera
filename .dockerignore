@@ -9,3 +9,6 @@
 **/.env
 **/.env.*
 .npmrc
+.release-artifacts
+**/.release-artifacts
+**/.npmrc
