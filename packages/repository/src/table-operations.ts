@@ -4,13 +4,17 @@ import type {
   InsertQueryBuilder,
   SelectQueryBuilder,
   DeleteQueryBuilder,
-  ExpressionBuilder
+  ExpressionBuilder,
+  Expression,
+  SqlBool
 } from 'kysely'
+import { sql } from 'kysely'
 import type { TableOperations } from './base-repository.js'
 import type { Executor } from './helpers.js'
 import type {
   PrimaryKeyConfig,
   PrimaryKeyInput,
+  PrimaryKeyValue,
   Dialect
 } from './types.js'
 import type { DialectConfig } from './types.js'
@@ -160,49 +164,52 @@ function buildWherePrimaryKey<DB, TableName extends keyof DB>(
 }
 
 /**
- * Helper to build a where clause for 'id in (...)' operations
- * For composite keys, this builds multiple OR conditions
+ * SELECT and DELETE must agree on the same key set. Keep each composite key
+ * intact and balance large OR groups so one query fits SQLite's depth bound.
  */
-function buildWherePrimaryKeyIn<DB, TableName extends keyof DB>(
-  query: DynamicSelectQuery<DB, TableName>,
+function primaryKeySet<DB, TableName extends keyof DB>(
+  eb: ExpressionBuilder<DB, TableName>,
   pkConfig: PrimaryKeyConfig,
-  keyValues: PrimaryKeyInput[]
-): DynamicSelectQuery<DB, TableName> {
-  if (keyValues.length === 0) {
-    // Return a query that matches nothing
-    return query.where('1' as never, '=', '0' as never) as DynamicSelectQuery<DB, TableName>
-  }
-
+  ids: readonly PrimaryKeyInput[]
+): Expression<SqlBool> {
   const columns = getPrimaryKeyColumns(pkConfig.columns)
+  const first = columns[0]
+  if (!first) throw new Error('Primary key configuration is invalid: no columns defined')
 
   if (columns.length === 1) {
-    // Simple case: single column primary key
-    const column = columns[0]
-    if (!column) {
-      throw new Error('Primary key configuration is invalid: no columns defined')
+    const unique = new Set<PrimaryKeyValue>()
+    for (const id of ids) {
+      const record = normalizePrimaryKeyInput(first, id)
+      const value = record[first]
+      if (value === undefined) throw new Error('Missing primary key value')
+      unique.add(value)
     }
-    const values = keyValues.map(kv => {
-      if (typeof kv === 'object') {
-        return (kv as Record<string, unknown>)[column]
-      }
-      return kv
-    })
-    return query.where(column as never, 'in', values as never) as DynamicSelectQuery<DB, TableName>
+    return eb(sql.ref<PrimaryKeyValue>(first), 'in', [...unique])
   }
 
-  // Composite key: build OR conditions for each key tuple
-  // Type assertion needed: ExpressionBuilder requires dynamic column references which can't be fully typed
-  // Runtime safety: Column names are validated through PrimaryKeyConfig and normalizePrimaryKeyInput
-  return query.where((eb: ExpressionBuilder<DB, TableName>) => {
-    const conditions = keyValues.map(keyValue => {
-      const keyRecord = normalizePrimaryKeyInput(pkConfig.columns, keyValue)
-      const andConditions = Object.entries(keyRecord).map(([col, val]) =>
-        eb(col as never, '=', val as never)
+  const seen = new Set<string>()
+  const terms: Expression<SqlBool>[] = []
+  for (const id of ids) {
+    const record = normalizePrimaryKeyInput(columns, id)
+    // Ordering by column makes object insertion order irrelevant. JSON tuples
+    // distinguish strings (including delimiters) from finite numeric keys.
+    const tuple = JSON.stringify(columns.map(column => record[column]))
+    if (seen.has(tuple)) continue
+    seen.add(tuple)
+    terms.push(
+      eb.and(
+        Object.entries(record).map(([name, value]) => eb(sql.ref<PrimaryKeyValue>(name), '=', value))
       )
-      return eb.and(andConditions)
-    })
-    return eb.or(conditions)
-  }) as DynamicSelectQuery<DB, TableName>
+    )
+  }
+
+  function combine(start: number, end: number): Expression<SqlBool> {
+    if (end - start <= 32) return eb.or(terms.slice(start, end))
+    const middle = Math.floor((start + end) / 2)
+    return eb.or([combine(start, middle), combine(middle, end)])
+  }
+
+  return combine(0, terms.length)
 }
 
 /**
@@ -221,51 +228,6 @@ function buildDeleteWherePrimaryKey<DB, TableName extends keyof DB>(
   }
 
   return result
-}
-
-/**
- * Helper to build a where clause for delete with primary key in (...)
- */
-function buildDeleteWherePrimaryKeyIn<DB, TableName extends keyof DB>(
-  query: DynamicDeleteQuery<DB, TableName>,
-  pkConfig: PrimaryKeyConfig,
-  keyValues: PrimaryKeyInput[]
-): DynamicDeleteQuery<DB, TableName> {
-  if (keyValues.length === 0) {
-    // Return a query that matches nothing
-    return query.where('1' as never, '=', '0' as never) as DynamicDeleteQuery<DB, TableName>
-  }
-
-  const columns = getPrimaryKeyColumns(pkConfig.columns)
-
-  if (columns.length === 1) {
-    // Simple case: single column primary key
-    const column = columns[0]
-    if (!column) {
-      throw new Error('Primary key configuration is invalid: no columns defined')
-    }
-    const values = keyValues.map(kv => {
-      if (typeof kv === 'object') {
-        return (kv as Record<string, unknown>)[column]
-      }
-      return kv
-    })
-    return query.where(column as never, 'in', values as never) as DynamicDeleteQuery<DB, TableName>
-  }
-
-  // Composite key: build OR conditions for each key tuple
-  // Type assertion needed: ExpressionBuilder requires dynamic column references which can't be fully typed
-  // Runtime safety: Column names are validated through PrimaryKeyConfig and normalizePrimaryKeyInput
-  return query.where((eb: ExpressionBuilder<DB, TableName>) => {
-    const conditions = keyValues.map(keyValue => {
-      const keyRecord = normalizePrimaryKeyInput(pkConfig.columns, keyValue)
-      const andConditions = Object.entries(keyRecord).map(([col, val]) =>
-        eb(col as never, '=', val as never)
-      )
-      return eb.and(andConditions)
-    })
-    return eb.or(conditions)
-  }) as DynamicDeleteQuery<DB, TableName>
 }
 
 /**
@@ -421,11 +383,11 @@ export function createTableOperations<DB, TableName extends keyof DB & string>(
       return castResults<SelectTable | undefined>(result, logger)
     },
 
-    async selectByIds(ids: PrimaryKeyInput[]): Promise<SelectTable[]> {
+    async selectByIds(ids: readonly PrimaryKeyInput[]): Promise<SelectTable[]> {
       if (ids.length === 0) return []
 
       const baseQuery = dbWithSchema.selectFrom(tableName).selectAll() as DynamicSelectQuery<DB, TableName>
-      const query = buildWherePrimaryKeyIn(baseQuery, pkConfig, ids)
+      const query = baseQuery.where(eb => primaryKeySet(eb, pkConfig, ids))
       const result = await query.execute()
 
       return castResults<SelectTable[]>(result, logger)
@@ -648,11 +610,11 @@ export function createTableOperations<DB, TableName extends keyof DB & string>(
         : false
     },
 
-    async deleteByIds(ids: PrimaryKeyInput[]): Promise<number> {
+    async deleteByIds(ids: readonly PrimaryKeyInput[]): Promise<number> {
       if (ids.length === 0) return 0
 
       const baseQuery = dbWithSchema.deleteFrom(tableName) as DynamicDeleteQuery<DB, TableName>
-      const query = buildDeleteWherePrimaryKeyIn(baseQuery, pkConfig, ids)
+      const query = baseQuery.where(eb => primaryKeySet(eb, pkConfig, ids))
       const result = await query.execute()
 
       // Type assertion needed: Delete result structure varies by database

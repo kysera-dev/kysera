@@ -26,10 +26,10 @@ export interface BaseRepository<DB, Entity, PK = number> {
   create(input: unknown): Promise<Entity>
   update(id: PK, input: unknown): Promise<Entity>
   delete(id: PK): Promise<boolean>
-  findByIds(ids: PK[]): Promise<Entity[]>
+  findByIds(ids: readonly PK[]): Promise<Entity[]>
   bulkCreate(inputs: unknown[]): Promise<Entity[]>
   bulkUpdate(updates: { id: PK; data: unknown }[]): Promise<Entity[]>
-  bulkDelete(ids: PK[]): Promise<number>
+  bulkDelete(ids: readonly PK[]): Promise<number>
 
   /**
    * Find entities matching the given options.
@@ -213,14 +213,14 @@ export interface RepositoryConfig<Table, Entity> {
 export interface TableOperations<Table> {
   selectAll(): Promise<Selectable<Table>[]>
   selectById(id: PrimaryKeyInput): Promise<Selectable<Table> | undefined>
-  selectByIds(ids: PrimaryKeyInput[]): Promise<Selectable<Table>[]>
+  selectByIds(ids: readonly PrimaryKeyInput[]): Promise<Selectable<Table>[]>
   selectWhere(conditions: Record<string, unknown>): Promise<Selectable<Table>[]>
   selectOneWhere(conditions: Record<string, unknown>): Promise<Selectable<Table> | undefined>
   insert(data: unknown): Promise<Selectable<Table>>
   insertMany(data: unknown[]): Promise<Selectable<Table>[]>
   updateById(id: PrimaryKeyInput, data: unknown): Promise<Selectable<Table> | undefined>
   deleteById(id: PrimaryKeyInput): Promise<boolean>
-  deleteByIds(ids: PrimaryKeyInput[]): Promise<number>
+  deleteByIds(ids: readonly PrimaryKeyInput[]): Promise<number>
   count(conditions?: Record<string, unknown>): Promise<number>
   paginate(options: {
     limit: number
@@ -396,7 +396,7 @@ export function createBaseRepository<DB, Table, Entity, PK = number>(
       return operations.deleteById(toPrimaryKeyInput(id))
     },
 
-    async findByIds(ids: PK[]): Promise<Entity[]> {
+    async findByIds(ids: readonly PK[]): Promise<Entity[]> {
       if (ids.length === 0) return []
       const rows = await operations.selectByIds(ids.map(toPrimaryKeyInput))
       return processRows(rows)
@@ -436,13 +436,13 @@ export function createBaseRepository<DB, Table, Entity, PK = number>(
       return results
     },
 
-    async bulkDelete(ids: PK[]): Promise<number> {
+    async bulkDelete(ids: readonly PK[]): Promise<number> {
       if (ids.length === 0) return 0
       const deleted = await operations.deleteByIds(ids.map(toPrimaryKeyInput))
       if (getEnv('NODE_ENV') === 'development' && deleted !== ids.length) {
         logger.warn(
-          `[Kysera] bulkDelete: expected to delete ${ids.length} records, but deleted ${deleted}. ` +
-          'Some records may not exist.'
+          `[Kysera] bulkDelete: deleted ${deleted} records for ${ids.length} inputs. ` +
+          'Keys may be repeated or missing.'
         )
       }
       return deleted

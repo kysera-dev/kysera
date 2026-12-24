@@ -86,23 +86,33 @@ export function getPrimaryKeyColumns(columns: PrimaryKeyColumn): string[] {
   return isCompositeKey(columns) ? columns : [columns]
 }
 
-/**
- * Normalize primary key input to a record format
- */
+/** Values accepted by the public primary-key contract. */
+function isKeyValue(value: unknown): value is PrimaryKeyValue {
+  return typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value))
+}
+
+/** A partial primary key must never turn a point operation into a wider query. */
 export function normalizePrimaryKeyInput(
   columns: PrimaryKeyColumn,
   input: PrimaryKeyInput
 ): CompositeKeyValue {
+  if (isKeyValue(input) && !isCompositeKey(columns)) {
+    return { [columns]: input }
+  }
+
+  const required = getPrimaryKeyColumns(columns)
   if (typeof input === 'object' && input !== null && !Array.isArray(input)) {
-    return input
+    const parts = Object.entries(input)
+    if (
+      required.length > 0 &&
+      parts.length === required.length &&
+      parts.every(([column, value]) => required.includes(column) && isKeyValue(value))
+    ) {
+      return Object.fromEntries(parts)
+    }
   }
 
-  // Single value with single column
-  if (!isCompositeKey(columns)) {
-    return { [columns]: input as PrimaryKeyValue }
-  }
-
-  throw new Error('Composite primary key requires an object with keys: ' + columns.join(', '))
+  throw new Error('Expected exactly the configured primary key columns: ' + required.join(', '))
 }
 
 /**
