@@ -60,12 +60,7 @@ describe('KyseraExecutor marker fields (website/docs/api/executor.md — Runtime
 
 describe('withPluginMetadata (website/docs/plugins/authoring-guide.md — metadata propagation)', () => {
   it('returns Kysely<DB>, usable anywhere a plain Kysely is expected', () => {
-    // Note: with a *concrete* KyseraExecutor argument, DB inference through
-    // the intersection goes wrong (TS picks an index-signature candidate), so
-    // the executor-typed call needs an explicit type argument. Plain Kysely
-    // arguments — the shape plugins actually hold (see @kysera/soft-delete,
-    // @kysera/audit call sites) — infer cleanly.
-    expectTypeOf(withPluginMetadata<Database>(executor, { source: 'test' })).toEqualTypeOf<
+    expectTypeOf(withPluginMetadata(executor, { source: 'test' })).toEqualTypeOf<
       Kysely<Database>
     >()
     expectTypeOf(withPluginMetadata(db, { source: 'test' })).toEqualTypeOf<Kysely<Database>>()

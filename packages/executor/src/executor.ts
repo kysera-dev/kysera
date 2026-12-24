@@ -517,6 +517,8 @@ const SAVEPOINT_METHODS = new Set<string>([
 
 /** Shared empty interceptor list for marker-only wrapping */
 const NO_INTERCEPTORS: readonly Plugin[] = []
+// Marker-only executors expose configured plugins even when interception is disabled.
+const ACTIVE_CHAIN = Symbol('kysera.activeChain')
 
 /** Maximum size for LRU caches to prevent unbounded growth */
 const MAX_CACHE_SIZE = 100
@@ -754,6 +756,7 @@ function createProxy<DB>(
     get(target, prop) {
       // Fast path: marker properties (O(1) checks)
       if (prop === '__kysera') return true
+      if (prop === ACTIVE_CHAIN) return interceptors !== NO_INTERCEPTORS || allPlugins.length === 0
       if (prop === '__plugins') return allPlugins
       if (prop === '__rawDb') return target
       if (prop === '__schema') return currentSchema
@@ -935,9 +938,22 @@ export function getPlugins<DB>(executor: KyseraExecutor<DB>): readonly Plugin[] 
  * Wrap transaction with plugins
  */
 export function wrapTransaction<DB>(
-  trx: Transaction<DB>,
+  trx: Transaction<DB> | KyseraTransaction<DB>,
   plugins: readonly Plugin[]
 ): KyseraTransaction<DB> {
+  // transaction().execute already carries the executor's plugin chain. DAL
+  // and repository bindings must not intercept it again with fresh metadata.
+  // Compare instances in order: equal names can hide different configurations.
+  if (isKyseraExecutor(trx) && Reflect.get(trx, ACTIVE_CHAIN) === true) {
+    const bound = getPlugins(trx)
+    if (
+      bound === plugins ||
+      (bound.length === plugins.length && bound.every((plugin, i) => plugin === plugins[i]))
+    ) {
+      return trx
+    }
+  }
+
   const interceptors = plugins.filter(p => p.interceptQuery)
 
   /**
@@ -978,7 +994,7 @@ export function wrapTransaction<DB>(
  * ```
  */
 export function withPluginMetadata<DB>(
-  executor: Kysely<DB>,
+  executor: Kysely<DB> | KyseraExecutor<DB>,
   metadata: Readonly<Record<string, unknown>>
 ): Kysely<DB> {
   if (!isKyseraExecutor(executor)) {
