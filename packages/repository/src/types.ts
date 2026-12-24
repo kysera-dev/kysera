@@ -66,10 +66,17 @@ export function normalizePrimaryKeyConfig(
   primaryKey?: PrimaryKeyColumn,
   primaryKeyType?: PrimaryKeyTypeHint
 ): PrimaryKeyConfig {
-  return {
-    columns: primaryKey ?? 'id',
-    type: primaryKeyType ?? 'number'
+  const columns = primaryKey ?? 'id'
+  if (Array.isArray(columns)) {
+    const [first] = columns
+    if (!first || columns.some(column => !column) || new Set(columns).size !== columns.length) {
+      throw new Error('Expected distinct nonempty primary key columns')
+    }
+    // A repository owns its key shape, including transaction-bound copies.
+    return { columns: columns.length === 1 ? first : [...columns], type: primaryKeyType ?? 'number' }
   }
+  if (!columns) throw new Error('Expected a nonempty primary key column')
+  return { columns, type: primaryKeyType ?? 'number' }
 }
 
 /**
@@ -96,11 +103,11 @@ export function normalizePrimaryKeyInput(
   columns: PrimaryKeyColumn,
   input: PrimaryKeyInput
 ): CompositeKeyValue {
-  if (isKeyValue(input) && !isCompositeKey(columns)) {
-    return { [columns]: input }
-  }
-
   const required = getPrimaryKeyColumns(columns)
+  const first = required[0]
+  if (isKeyValue(input) && required.length === 1 && first) {
+    return { [first]: input }
+  }
   if (typeof input === 'object' && input !== null && !Array.isArray(input)) {
     const parts = Object.entries(input)
     if (

@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Kysely, SqliteDialect } from 'kysely'
 import Database from 'better-sqlite3'
-import { createSimpleRepository, type CompositeKeyValue } from '../src/index.js'
+import {
+  createORM,
+  createSimpleRepository,
+  createTableOperations,
+  type CompositeKeyValue
+} from '../src/index.js'
 
 interface DB {
   items: { id: number }
@@ -100,6 +105,65 @@ describe('primary key sets on a real SQLite transaction', () => {
     expect(statements).toEqual([])
     await items.findByIds([1, '1', 1, '1'] as const)
     expect(statements.map(s => s.parameters)).toEqual([[1, '1']])
+  })
+
+  it('preserves configured keys across mutation and transaction rebinding', async () => {
+    const columns = ['tenant', 'member']
+    const repo = createSimpleRepository<DB, 'memberships', DB['memberships'], CompositeKeyValue>(
+      db,
+      'memberships',
+      row => row,
+      { primaryKey: columns }
+    )
+    const ops = createTableOperations(db, 'memberships', { columns, type: 'string' })
+    columns.pop()
+    const partial = { tenant: 'one' }
+    await expect(repo.findById(partial)).rejects.toThrow(/primary key/i)
+    await expect(ops.deleteByIds([partial])).rejects.toThrow(/primary key/i)
+    await db.transaction().execute(async trx => {
+      const bound = repo.withTransaction(trx)
+      await expect(bound.bulkDelete([partial])).rejects.toThrow(/primary key/i)
+      expect(await bound.bulkDelete([{ tenant: 'one', member: 1 }])).toBe(1)
+    })
+    expect(await repo.findAll()).toEqual(
+      expect.arrayContaining([
+        { tenant: 'one', member: 2 },
+        { tenant: 'two', member: 1 }
+      ])
+    )
+  })
+
+  it('keeps the original shape and extensions when rebinding through the ORM', async () => {
+    const columns = ['tenant', 'member']
+    const orm = await createORM(db, [
+      { name: 'extension', version: '1', extendRepository: repo => ({ ...repo, extended: true }) }
+    ])
+    const repo = orm.createRepository(executor =>
+      createSimpleRepository<DB, 'memberships', DB['memberships'], CompositeKeyValue>(
+        executor,
+        'memberships',
+        row => row,
+        { primaryKey: columns }
+      )
+    )
+    columns.pop()
+    await db.transaction().execute(async trx => {
+      const bound = repo.withTransaction(trx)
+      expect(bound).toHaveProperty('extended', true)
+      await expect(bound.bulkDelete([{ tenant: 'one' }])).rejects.toThrow(/primary key/i)
+      expect(await bound.findByIds([{ tenant: 'one', member: 2 }])).toEqual([
+        { tenant: 'one', member: 2 }
+      ])
+    })
+    expect(await repo.findAll()).toHaveLength(3)
+  })
+
+  it('uses the same scalar shape for a single-column array on all operations', async () => {
+    const items = createSimpleRepository(db, 'items', row => row, { primaryKey: ['id'] })
+    expect(await items.findById(0)).toEqual({ id: 0 })
+    expect(await items.findByIds([0])).toEqual([{ id: 0 }])
+    expect(await items.delete(0)).toBe(true)
+    expect(await items.bulkDelete([0])).toBe(0)
   })
 
   it('rejects missing and extraneous parts before running any query', async () => {

@@ -1,5 +1,5 @@
 // Core repository exports
-export * from './repository.js'
+export { createRepositoryFactory, createSimpleRepository, type Repository } from './repository.js'
 export * from './plugin.js'
 // Types AND runtime helpers (normalizePrimaryKeyConfig, isCompositeKey, …).
 // `export type *` compiled fine but erased the function exports at runtime —

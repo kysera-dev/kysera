@@ -7,6 +7,9 @@ import type { PrimaryKeyColumn, PrimaryKeyTypeHint, DialectConfig, Dialect } fro
 import { normalizePrimaryKeyConfig } from './types.js'
 import { nativeAdapter, type ValidationSchema } from './validation-adapter.js'
 
+/** @internal Only factory-built repositories can reuse their captured configuration. */
+export const repositoryBinder = Symbol('kysera.repositoryBinder')
+
 /**
  * Extended repository interface that includes database and table information
  * for plugin compatibility
@@ -101,6 +104,7 @@ export function createRepositoryFactory<DB>(executor: Executor<DB>): {
       const { tableName, primaryKey, primaryKeyType, dialect, schema } = config
 
       const pkConfig = normalizePrimaryKeyConfig(primaryKey, primaryKeyType)
+      const boundConfig = { ...config, primaryKey: pkConfig.columns, primaryKeyType: pkConfig.type }
 
       // Create table operations for this specific table
       // Pass schema and dialect options - use conditional to satisfy exactOptionalPropertyTypes
@@ -115,22 +119,19 @@ export function createRepositoryFactory<DB>(executor: Executor<DB>): {
       // Create base repository
       const baseRepo = createBaseRepository<DB, DB[TableName], Entity, PK>(
         operations,
-        config,
+        boundConfig,
         executor
       )
 
-      // Extend with additional properties and methods
-      const repository: Repository<Entity, DB, PK> = {
-        ...baseRepo,
-        executor,
-        tableName,
-
-        withTransaction(trx: Transaction<DB>): Repository<Entity, DB, PK> {
-          const factory = createRepositoryFactory(trx)
-          return factory.create<TableName, Entity, PK>(config)
-        }
+      function withTransaction(trx: Transaction<DB>): Repository<Entity, DB, PK> {
+        const factory = createRepositoryFactory(trx)
+        return factory.create<TableName, Entity, PK>(boundConfig)
       }
 
+      const repository: Repository<Entity, DB, PK> = { ...baseRepo, executor, tableName, withTransaction }
+
+      // A custom factory spreading this object must rebuild its own methods.
+      Object.defineProperty(repository, repositoryBinder, { value: withTransaction })
       return repository
     }
   }

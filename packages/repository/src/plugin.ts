@@ -1,4 +1,5 @@
 import type { Kysely, Transaction } from 'kysely'
+import { repositoryBinder } from './repository.js'
 import type { AnyQueryBuilder } from './types.js'
 import {
   createExecutor,
@@ -101,34 +102,32 @@ export async function createORM<DB>(
   function createRepository<T extends object>(
     factory: (executor: Kysely<DB>, applyPlugins: ApplyPluginsFunction) => T
   ): T {
-    const build = (exec: Kysely<DB>): T => {
-      let repo = factory(exec, applyPlugins)
+    const build = (source: T): T => {
+      let repo = source
 
-      // Apply repository extensions in resolved order
+      // Apply repository extensions in resolved order, including on every rebind.
       for (const plugin of resolvedPlugins) {
         if (plugin.extendRepository) {
           repo = plugin.extendRepository(repo)
         }
       }
 
-      return repo
-    }
+      if (!('withTransaction' in repo) || typeof repo.withTransaction !== 'function') return repo
 
-    const repo = build(executor)
-
-    // Repository.withTransaction rebuilds the repo against a raw transaction,
-    // which silently dropped EVERY plugin (no interception, no extensions —
-    // no soft-delete/audit/timestamps/RLS inside transactions). Re-run the
-    // full build against a plugin-wrapped transaction instead.
-    if (typeof (repo as { withTransaction?: unknown }).withTransaction === 'function') {
+      // Built-in repositories captured their key columns when first constructed.
+      // Replaying the caller's factory could now bind a different primary key.
+      // Custom factories still need to recreate methods closing over their executor.
+      const bind = (source as { [repositoryBinder]?: (trx: Transaction<DB>) => T })[repositoryBinder]
       return {
         ...repo,
-        withTransaction: (trx: Transaction<DB>): T =>
-          build(wrapTransaction(trx, resolvedPlugins))
+        withTransaction(trx: Transaction<DB>): T {
+          const current = wrapTransaction(trx, resolvedPlugins)
+          return build(bind ? bind(current) : factory(current, applyPlugins))
+        }
       }
     }
 
-    return repo
+    return build(factory(executor, applyPlugins))
   }
 
   // Create DAL context with registered plugins

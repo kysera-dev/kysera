@@ -18,7 +18,12 @@ import type {
   Dialect
 } from './types.js'
 import type { DialectConfig } from './types.js'
-import { getPrimaryKeyColumns, normalizePrimaryKeyInput, isCompositeKey } from './types.js'
+import {
+  getPrimaryKeyColumns,
+  normalizePrimaryKeyConfig,
+  normalizePrimaryKeyInput,
+  isCompositeKey
+} from './types.js'
 import { DatabaseError, getEnv, detectDialect, silentLogger, type KyseraLogger } from '@kysera/core'
 import { extractPrimaryKey } from './primary-key-utils.js'
 import type { ColumnValidationOptions } from './column-validation.js'
@@ -335,7 +340,7 @@ export interface TableOperationsOptions {
 export function createTableOperations<DB, TableName extends keyof DB & string>(
   db: Executor<DB>,
   tableName: TableName,
-  pkConfig: PrimaryKeyConfig = { columns: 'id', type: 'number' },
+  key: PrimaryKeyConfig = { columns: 'id', type: 'number' },
   options?: TableOperationsOptions | DialectConfig
 ): TableOperations<DB[TableName]> {
   type Table = DB[TableName]
@@ -364,6 +369,7 @@ export function createTableOperations<DB, TableName extends keyof DB & string>(
   const usesMySQL = requiresMySQLBehavior(dbWithSchema, dialectConfig)
 
   // Cache primary key columns at initialization
+  const pkConfig = normalizePrimaryKeyConfig(key.columns, key.type)
   const pkColumns = getPrimaryKeyColumns(pkConfig.columns)
   const defaultOrderColumn = pkColumns[0] ?? 'id'
   const firstPkColumn = pkColumns[0]
