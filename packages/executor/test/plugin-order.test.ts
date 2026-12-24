@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { resolvePluginOrder } from '../src/executor.js'
-import type { Plugin } from '../src/types.js'
+import Database from 'better-sqlite3'
+import { Kysely, SqliteDialect, type SelectQueryBuilder } from 'kysely'
+import { createExecutor, createExecutorSync, resolvePluginOrder, type Plugin } from '../src/index.js'
 
 describe('Plugin Order Resolution', () => {
   it('should sort plugins by priority (higher first)', () => {
@@ -80,6 +81,64 @@ describe('Plugin Order Resolution', () => {
     const sorted = resolvePluginOrder(plugins)
 
     expect(sorted.map(p => p.name)).toEqual(['positive', 'no-priority', 'negative'])
+  })
+
+  it('keeps a filter and its dependents active once when a dependency is repeated', async () => {
+    type DB = { items: { id: number } }
+    const connection = new Database(':memory:')
+    const db = new Kysely<DB>({ dialect: new SqliteDialect({ database: connection }) })
+    const calls: string[] = []
+    const plugins: Plugin[] = [
+      {
+        name: 'observer',
+        version: '1',
+        dependencies: ['filter'],
+        interceptQuery(query) {
+          calls.push('observer')
+          return query
+        }
+      },
+      {
+        name: 'filter',
+        version: '1',
+        priority: 100,
+        dependencies: ['b', 'a', 'b'],
+        interceptQuery<QB>(query: QB): QB {
+          calls.push('filter')
+          const select = query as unknown as SelectQueryBuilder<DB, 'items', DB['items']>
+          return select.where('id', '=', 1) as QB
+        }
+      },
+      { name: 'b', version: '1' },
+      { name: 'a', version: '1' }
+    ]
+
+    try {
+      connection.exec('create table items (id integer primary key); insert into items values (1), (2)')
+      const reversed = [...plugins].reverse()
+      for (const executor of [await createExecutor(db, plugins), createExecutorSync(db, reversed)]) {
+        calls.length = 0
+        expect(await executor.selectFrom('items').selectAll().execute()).toEqual([{ id: 1 }])
+        expect(calls).toEqual(['filter', 'observer'])
+      }
+      for (const input of [plugins, reversed]) {
+        expect(resolvePluginOrder(input).map(p => p.name)).toEqual(['a', 'b', 'filter', 'observer'])
+      }
+    } finally {
+      await db.destroy()
+    }
+  })
+
+  it('rejects missing and cyclic dependencies instead of returning only the independent plugins', () => {
+    const root = { name: 'independent', version: '1' }
+    const a = { name: 'a', version: '1', dependencies: ['b', 'b'] }
+    const b = { name: 'b', version: '1', dependencies: ['a'] }
+    expect(() => resolvePluginOrder([root, a])).toThrow(
+      expect.objectContaining({ type: 'MISSING_DEPENDENCY' })
+    )
+    expect(() => resolvePluginOrder([root, a, b])).toThrow(
+      expect.objectContaining({ type: 'CIRCULAR_DEPENDENCY' })
+    )
   })
 
   it('should respect dependencies in topological order', () => {

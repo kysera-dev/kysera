@@ -121,6 +121,11 @@ export class PluginValidationError extends Error {
  * Validate plugins for conflicts, duplicates, and missing dependencies
  */
 export function validatePlugins(plugins: readonly Plugin[]): void {
+  validatePluginDeclarations(plugins)
+  detectCircularDependencies(plugins)
+}
+
+function validatePluginDeclarations(plugins: readonly Plugin[]): void {
   const names = new Set<string>()
 
   for (const plugin of plugins) {
@@ -157,8 +162,6 @@ export function validatePlugins(plugins: readonly Plugin[]): void {
       }
     }
   }
-
-  detectCircularDependencies(plugins)
 }
 
 /**
@@ -232,6 +235,7 @@ function comparePluginNames(a: string, b: string): number {
  */
 export function resolvePluginOrder(plugins: readonly Plugin[]): Plugin[] {
   if (plugins.length === 0) return []
+  validatePluginDeclarations(plugins)
 
   const map = new Map(plugins.map(p => [p.name, p]))
   const inDegree = new Map<string, number>()
@@ -245,8 +249,11 @@ export function resolvePluginOrder(plugins: readonly Plugin[]): Plugin[] {
   for (const plugin of plugins) {
     if (plugin.dependencies) {
       for (const dep of plugin.dependencies) {
+        // Count exactly the edges we will remove, even for repeated names.
+        const children = dependents.get(dep)!
+        if (children.has(plugin.name)) continue
+        children.add(plugin.name)
         inDegree.set(plugin.name, (inDegree.get(plugin.name) ?? 0) + 1)
-        dependents.get(dep)?.add(plugin.name)
       }
     }
   }
@@ -304,6 +311,13 @@ export function resolvePluginOrder(plugins: readonly Plugin[]): Plugin[] {
         }
       }
     }
+  }
+
+  if (result.length !== plugins.length) {
+    // Run DFS only on failure to report the precise cycle. Never install a
+    // partial chain, even if the graph was mutated during resolution.
+    detectCircularDependencies(plugins)
+    throw new Error('Incomplete plugin order')
   }
 
   return result
@@ -859,8 +873,6 @@ export async function createExecutor<DB>(
     return createProxy(db, NO_INTERCEPTORS, plugins)
   }
 
-  // Validate and sort plugins
-  validatePlugins(plugins)
   const sorted = resolvePluginOrder(plugins)
 
   // Initialize plugins with error handling
@@ -918,7 +930,6 @@ export function createExecutorSync<DB>(
     return createProxy(db, NO_INTERCEPTORS, plugins)
   }
 
-  validatePlugins(plugins)
   const sorted = resolvePluginOrder(plugins)
   const interceptors = sorted.filter(p => p.interceptQuery)
 
