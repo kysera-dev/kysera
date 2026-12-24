@@ -68,6 +68,7 @@ import type {
 } from 'kysely'
 import type {
   Plugin,
+  AnyKyseraExecutor,
   KyseraExecutor,
   KyseraTransaction,
   QueryBuilderContext,
@@ -516,7 +517,7 @@ const SAVEPOINT_METHODS = new Set<string>([
 ])
 
 /** Shared empty interceptor list for marker-only wrapping */
-const NO_INTERCEPTORS: readonly Plugin[] = []
+const NO_INTERCEPTORS: readonly Plugin[] = Object.freeze([])
 // Marker-only executors expose configured plugins even when interception is disabled.
 const ACTIVE_CHAIN = Symbol('kysera.activeChain')
 
@@ -711,17 +712,23 @@ function createSpecialWrapper<DB>(
  *
  * @param db - Kysely database instance (or Transaction/ControlledTransaction)
  * @param interceptors - Plugins with interceptQuery methods (may be empty)
- * @param allPlugins - All registered plugins
+ * @param configuredPlugins - All registered plugins
  * @param currentSchema - Optional schema context (from withSchema)
  */
 function createProxy<DB>(
   db: Kysely<DB>,
   interceptors: readonly Plugin[],
-  allPlugins: readonly Plugin[],
+  configuredPlugins: readonly Plugin[],
   currentSchema?: string,
   baseMetadata?: Readonly<Record<string, unknown>>,
   cteNames?: ReadonlySet<string>
 ): KyseraExecutor<DB> {
+  // The exposed chain must continue to describe this proxy's interceptors
+  // if a caller edits its registration array. Derived executors share it.
+  const allPlugins = Object.isFrozen(configuredPlugins)
+    ? configuredPlugins
+    : Object.freeze([...configuredPlugins])
+
   // Cache for bound/wrapped methods to avoid repeated allocations
   const methodCache = new Map<string | symbol, unknown>()
 
@@ -930,7 +937,7 @@ export function isKyseraExecutor<DB>(
 /**
  * Get plugins from executor
  */
-export function getPlugins<DB>(executor: KyseraExecutor<DB>): readonly Plugin[] {
+export function getPlugins<DB>(executor: AnyKyseraExecutor<DB>): readonly Plugin[] {
   return executor.__plugins
 }
 

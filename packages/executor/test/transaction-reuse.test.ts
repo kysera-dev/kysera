@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { Kysely, SqliteDialect } from 'kysely'
+import { Kysely, SqliteDialect, type SelectQueryBuilder } from 'kysely'
 import Database from 'better-sqlite3'
 import {
   createExecutorSync,
@@ -70,6 +70,32 @@ describe('transaction reuse across DAL and repository bindings', () => {
       const bound = wrapTransaction(trx, [observer])
       await bound.selectFrom('items').selectAll().execute()
       expect(calls).toEqual(['select'])
+    })
+  })
+
+  it('snapshots the active chain when the caller later adds a filter', async () => {
+    await db
+      .insertInto('items')
+      .values([{ id: 1 }, { id: 2 }])
+      .execute()
+    const plugins: Plugin[] = [{ name: 'initial', version: '1' }]
+    await db.transaction().execute(async trx => {
+      const initial = wrapTransaction(trx, plugins)
+      plugins.push({
+        name: 'first-item',
+        version: '1',
+        interceptQuery<QB>(query: QB, context: { operation: string }): QB {
+          if (context.operation !== 'select') return query
+          const select = query as unknown as SelectQueryBuilder<DB, 'items', DB['items']>
+          return select.where('id', '=', 1) as QB
+        }
+      })
+      for (const chain of [plugins, [...plugins]]) {
+        const bound = wrapTransaction(initial, chain)
+        expect(await bound.selectFrom('items').selectAll().execute()).toEqual([{ id: 1 }])
+      }
+      expect(getPlugins(initial)).toHaveLength(1)
+      expect(Object.isFrozen(getPlugins(initial))).toBe(true)
     })
   })
 
