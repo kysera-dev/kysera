@@ -1,5 +1,6 @@
 import type { Kysely } from 'kysely'
 import { sql } from 'kysely'
+import { getRawDb } from '@kysera/executor'
 import type { Dialect } from './types.js'
 
 /**
@@ -118,9 +119,10 @@ export function detectDialect<DB>(executor: Kysely<DB>): Dialect {
   try {
     // Primary detection: compile a probe query with exactly one parameter
     // (the limit value) and analyze placeholder style + identifier quoting.
-    // We use a type assertion here because we're intentionally using a fake
-    // table name just to generate SQL for dialect detection.
-    const query = (executor as unknown as Kysely<Record<string, Record<string, unknown>>>)
+    // The synthetic table exists only for SQL generation. Compile on this
+    // executor's underlying Kysely instance so Kysera interceptors never see it.
+    const compiler = getRawDb(executor) as unknown as Kysely<Record<string, Record<string, unknown>>>
+    const query = compiler
       .selectFrom('_kysera_test')
       .select(sql<number>`1`.as('test'))
       .limit(0)
