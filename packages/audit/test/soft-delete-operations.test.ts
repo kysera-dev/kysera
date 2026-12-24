@@ -129,6 +129,22 @@ describe('Audit coverage of soft-delete plugin operations', () => {
       expect(logs.every(l => l.operation === 'DELETE')).toBe(true)
     })
 
+    it('writes one event per matched row for repeated keys and database-normalized IDs', async () => {
+      const repo = await createRepo()
+      const first = await repo.create({ email: 'one@test.com', name: 'First' })
+      const second = await repo.create({ email: 'two@test.com', name: 'Second' })
+      const hidden = await repo.create({ email: 'hidden@test.com', name: 'Hidden' })
+      await repo.softDelete(hidden.id)
+      await clearAuditLogs()
+
+      const ids = [first.id, first.id, String(second.id), hidden.id, hidden.id, 9999]
+      expect(await repo.bulkDelete(ids)).toBe(2)
+      const logs = await auditLogs()
+      expect(logs.map(row => row.entity_id).sort()).toEqual([String(first.id), String(second.id)])
+      expect(logs.map(row => JSON.parse(row.old_values!).name).sort()).toEqual(['First', 'Second'])
+      expect(await db.selectFrom('users').select('id').execute()).toEqual([{ id: hidden.id }])
+    })
+
     it('should audit only the actually deleted rows of a mixed batch', async () => {
       const repo = await createRepo()
       const live1 = await repo.create({ email: 'mixed-1@test.com', name: 'Mixed 1' })

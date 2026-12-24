@@ -1272,7 +1272,9 @@ function wrapBulkDeleteMethod<T = unknown>(
   if (!baseRepo.bulkDelete) return undefined
 
   const originalBulkDelete = baseRepo.bulkDelete.bind(baseRepo)
-  return async function (ids: (number | string)[]): Promise<number> {
+  return async function (input: (number | string)[]): Promise<number> {
+    // Snapshot before entering the transaction and bind repeated IDs only once.
+    const ids = [...new Set(input)]
     if (!skipSystemOperations) {
       const atomic = executeAtomically<number>(executor, baseRepo, atomicPlugins, 'bulkDelete', [ids])
       if (atomic) return await atomic
@@ -1299,8 +1301,9 @@ function wrapBulkDeleteMethod<T = unknown>(
     // already soft-deleted, so the narrowed DELETE matched no rows) must not
     // fabricate DELETE audit entries for rows that were never deleted
     if (!skipSystemOperations && result > 0) {
-      const auditableIds =
-        existingRows === null ? ids : ids.filter(id => existingRows.has(id))
+      // A numeric column may match a string parameter. Use each actual row's
+      // identity once, including for lookup of its captured old values.
+      const auditableIds = existingRows === null ? ids : [...existingRows.keys()]
 
       // Prepare all audit entries in memory
       const auditEntries = auditableIds.map(id =>
