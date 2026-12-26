@@ -328,7 +328,7 @@ See the [v0.8 Migration Guide](/docs/guides/migration-v08) for detailed upgrade 
 - chore: remove changesets dependency
 
 
-## [Unreleased]
+## Historical notes between 0.7.3 and 0.7.4
 
 ### 🔒 Security Fixes
 
