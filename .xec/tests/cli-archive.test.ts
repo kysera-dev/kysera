@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict'
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { test } from 'node:test'
+import { artifactIntegrity, releaseCommand, type ReleaseCommand } from '@xec-sh/ops/release'
+import { verifyCliArchive } from '../lib/cli-archive.ts'
+
+const workspace = resolve(import.meta.dirname, '../..')
+const identity = { name: '@kysera/cli', version: '1.2.3' }
+
+test('CLI acceptance ignores other packages and rejects cancellation before invoking a command', async () => {
+  const artifact = { ...identity, file: 'absent', integrity: '' }
+  const run: ReleaseCommand = () => {
+    throw new Error('Unexpected command')
+  }
+  await verifyCliArchive({ workspace, artifact: { ...artifact, name: '@kysera/core' }, run })
+  await assert.rejects(
+    verifyCliArchive({ workspace, artifact, run, signal: AbortSignal.abort() }),
+    /abort/i
+  )
+})
+
+test('Xec checks the packed executable, import listeners and declarations in an isolated consumer', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'cli-acceptance-test-'))
+  const pkg = join(root, 'package')
+  const file = join(root, 'pkg.tgz')
+  let consumer = ''
+  const run: ReleaseCommand = async (cwd, command, args, options) => {
+    consumer = cwd
+    assert.notEqual(cwd, workspace)
+    assert.equal(options?.envMode, 'replace')
+    assert.equal(options?.env?.['HOME'], cwd)
+    assert.equal(options?.env?.['NPM_TOKEN'], undefined)
+    return await releaseCommand(cwd, command, args, options)
+  }
+  async function verify(bin = './cli.js'): Promise<void> {
+    await writeFile(
+      join(pkg, 'package.json'),
+      JSON.stringify({
+        ...identity,
+        type: 'module',
+        bin: { kysera: bin },
+        exports: { '.': { types: './api.d.ts', import: './api.js' } }
+      })
+    )
+    await releaseCommand(root, 'tar', ['-czf', 'pkg.tgz', 'package'])
+    const artifact = { ...identity, file, integrity: artifactIntegrity(await readFile(file)) }
+    await verifyCliArchive({ workspace, artifact, run })
+  }
+  try {
+    const completions = join(pkg, 'scripts/completions')
+    await mkdir(completions, { recursive: true })
+    for (const name of ['README.md', 'kysera.bash', 'kysera.fish', 'kysera.zsh']) {
+      await writeFile(join(completions, name), '# Kysera CLI completions')
+    }
+    await writeFile(join(pkg, 'cli.js'), "console.log('1.2.3')")
+    await writeFile(join(pkg, 'api.js'), 'export const defineConfig = input => input')
+    await writeFile(
+      join(pkg, 'api.d.ts'),
+      `
+      export type KyseraConfigInput = { database: { dialect: 'sqlite', database: string } }
+      export type SeedContext = { dryRun: boolean }
+      export declare function defineConfig(input: KyseraConfigInput): KyseraConfigInput
+    `
+    )
+    await verify()
+    await assert.rejects(stat(consumer), { code: 'ENOENT' })
+    const generator = join(completions, 'generate.mjs')
+    await writeFile(generator, '// Source-only generator')
+    await assert.rejects(verify(), /Unexpected CLI completion files/)
+    await rm(generator)
+    const fish = join(completions, 'kysera.fish')
+    await rm(fish)
+    await assert.rejects(verify(), /Unexpected CLI completion files/)
+    await writeFile(fish, '# Kysera CLI completions')
+    await assert.rejects(verify('../other.js'), /Invalid CLI executable/)
+    await assert.rejects(
+      verifyCliArchive({
+        workspace,
+        run,
+        artifact: { ...identity, file, integrity: 'bad-digest' }
+      }),
+      /archive changed/
+    )
+    await writeFile(join(pkg, 'cli.js'), "console.log('0.0.0')")
+    await assert.rejects(verify(), /0\.0\.0/)
+    await assert.rejects(stat(consumer), { code: 'ENOENT' })
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})

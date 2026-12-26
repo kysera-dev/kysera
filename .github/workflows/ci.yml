@@ -34,11 +34,11 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - name: Install locked pnpm from the Omnitron registry
-        run: node --experimental-strip-types .github/registry.ts
+          package-manager-cache: false
+      - uses: xec-sh/xec/.github/actions/setup-pnpm@e35983cf7c5ac9a5758e99f61207b5c2121bbdf6
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Verify command types, audit dependencies, lint and typecheck
@@ -54,11 +54,11 @@ jobs:
         node-version: [22.x, 24.x]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node-version }}
-      - name: Install locked pnpm from the Omnitron registry
-        run: node --experimental-strip-types .github/registry.ts
+          package-manager-cache: false
+      - uses: xec-sh/xec/.github/actions/setup-pnpm@e35983cf7c5ac9a5758e99f61207b5c2121bbdf6
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       # Deliberately no database services here: multi-db suites must
@@ -136,19 +136,19 @@ jobs:
       MSSQL_DB: kysera_test
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - name: Install locked pnpm from the Omnitron registry
-        run: node --experimental-strip-types .github/registry.ts
+          package-manager-cache: false
+      - uses: xec-sh/xec/.github/actions/setup-pnpm@e35983cf7c5ac9a5758e99f61207b5c2121bbdf6
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Apply database init scripts (parity with docker-compose.test.yml)
         env:
           PGPASSWORD: test
         run: |
-          psql -h localhost -p 5432 -U test -d kysera_test -v ON_ERROR_STOP=1 -f scripts/postgres-init.sql
-          mysql --host=127.0.0.1 --port=3306 --user=root --password=test kysera_test < scripts/mysql-init.sql
+          psql -h localhost -p 5432 -U test -d kysera_test -v ON_ERROR_STOP=1 -f test/fixtures/database/postgres-init.sql
+          mysql --host=127.0.0.1 --port=3306 --user=root --password=test kysera_test < test/fixtures/database/mysql-init.sql
       - name: Multi-db suites (postgres + mysql, serialized)
         run: pnpm test:multi-db
       - name: RLS integration suites (against job services)
@@ -171,11 +171,11 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - name: Install locked pnpm from the Omnitron registry
-        run: node --experimental-strip-types .github/registry.ts
+          package-manager-cache: false
+      - uses: xec-sh/xec/.github/actions/setup-pnpm@e35983cf7c5ac9a5758e99f61207b5c2121bbdf6
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Build packages
@@ -197,11 +197,11 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - name: Install locked pnpm from the Omnitron registry
-        run: node --experimental-strip-types .github/registry.ts
+          package-manager-cache: false
+      - uses: xec-sh/xec/.github/actions/setup-pnpm@e35983cf7c5ac9a5758e99f61207b5c2121bbdf6
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Install Chromium for the pinned Playwright version

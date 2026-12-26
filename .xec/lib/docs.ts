@@ -1,35 +1,178 @@
-/**
- * Typecheck all ```typescript / ```ts fenced snippets in website/docs.
- *
- * Every non-skipped snippet is written to node_modules/.cache/kysera-doc-snippets
- * as its own module (a trailing `export {}` is appended), together with:
- *   - _prelude.d.ts  — ambient globals snippets are allowed to assume (db, ctx, …)
- *   - _modules.d.ts  — ambient declarations for third-party packages that are
- *                      referenced in docs but not installed in this workspace
- *   - generated stub modules for relative imports used by snippets (./db …)
- *
- * Imports of @kysera packages resolve via a tsconfig paths map to each
- * package's src entry, so no build is required and errors point at real
- * source. The batch is compiled
- * with the TypeScript compiler API and diagnostics are mapped back to
- * website/docs/<file>.md:<line>.
- *
- * Opt-out: put `<!-- doc-snippet: skip -->` as the nearest non-blank line
- * above a fence to exclude an intentionally partial fragment. Skips are
- * counted and reported per section.
- *
- * Usage: pnpm docs:check-snippets   (alias for: tsx scripts/check-doc-snippets.ts)
- * Exit code 0 iff every checked snippet typechecks.
- */
-
-import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync, readdirSync } from 'node:fs'
-import { join, relative, dirname, resolve, sep } from 'node:path'
+import { verifyStaticSite } from '@xec-sh/ops/site'
+import assert from 'node:assert/strict'
+import { format } from 'node:util'
+import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import semver from 'semver'
 import ts from 'typescript'
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const DOCS_DIR = join(ROOT, 'website', 'docs')
-const CACHE_DIR = join(ROOT, 'node_modules', '.cache', 'kysera-doc-snippets')
+function report(...values: unknown[]): void {
+  process.stdout.write(format(...values) + '\n')
+}
+
+const ROOT = resolve(fileURLToPath(new URL('../../', import.meta.url)))
+const website = join(ROOT, 'website')
+const DOCS_DIR = join(website, 'docs')
+const virtualRoot = join(ROOT, '.xec', 'virtual-docs')
+const snippetRoot = join(virtualRoot, 'snippets')
+
+/** The snippets and their relative imports exist only for this compiler run. */
+function exampleProgram(
+  files: Map<string, string>,
+  options: ts.CompilerOptions,
+  signal?: AbortSignal
+): ts.Program {
+  const host = ts.createCompilerHost(options)
+  const read = host.readFile.bind(host)
+  const exists = host.fileExists.bind(host)
+  const directoryExists = host.directoryExists?.bind(host)
+  const directories = new Set<string>()
+  for (const name of files.keys()) {
+    let dir = dirname(name)
+    while (dir.startsWith(ROOT + sep) && !directories.has(dir)) {
+      directories.add(dir)
+      dir = dirname(dir)
+    }
+  }
+  host.readFile = file => {
+    signal?.throwIfAborted()
+    return files.get(resolve(file)) ?? read(file)
+  }
+  host.fileExists = file => files.has(resolve(file)) || exists(file)
+  host.directoryExists = dir => directories.has(resolve(dir)) || Boolean(directoryExists?.(dir))
+  return ts.createProgram([...files.keys()], options, host)
+}
+
+/** Check complete README examples against workspace source packages. */
+const read = (f: string): string => readFileSync(join(ROOT, f), 'utf8')
+function readmeExamples(): Record<string, string> {
+  const blocks = (f: string, section = ''): string[] => {
+    const all = read(f)
+    assert.ok(all.includes(section), f + ' missing ' + section)
+    const sources = [
+      ...all.slice(all.indexOf(section)).matchAll(/```typescript\r?\n([\s\S]*?)```/g)
+    ].map(m => m[1] ?? '')
+    assert.ok(sources.length, f + ' missing a TypeScript block under ' + section)
+    return sources
+  }
+  const [rootExample, tx] = blocks('README.md'),
+    [, plugin, usage] = blocks('docs/PLUGIN_AUTHORING_GUIDE.md')
+  assert.ok(
+    rootExample?.includes('} finally {') &&
+      usage?.includes("import { observeTable } from '../src/plugin.js'")
+  )
+  assert.ok(rootExample && tx && plugin && usage)
+  const sample = (file: string, section: string): string => {
+    const [body] = blocks(file, section)
+    assert.ok(body, file + ' missing example under ' + section)
+    return body
+  }
+  const samples: Record<string, string> = {
+    root: rootExample.replace('} finally {', tx + '\n} finally {'),
+    start: blocks('docs/GETTING_STARTED.md').join('\n'),
+    plugin:
+      plugin +
+      '\n' +
+      usage.replace(
+        "import { observeTable } from '../src/plugin.js'",
+        "import type { Kysely } from 'kysely'\ninterface Database {users:{id: number, name: string, email: string}}\ndeclare const db: Kysely<Database>"
+      ),
+    metrics: read('packages/core/examples/metrics-usage.ts'),
+    cli: sample('apps/cli/README.md', '### TypeScript Configuration')
+  }
+  for (const p of KYSERA_PACKAGES) {
+    const file = 'packages/' + p + '/README.md',
+      quick = blocks(file, 'Quick Start')
+    assert.ok(quick[0])
+    const first = p === 'rls' ? quick.slice(0, 3).join('\n') : quick[0]
+    samples[p] = first
+    if (p === 'repository')
+      samples['repoPlugin'] =
+        sample(file, '### Using Plugins') + '\n' + sample(file, '## CQRS-lite Pattern')
+    if (p === 'infra') samples[p] = first + '\n' + sample(file, '### Retrying a transaction')
+    if (p === 'audit')
+      samples[p] =
+        first +
+        '\n' +
+        blocks(file, '### Complete Transaction Example').slice(0, 2).join('\n') +
+        '\n' +
+        sample(file, '### Extended Repository Methods')
+    if (p === 'executor') samples[p] = first + '\n' + sample(file, '### Transaction builders')
+  }
+  assert.equal(Object.keys(samples).length, KYSERA_PACKAGES.length + 6)
+  for (const [k, v] of Object.entries(samples)) assert.ok(v && !/^undefined$/m.test(v), k)
+  return samples
+}
+
+export function checkReadmes(signal?: AbortSignal): void {
+  signal?.throwIfAborted()
+  const samples = readmeExamples()
+  const options: ts.CompilerOptions = {
+    noEmit: true,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    module: ts.ModuleKind.ESNext,
+    strict: true,
+    skipLibCheck: true,
+    types: ['node'],
+    target: ts.ScriptTarget.ESNext,
+    paths: {
+      '@kysera/*': [ROOT + '/packages/*/src/index.ts'],
+      '@kysera/cli': [ROOT + '/apps/cli/src/api.ts'],
+      zod: [ROOT + '/packages/repository/node_modules/zod'],
+      vitest: [ROOT + '/packages/repository/node_modules/vitest']
+    }
+  }
+  const files = new Map(
+    Object.entries(samples).map(([name, code]) => [join(virtualRoot, name + '.ts'), code])
+  )
+  const prog = exampleProgram(files, options, signal)
+  const deps = prog
+    .getSourceFiles()
+    .map(f => (files.has(resolve(f.fileName)) ? null : realpathSync.native(f.fileName)))
+    .filter((p): p is string => p !== null)
+  // Pnpm may symlink dependencies. Check the real path, not just a matching package name.
+  const kysely = realpathSync(join(ROOT, 'node_modules/kysely')) + sep
+  assert.ok(
+    deps.some(file => file.startsWith(kysely)),
+    'Missing workspace Kysely types'
+  )
+  assert.ok(
+    !deps.some(
+      file => file.includes(join('node_modules', 'kysely') + sep) && !file.startsWith(kysely)
+    ),
+    'Mixed Kysely declarations'
+  )
+  for (const p of KYSERA_PACKAGES)
+    assert.ok(deps.includes(join(ROOT, 'packages', p, 'src/index.ts')), p)
+  assert.ok(deps.includes(join(ROOT, 'apps/cli/src/api.ts')))
+  const { version } = JSON.parse(read('node_modules/kysely/package.json')) as { version: string }
+  const { devDependencies } = JSON.parse(read('package.json')) as {
+    devDependencies: { kysely: string }
+  }
+  assert.ok(
+    semver.satisfies(version, devDependencies.kysely),
+    `Installed Kysely ${version} does not match ${devDependencies.kysely}`
+  )
+  report('TypeScript', ts.version, 'Kysely', version)
+  let passed = 0
+  for (const name of files.keys()) {
+    signal?.throwIfAborted()
+    const f = prog.getSourceFile(name)
+    assert.ok(f, name)
+    const diagnostics = [...prog.getSyntacticDiagnostics(f), ...prog.getSemanticDiagnostics(f)]
+    if (!diagnostics.length) passed++
+    for (const d of diagnostics)
+      console.error(
+        basename(name),
+        f.getLineAndCharacterOfPosition(d.start ?? 0).line + 1,
+        ts.flattenDiagnosticMessageText(d.messageText, ' ')
+      )
+  }
+  report(String(passed) + '/' + String(files.size), Object.keys(samples))
+  if (passed !== Object.keys(samples).length) throw new Error('README example typecheck failed')
+}
+
 // Lumen hides HTML comments. Count legacy MDX markers as well so moving a
 // snippet between documentation versions never silently changes the census.
 const SKIP_MARKERS = ['{/* doc-snippet: skip */}', '<!-- doc-snippet: skip -->']
@@ -572,7 +715,35 @@ function buildInjectionMap(): Map<string, string> {
  * Names a snippet uses as identifiers minus names it declares or imports
  * itself, intersected with the injection map.
  */
-function computeInjections(code: string, injectable: Map<string, string>): Map<string, Set<string>> {
+function isNamedDeclaration(node: ts.Node): node is ts.NamedDeclaration {
+  return (
+    ts.isFunctionDeclaration(node) ||
+    ts.isClassDeclaration(node) ||
+    ts.isInterfaceDeclaration(node) ||
+    ts.isTypeAliasDeclaration(node) ||
+    ts.isEnumDeclaration(node) ||
+    ts.isModuleDeclaration(node)
+  )
+}
+
+function isPropertyName(node: ts.Identifier): boolean {
+  const p = node.parent
+  if (ts.isQualifiedName(p)) return p.right === node
+  return (
+    (ts.isPropertyAccessExpression(p) ||
+      ts.isPropertyAssignment(p) ||
+      ts.isPropertySignature(p) ||
+      ts.isPropertyDeclaration(p) ||
+      ts.isMethodDeclaration(p) ||
+      ts.isMethodSignature(p)) &&
+    p.name === node
+  )
+}
+
+function computeInjections(
+  code: string,
+  injectable: Map<string, string>
+): Map<string, Set<string>> {
   const src = ts.createSourceFile('x.ts', code, ts.ScriptTarget.Latest, true)
   const declared = new Set<string>()
   const used = new Set<string>()
@@ -599,29 +770,10 @@ function computeInjections(code: string, injectable: Map<string, string>): Map<s
       }
     } else if (ts.isVariableDeclaration(node)) {
       collectBinding(node.name)
-    } else if (
-      (ts.isFunctionDeclaration(node) ||
-        ts.isClassDeclaration(node) ||
-        ts.isInterfaceDeclaration(node) ||
-        ts.isTypeAliasDeclaration(node) ||
-        ts.isEnumDeclaration(node) ||
-        ts.isModuleDeclaration(node)) &&
-      node.name &&
-      ts.isIdentifier(node.name)
-    ) {
+    } else if (isNamedDeclaration(node) && node.name && ts.isIdentifier(node.name)) {
       declared.add(node.name.text)
-    } else if (ts.isIdentifier(node)) {
-      // skip identifiers in non-reference positions (property names, labels…)
-      const p = node.parent
-      const isPropertyName =
-        (ts.isPropertyAccessExpression(p) && p.name === node) ||
-        (ts.isPropertyAssignment(p) && p.name === node) ||
-        (ts.isPropertySignature(p) && p.name === node) ||
-        (ts.isPropertyDeclaration(p) && p.name === node) ||
-        (ts.isMethodDeclaration(p) && p.name === node) ||
-        (ts.isMethodSignature(p) && p.name === node) ||
-        (ts.isQualifiedName(p) && p.right === node)
-      if (!isPropertyName) used.add(node.text)
+    } else if (ts.isIdentifier(node) && !isPropertyName(node)) {
+      used.add(node.text)
     }
     ts.forEachChild(node, visit)
   }
@@ -684,39 +836,55 @@ function listMarkdownFiles(dir: string): string[] {
 
 const FENCE_OPEN = /^(\s*)```(\S*)(.*)$/
 
-function extractSnippets(
-  absPath: string,
+function snippetFence(
+  lang: string,
+  previous: string,
+  position: string
+): { isTs: boolean; exclude: boolean } {
+  const exclude = SKIP_MARKERS.includes(previous)
+  const isTs = ['ts', 'typescript'].includes(lang.toLowerCase())
+  if (exclude && !isTs)
+    throw new Error(position + ' expected a TypeScript fence after doc-snippet: skip')
+  return { isTs, exclude }
+}
+
+export function extractSnippets(
+  text: string,
   docPath: string,
-  census: FileCensus
+  census: FileCensus,
+  excluded: Snippet[]
 ): Snippet[] {
-  const text = readFileSync(absPath, 'utf8')
   const lines = text.split('\n')
   const snippets: Snippet[] = []
+  const record = (skip: boolean, snippet: Snippet): void => {
+    const destination = skip ? excluded : snippets
+    destination.push(snippet)
+    census[skip ? 'skipped' : 'checked']++
+  }
 
   let inFence = false
   let fenceIndent = 0
   let isTs = false
+  let exclude = false
   let fenceLine = 0
   let body: string[] = []
   /** last non-blank line seen outside fences */
   let lastNonBlank = ''
 
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i] ?? ''
+  for (const [i, line] of lines.entries()) {
     if (!inFence) {
       const m = FENCE_OPEN.exec(line)
       if (m) {
         inFence = true
         fenceIndent = (m[1] ?? '').length
-        const lang = (m[2] ?? '').toLowerCase()
-        const skipRequested = SKIP_MARKERS.includes(lastNonBlank)
-        isTs = (lang === 'ts' || lang === 'typescript') && !skipRequested
-        if ((lang === 'ts' || lang === 'typescript') && skipRequested) {
-          census.skipped++
-        }
+        const options = snippetFence(m[2] ?? '', lastNonBlank, docPath + ':' + String(i + 1))
+        isTs = options.isTs
+        exclude = options.exclude
         fenceLine = i + 1
         body = []
       } else if (line.trim() !== '') {
+        if (SKIP_MARKERS.includes(lastNonBlank))
+          throw new Error(docPath + ':' + String(i + 1) + ' misplaced doc-snippet: skip')
         lastNonBlank = line.trim()
       }
       continue
@@ -724,13 +892,12 @@ function extractSnippets(
     // inside a fence
     if (line.slice(0, fenceIndent + 3).trim() === '```' && line.trim() === '```') {
       if (isTs) {
-        snippets.push({
+        record(exclude, {
           docPath,
           fenceLine,
           code: body.join('\n'),
           genPath: '' // filled by caller
         })
-        census.checked++
       }
       inFence = false
       isTs = false
@@ -742,6 +909,8 @@ function extractSnippets(
       body.push(stripIndent(line, fenceIndent))
     }
   }
+  if (isTs) throw new Error(docPath + ':' + String(fenceLine) + ' unclosed TypeScript fence')
+  if (SKIP_MARKERS.includes(lastNonBlank)) throw new Error(docPath + ' dangling doc-snippet: skip')
   return snippets
 }
 
@@ -765,24 +934,11 @@ function collectImports(code: string): { specifier: string; names: string[] }[] 
       node.moduleSpecifier &&
       ts.isStringLiteral(node.moduleSpecifier)
     ) {
-      const names: string[] = []
-      if (ts.isImportDeclaration(node) && node.importClause) {
-        const clause = node.importClause
-        if (clause.name) names.push('default')
-        if (clause.namedBindings) {
-          if (ts.isNamedImports(clause.namedBindings)) {
-            for (const el of clause.namedBindings.elements) {
-              names.push((el.propertyName ?? el.name).text)
-            }
-          }
-          // namespace imports need no named stubs
-        }
-      }
-      // `export { a, b } from './x'` re-exports also need the names stubbed
-      if (ts.isExportDeclaration(node) && node.exportClause && ts.isNamedExports(node.exportClause)) {
-        for (const el of node.exportClause.elements) {
-          names.push((el.propertyName ?? el.name).text)
-        }
+      const clause = ts.isImportDeclaration(node) ? node.importClause : undefined
+      const names: string[] = clause?.name ? ['default'] : []
+      const bindings = ts.isExportDeclaration(node) ? node.exportClause : clause?.namedBindings
+      if (bindings && (ts.isNamedImports(bindings) || ts.isNamedExports(bindings))) {
+        for (const el of bindings.elements) names.push((el.propertyName ?? el.name).text)
       }
       out.push({ specifier: node.moduleSpecifier.text, names })
     }
@@ -836,7 +992,7 @@ function buildKyseraPaths(): Record<string, string[]> {
 }
 
 // ---------------------------------------------------------------------------
-// Fragment classifier (used by --suggest-skips).
+// Fragment classifier for the optional snippet-hints level.
 //
 // A snippet is structurally a fragment — API-signature listing, exports
 // listing, or prose excerpt — when it cannot stand alone as a program:
@@ -869,38 +1025,33 @@ function classifyFragment(code: string): string | null {
     return found
   }
 
+  function fragmentReason(stmt: ts.Statement): string | undefined {
+    if (hasBareReturn(stmt)) return 'function-body excerpt (top-level return)'
+    if (ts.isLabeledStatement(stmt)) return 'object-property excerpt (labeled statement)'
+    if (ts.isFunctionDeclaration(stmt) && !stmt.body) return 'signature without implementation'
+    if (
+      ts.isClassDeclaration(stmt) &&
+      stmt.members.some(
+        member =>
+          (ts.isMethodDeclaration(member) || ts.isConstructorDeclaration(member)) && !member.body
+      )
+    )
+      return 'class member signature without implementation'
+    if (ts.isExportDeclaration(stmt) && !stmt.moduleSpecifier && stmt.exportClause)
+      return 'bare export list'
+    return undefined
+  }
+
   for (const stmt of src.statements) {
-    if (hasBareReturn(stmt)) {
-      verdict = 'function-body excerpt (top-level return)'
-    }
-    if (ts.isLabeledStatement(stmt)) {
-      // e.g. `interceptQuery: (qb, context) => { … }` — an object-property
-      // excerpt shown outside its object literal
-      verdict = 'object-property excerpt (labeled statement)'
-    }
-    if (ts.isFunctionDeclaration(stmt) && !stmt.body) {
-      verdict = 'signature without implementation'
-    }
-    if (ts.isClassDeclaration(stmt)) {
-      for (const member of stmt.members) {
-        if (
-          (ts.isMethodDeclaration(member) || ts.isConstructorDeclaration(member)) &&
-          !member.body
-        ) {
-          verdict = 'class member signature without implementation'
-        }
-      }
-    }
-    if (ts.isExportDeclaration(stmt) && !stmt.moduleSpecifier && stmt.exportClause) {
-      verdict = 'bare export list'
-    }
+    verdict = fragmentReason(stmt) ?? verdict
     if (ts.isVariableStatement(stmt)) {
       for (const decl of stmt.declarationList.declarations) {
         if (ts.isIdentifier(decl.name)) declareTop(decl.name.text)
       }
     }
     if (
-      ((ts.isFunctionDeclaration(stmt) && stmt.body !== undefined) || ts.isClassDeclaration(stmt)) &&
+      ((ts.isFunctionDeclaration(stmt) && stmt.body !== undefined) ||
+        ts.isClassDeclaration(stmt)) &&
       stmt.name
     ) {
       declareTop(stmt.name.text)
@@ -913,57 +1064,92 @@ function classifyFragment(code: string): string | null {
 }
 
 // ---------------------------------------------------------------------------
-// Main
+// Map diagnostics back to the original Markdown lines. No examples run.
 // ---------------------------------------------------------------------------
-
-function main(): number {
-  const suggestSkips = process.argv.includes('--suggest-skips')
-  rmSync(CACHE_DIR, { recursive: true, force: true })
-  mkdirSync(CACHE_DIR, { recursive: true })
-
+export function checkSnippets(
+  mode: 'check' | 'map' | 'hints' = 'check',
+  signal?: AbortSignal
+): void {
+  signal?.throwIfAborted()
   const mdFiles = listMarkdownFiles(DOCS_DIR)
   const censusByFile = new Map<string, FileCensus>()
+  const excluded: Snippet[] = []
   const snippets: Snippet[] = []
 
   for (const abs of mdFiles) {
+    signal?.throwIfAborted()
     const docPath = relative(ROOT, abs).split(sep).join('/')
     const census: FileCensus = { docPath, checked: 0, skipped: 0, failed: 0 }
     censusByFile.set(docPath, census)
-    const found = extractSnippets(abs, docPath, census)
+    const found = extractSnippets(readFileSync(abs, 'utf8'), docPath, census, excluded)
     for (const snip of found) {
       const base = relative(DOCS_DIR, abs).split(sep).join('__').replace(/\.md$/, '')
-      snip.genPath = join(CACHE_DIR, `${base}.s${String(snippets.length).padStart(4, '0')}.ts`)
+      snip.genPath = join(snippetRoot, `${base}.s${String(snippets.length).padStart(4, '0')}.ts`)
       snippets.push(snip)
     }
   }
 
-  if (process.argv.includes('--map')) {
-    for (const snip of snippets) console.log(`${snip.docPath}:${snip.fenceLine}`)
-    return 0
+  if (mode === 'map') {
+    for (const snip of snippets) report(`${snip.docPath}:${String(snip.fenceLine)}`)
+    return
   }
 
-  if (suggestSkips) {
+  if (mode === 'hints') {
     let count = 0
     for (const snip of snippets) {
       const verdict = classifyFragment(snip.code)
       if (verdict) {
-        console.log(`${snip.docPath}:${snip.fenceLine}: ${verdict}`)
+        report(`${snip.docPath}:${String(snip.fenceLine)}: ${verdict}`)
         count++
       }
     }
-    console.log(`# ${count} of ${snippets.length} snippets classified as fragments`)
-    return 0
+    report(`# ${String(count)} of ${String(snippets.length)} snippets classified as fragments`)
+    explainExclusions(excluded, signal)
+    return
   }
 
-  // Write snippet modules and collect relative/bare imports for stubbing
+  if (!snippets.length) throw new Error('No TypeScript snippets to verify')
+  const program = compileSnippets(snippets, signal)
+  const diagnostics = ts.getPreEmitDiagnostics(program)
+  const errors = snippetErrors(snippets, diagnostics, censusByFile)
+  reportCensus(censusByFile)
+  if (errors.length) throw new Error('Documentation snippet typecheck failed\n' + errors.join('\n'))
+}
+
+function explainExclusions(excluded: Snippet[], signal?: AbortSignal): void {
+  const candidates = excluded.filter(s => !classifyFragment(s.code))
+  report(
+    `# ${String(excluded.length - candidates.length)} excluded fragments and ${String(candidates.length)} other exclusions`
+  )
+  if (!candidates.length) return
+  candidates.forEach((item, i) => {
+    item.genPath = join(snippetRoot, `excluded-${String(i)}.ts`)
+  })
+  const program = compileSnippets(candidates, signal)
+  for (const item of candidates) {
+    signal?.throwIfAborted()
+    const source = program.getSourceFile(item.genPath)
+    assert.ok(source)
+    const issue =
+      program.getSyntacticDiagnostics(source)[0] ?? program.getSemanticDiagnostics(source)[0]
+    const status = issue
+      ? `TS${String(issue.code)} ${ts.flattenDiagnosticMessageText(issue.messageText, ' ')}`
+      : 'review skip'
+    report(`${item.docPath}:${String(item.fenceLine)}: ${status}`)
+  }
+}
+
+function compileSnippets(snippets: Snippet[], signal?: AbortSignal): ts.Program {
+  const files = new Map<string, string>()
   const injectable = buildInjectionMap()
   const relativeStubs = new Map<string, Set<string>>()
   for (const snip of snippets) {
+    signal?.throwIfAborted()
     const injected: string[] = []
     for (const [mod, names] of computeInjections(snip.code, injectable)) {
       injected.push(`import { ${[...names].sort().join(', ')} } from '${mod}'`)
     }
-    writeFileSync(snip.genPath, `${snip.code}\nexport {}\n${injected.join('\n')}\n`)
+    files.set(snip.genPath, `${snip.code}\nexport {}\n${injected.join('\n')}\n`)
     for (const imp of collectImports(snip.code)) {
       if (imp.specifier.startsWith('.')) {
         // normalize ./db, ./db.js and ./db.ts to one stub module
@@ -975,36 +1161,12 @@ function main(): number {
     }
   }
 
-  // Relative-import stub modules
-  const IDENT = /^[A-Za-z_$][\w$]*$/
-  const cacheParent = join(ROOT, 'node_modules', '.cache')
-  for (const [specifier, names] of relativeStubs) {
-    // write the stub where module resolution will actually look for it
-    const stubPath = resolve(CACHE_DIR, `${specifier}.ts`)
-    if (!stubPath.startsWith(cacheParent + sep)) {
-      console.log(`  WARNING: relative import escapes the cache dir, not stubbed: ${specifier}`)
-      continue
-    }
-    mkdirSync(dirname(stubPath), { recursive: true })
-    const lines: string[] = ['/* auto-generated stub for doc snippets */']
-    for (const name of names) {
-      if (name === 'default') {
-        lines.push('declare const _default: any', 'export default _default')
-      } else if (IDENT.test(name)) {
-        const type = KNOWN_EXPORT_TYPES[name] ?? 'any'
-        lines.push(`export declare const ${name}: ${type}`)
-        lines.push(`export type ${name} = any`)
-      }
-    }
-    lines.push('export {}')
-    writeFileSync(stubPath, `${lines.join('\n')}\n`)
-  }
+  addStubs(files, relativeStubs)
+  const preludePath = join(snippetRoot, '_prelude.d.ts')
+  files.set(preludePath, PRELUDE)
 
-  const preludePath = join(CACHE_DIR, '_prelude.d.ts')
-  writeFileSync(preludePath, PRELUDE)
-
-  const modulesPath = join(CACHE_DIR, '_modules.d.ts')
-  writeFileSync(
+  const modulesPath = join(snippetRoot, '_modules.d.ts')
+  files.set(
     modulesPath,
     AMBIENT_MODULES.map(m => `declare module '${m}'`).join('\n') +
       NPM_REEXPORTS +
@@ -1065,13 +1227,39 @@ declare module 'express' {
     paths: buildKyseraPaths()
   }
 
-  const rootFiles = [preludePath, modulesPath, ...snippets.map(s => s.genPath)]
-  const program = ts.createProgram(rootFiles, options)
-  const diagnostics = ts.getPreEmitDiagnostics(program)
+  return exampleProgram(files, options, signal)
+}
 
-  // -------------------------------------------------------------------------
-  // Report
-  // -------------------------------------------------------------------------
+function addStubs(files: Map<string, string>, relativeStubs: Map<string, Set<string>>): void {
+  // Relative-import stub modules
+  const IDENT = /^[A-Za-z_$][\w$]*$/
+  for (const [specifier, names] of relativeStubs) {
+    // write the stub where module resolution will actually look for it
+    const stubPath = resolve(snippetRoot, `${specifier}.ts`)
+    if (!stubPath.startsWith(virtualRoot + sep)) {
+      report(`  WARNING: relative import escapes the examples directory, not stubbed: ${specifier}`)
+      continue
+    }
+    const lines: string[] = ['/* auto-generated stub for doc snippets */']
+    for (const name of names) {
+      if (name === 'default') {
+        lines.push('declare const _default: any', 'export default _default')
+      } else if (IDENT.test(name)) {
+        const type = KNOWN_EXPORT_TYPES[name] ?? 'any'
+        lines.push(`export declare const ${name}: ${type}`)
+        lines.push(`export type ${name} = any`)
+      }
+    }
+    lines.push('export {}')
+    files.set(stubPath, `${lines.join('\n')}\n`)
+  }
+}
+
+function snippetErrors(
+  snippets: Snippet[],
+  diagnostics: readonly ts.Diagnostic[],
+  censusByFile: Map<string, FileCensus>
+): string[] {
   const genToSnippet = new Map(snippets.map(s => [s.genPath.split(sep).join('/'), s]))
   const errors: string[] = []
   let internalErrors = 0
@@ -1080,23 +1268,34 @@ declare module 'express' {
   for (const diag of diagnostics) {
     const message = ts.flattenDiagnosticMessageText(diag.messageText, ' ')
     if (!diag.file) {
-      errors.push(`(global) TS${diag.code} ${message}`)
+      errors.push(`(global) TS${String(diag.code)} ${message}`)
       continue
     }
     const fileName = resolve(diag.file.fileName).split(sep).join('/')
     const snip = genToSnippet.get(fileName)
     if (!snip) {
-      if (fileName.includes('/kysera-doc-snippets/')) internalErrors++
+      if (resolve(diag.file.fileName).startsWith(virtualRoot + sep)) internalErrors++
       else sourceErrors++
       continue
     }
     const { line } = diag.file.getLineAndCharacterOfPosition(diag.start ?? 0)
     const mdLine = snip.fenceLine + line + 1
-    errors.push(`${snip.docPath}:${mdLine}: TS${diag.code} ${message}`)
+    errors.push(`${snip.docPath}:${String(mdLine)}: TS${String(diag.code)} ${message}`)
     const fileCensus = censusByFile.get(snip.docPath)
     if (fileCensus) fileCensus.failed++
   }
 
+  if (sourceErrors > 0) {
+    report(`  note: ${String(sourceErrors)} diagnostic(s) in non-snippet sources were ignored`)
+  }
+  if (internalErrors > 0) {
+    errors.push(`${String(internalErrors)} diagnostic(s) in generated scaffolding`)
+  }
+
+  return errors
+}
+
+function reportCensus(censusByFile: Map<string, FileCensus>): void {
   // Census by section (top-level dir under website/docs, root files → "root")
   const sections = new Map<string, { checked: number; skipped: number; failed: number }>()
   for (const census of censusByFile.values()) {
@@ -1109,13 +1308,13 @@ declare module 'express' {
     sections.set(section, agg)
   }
 
-  console.log('Doc snippet typecheck census')
-  console.log('----------------------------')
+  report('Doc snippet typecheck census')
+  report('----------------------------')
   let tChecked = 0
   let tSkipped = 0
   let tFailed = 0
   for (const [section, agg] of [...sections.entries()].sort()) {
-    console.log(
+    report(
       `  ${section.padEnd(14)} checked ${String(agg.checked).padStart(4)}  skipped ${String(
         agg.skipped
       ).padStart(3)}  failed ${String(agg.failed).padStart(3)}`
@@ -1124,22 +1323,91 @@ declare module 'express' {
     tSkipped += agg.skipped
     tFailed += agg.failed
   }
-  console.log('----------------------------')
-  console.log(`  total          checked ${tChecked}  skipped ${tSkipped}  failed ${tFailed}`)
-
-  if (sourceErrors > 0) {
-    console.log(`  note: ${sourceErrors} diagnostic(s) in non-snippet sources were ignored`)
-  }
-  if (internalErrors > 0) {
-    console.log(`  WARNING: ${internalErrors} diagnostic(s) in generated scaffolding (script bug?)`)
-  }
-
-  if (errors.length > 0) {
-    console.log('\nErrors:')
-    for (const e of errors) console.log(`  ${e}`)
-    return 1
-  }
-  return 0
+  report('----------------------------')
+  report(
+    `  total          checked ${String(tChecked)}  skipped ${String(tSkipped)}  failed ${String(tFailed)}`
+  )
 }
 
-process.exit(main())
+export function sitemap(routes: string[]): string {
+  const entries = [...routes].sort().map(route => {
+    if (!/^\/[\w./-]*$/.test(route) || new URL(route, 'https://kysera.dev').pathname !== route)
+      throw new Error('Invalid sitemap path ' + route)
+    return '  <url><loc>https://kysera.dev' + route + '</loc></url>'
+  })
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ...entries,
+    '</urlset>',
+    ''
+  ].join('\n')
+}
+
+interface Route {
+  id: string
+  route: string
+  source: string
+  anchors: string[]
+}
+
+type SidebarEntry = { type: 'doc'; id: string } | { type: 'category'; items: SidebarEntry[] }
+
+function readContract(): Route[] {
+  const contract: unknown = JSON.parse(
+    readFileSync(join(website, 'src/data/route-contract.json'), 'utf8')
+  )
+  if (!Array.isArray(contract) || !contract.length)
+    throw new Error('Invalid website route contract')
+  return contract as Route[]
+}
+
+/** Only the explicit sitemap level may update this tracked file. */
+export function writeSitemap(): void {
+  const routes = ['/', '/search', ...readContract().map(item => item.route)]
+  writeFileSync(join(website, 'static/sitemap.xml'), sitemap(routes))
+}
+
+export function checkRoutes(signal?: AbortSignal): void {
+  const output = resolve(website, process.env['LUMEN_OUT_DIR'] ?? 'dist')
+  const baseline = readContract()
+  const sidebars = JSON.parse(readFileSync(join(website, 'src/data/sidebars.json'), 'utf8')) as {
+    docs: SidebarEntry[]
+  }
+  const docs = new Set<string>()
+  function visit(items: SidebarEntry[]): void {
+    for (const item of items) {
+      if (item.type === 'category') visit(item.items)
+      if (item.type !== 'doc') continue
+      assert.ok(!docs.has(item.id), 'Repeated document in sidebar: ' + item.id)
+      docs.add(item.id)
+    }
+  }
+  visit(sidebars.docs)
+  for (const { id, source, route } of baseline) {
+    assert.ok(docs.delete(id), 'Missing original sidebar entry: ' + id)
+    assert.equal(source, 'docs/' + id + '.md')
+    assert.equal(route, '/docs/' + id)
+  }
+  assert.equal(docs.size, 0, 'Missing route contracts for ' + [...docs].join(', '))
+  const { routes, anchors, links } = verifyStaticSite({
+    output,
+    origin: 'https://kysera.dev',
+    baseline: [...baseline, ...['/', '/search', '/404'].map(route => ({ route, anchors: [] }))],
+    requiredFiles: ['/pagefind/pagefind.js', '/llms.txt', '/CNAME', '/sitemap.xml', '/robots.txt'],
+    ...(signal && { signal })
+  })
+  assert.equal(readFileSync(join(output, 'CNAME'), 'utf8').trim(), 'kysera.dev')
+  assert.equal(
+    readFileSync(join(output, 'sitemap.xml'), 'utf8'),
+    sitemap(routes.filter(route => route !== '/404')),
+    'Sitemap differs from rendered routes. Run pnpm exec xec verify --level sitemap and rebuild.'
+  )
+  report(
+    '%d pages, %d original routes, %d anchors, %d local links and assets checked',
+    routes.length,
+    baseline.length,
+    anchors,
+    links
+  )
+}

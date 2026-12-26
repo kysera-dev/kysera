@@ -1,3 +1,6 @@
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { auditPnpmLock } from '@xec-sh/ops/audit'
 import { devNull } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { Pipeline, type PipelineRunOptions } from '@xec-sh/ops/pipeline'
@@ -10,12 +13,66 @@ export interface VerifyOptions {
   dryRun?: boolean
 }
 
-interface Check {
-  name: string
-  command: string
-  args: string[]
-  timeoutMs: number
+async function auditDependencies(signal?: AbortSignal, request = fetch): Promise<void> {
+  const lock = await readFile(join(root, 'pnpm-lock.yaml'), { encoding: 'utf8', signal })
+  const count = await auditPnpmLock(lock, { request, ...(signal && { signal }) })
+  process.stdout.write('OSV verified ' + String(count) + ' locked versions\n')
 }
+
+type NativeCheck =
+  | 'dependency-audit'
+  | 'readme-examples'
+  | 'website-snippets'
+  | 'website-routes'
+  | 'website-sitemap'
+  | 'snippet-map'
+  | 'snippet-hints'
+
+async function runNative(name: NativeCheck, signal?: AbortSignal, request = fetch): Promise<void> {
+  signal?.throwIfAborted()
+  if (name === 'dependency-audit') {
+    await auditDependencies(signal, request)
+    return
+  }
+  const docs = await import('./docs.ts')
+  signal?.throwIfAborted()
+  switch (name) {
+    case 'readme-examples':
+      docs.checkReadmes(signal)
+      break
+    case 'website-routes':
+      docs.checkRoutes(signal)
+      break
+    case 'website-sitemap':
+      docs.writeSitemap()
+      break
+    case 'website-snippets':
+      docs.checkSnippets('check', signal)
+      break
+    case 'snippet-map':
+      docs.checkSnippets('map', signal)
+      break
+    case 'snippet-hints':
+      docs.checkSnippets('hints', signal)
+      break
+  }
+}
+
+type Check =
+  | {
+      native: true
+      name: NativeCheck
+      timeoutMs: number
+      command?: never
+      args?: never
+    }
+  | {
+      native?: false
+      name: string
+      command: string
+      args: string[]
+      timeoutMs: number
+    }
 
 const node = (name: string, ...args: string[]): Check => ({
   name,
@@ -36,41 +93,57 @@ const types = node(
   '.xec/tsconfig.json',
   '--noEmit'
 )
-const readmes = node('readme-examples', '--import', 'tsx', 'scripts/check-readme-examples.ts')
+const native = (name: NativeCheck): Check => ({ name, native: true, timeoutMs: 30 * minute })
+const readmes = native('readme-examples')
+const snippets = native('website-snippets')
+const dependencyAudit = native('dependency-audit')
+const routes = native('website-routes')
 const automation = node(
   'automation-tests',
-  '--import',
-  'tsx',
+  '--experimental-strip-types',
   '--test',
-  '.xec/tests/project.test.ts'
+  '.xec/tests/project.test.ts',
+  '.xec/tests/test-docker.test.ts',
+  '.xec/tests/cli-archive.test.ts'
 )
-// The browser suite serves the output of the same build checked by the route contract.
-const website = ['typecheck', 'check', 'build', 'test:browser'].map(script =>
+const websiteScript = (script: string): Check =>
   pnpm(`website-${script.replace(':', '-')}`, '--dir', 'website', 'run', script)
-)
+// The browser suite serves the output of the same build checked by the route contract.
+const website = [
+  websiteScript('typecheck'),
+  websiteScript('check'),
+  websiteScript('build'),
+  routes,
+  websiteScript('test:browser')
+]
 const groups = {
   local: [types, readmes, automation],
+  audit: [dependencyAudit],
+  readmes: [readmes],
+  snippets: [snippets],
+  routes: [routes],
+  sitemap: [native('website-sitemap')],
+  'snippet-map': [native('snippet-map')],
+  'snippet-hints': [native('snippet-hints')],
   quality: [
     types,
-    pnpm('dependency-audit', 'run', 'audit:deps'),
+    dependencyAudit,
     pnpm('workspace-quality', 'exec', 'turbo', 'run', 'lint', 'typecheck')
   ],
   website,
   docs: [
     ...website,
     readmes,
-    pnpm('website-snippets', 'run', 'docs:check-snippets'),
+    snippets,
     pnpm('example-dependencies', 'exec', 'turbo', 'run', 'build', '--filter=./packages/*'),
     ...['blog-app-example', 'e-commerce-example', 'multi-tenant-saas-example'].map(name =>
       pnpm(name, '--filter', name, 'exec', 'tsc', '--noEmit')
     )
   ],
-  tests: [
-    automation,
-    pnpm('release-tests', 'run', 'test:release'),
-    pnpm('workspace-tests', 'run', 'test')
-  ]
+  tests: [automation, pnpm('workspace-tests', 'run', 'test')]
 }
+
+export const verificationLevels = Object.keys(groups).join(', ')
 
 interface VerificationPlan {
   mode: 'ci' | 'local'
@@ -82,7 +155,7 @@ export function verificationPlan({ ci, level }: VerifyOptions = {}): Verificatio
   if (ci && level !== undefined) throw new Error('--ci and --level are mutually exclusive')
   const mode = ci ? 'ci' : 'local'
   if (level !== undefined && !Object.hasOwn(groups, level))
-    throw new Error('Expected --level local, quality, website, docs or tests')
+    throw new Error('Expected --level ' + verificationLevels)
   const steps = ci
     ? [...groups.quality, ...groups.docs, ...groups.tests]
     : groups[(level ?? 'local') as keyof typeof groups]
@@ -130,21 +203,26 @@ export function verificationEnvironment(source: NodeJS.ProcessEnv): Record<strin
 
 export async function verify(
   plan: VerificationPlan,
-  options: Pick<PipelineRunOptions, 'execute' | 'signal'> = {}
+  {
+    request,
+    ...options
+  }: Pick<PipelineRunOptions, 'execute' | 'signal'> & { request?: typeof fetch } = {}
 ): Promise<void> {
   const pipeline = Pipeline.create('kysera-verify')
   const env = verificationEnvironment(process.env)
   let previous: string | undefined
   for (const step of plan.steps) {
     pipeline.step(step.name, {
-      run: {
-        command: step.command,
-        args: step.args,
-        shell: false,
-        cwd: root,
-        envMode: 'replace',
-        env
-      },
+      run: step.native
+        ? context => runNative(step.name, context.signal, request)
+        : {
+            command: step.command,
+            args: step.args,
+            shell: false,
+            cwd: root,
+            envMode: 'replace',
+            env
+          },
       timeout: step.timeoutMs,
       dependsOn: previous ? [previous] : []
     })

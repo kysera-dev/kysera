@@ -1,25 +1,22 @@
 # Kysera
 
-Type-safe data access toolkit for TypeScript, built on Kysely. Repository pattern, Functional DAL, and plugin ecosystem — not an ORM.
+Kysera adds repositories, a functional data access layer and plugins to Kysely.
 
 ## Quick Start
 
-```bash
-pnpm install        # Install dependencies
-pnpm build          # Build all packages
-pnpm test           # Run tests
-pnpm dev            # Watch mode
-pnpm typecheck      # Type checking
-pnpm lint           # ESLint
-pnpm format         # Prettier
-```
-
-**Package-specific:**
+Use Node.js 22.18 or newer for Xec and the pnpm version pinned in the
+root `package.json`. Run these commands from the workspace root.
 
 ```bash
-pnpm --filter @kysera/core build      # Build single package
-turbo build --filter=@kysera/core     # With Turborepo
+pnpm install --frozen-lockfile
+pnpm exec xec verify --dry-run
+pnpm exec xec verify
+pnpm exec turbo run build --filter=@kysera/core...
 ```
+
+Use Turbo to schedule package builds and cache their outputs. For a
+workspace-wide review, inspect `pnpm exec xec verify --ci --dry-run`
+and follow the [website setup](website/README.md) for Chromium.
 
 ## Monorepo Structure
 
@@ -42,22 +39,29 @@ kysera/
 ├── apps/cli/          # @kysera/cli - CLI tool
 ├── examples/          # blog-app, e-commerce, multi-tenant-saas
 ├── website/           # Lumen documentation and Prism UI
-└── scripts/           # Release & automation
+├── test/fixtures/database/ # Shared SQL fixtures for PostgreSQL and MySQL
+└── .xec/              # Project commands, configuration, checks and tests
 ```
 
 ## Version Info
 
-| Tool               | Version  |
-| ------------------ | -------- |
-| Kysera packages    | 0.8.8    |
-| Kysely (peer)      | >=0.29.0 (dev: ^0.29.4) |
-| TypeScript         | ^6.0.3   |
-| Turbo              | ^2.10.8  |
-| Vitest             | ^4.1.10  |
-| Zod (optional)     | ^4.4.3   |
-| pnpm               | >=10.0.0 |
-| Node.js            | >=22.0.0 |
-| Bun                | >=1.0.0  |
+Read the public package versions and supported Kysely ranges from their
+manifests. The root `packageManager` field pins pnpm. Use `pnpm-lock.yaml`
+for exact tool and database driver versions. Keep workspace ranges intact
+when updating packages.
+
+## Automation boundaries
+
+- Xec owns project automation. Reuse its public commands, tasks, pipelines
+  and release API. Keep Kysera-specific checks in `.xec/lib/` and their
+  tests in `.xec/tests/`. Avoid parallel runners and shell wrappers.
+- Use `workspaceRelease` from `@xec-sh/cli/release`. Kysera supplies release
+  policy, the `release:check` task and the packaged CLI acceptance check.
+  Version changes, tagging, transport, publication and recovery belong to
+  Xec. The CLI ships in the same batch as the libraries.
+- Keep package build and test commands local to their package. Turbo owns
+  dependency ordering. CI provisions runners and services and invokes the
+  same verification commands as the local checkout.
 
 ## Critical Rules
 
@@ -186,29 +190,25 @@ try {
 
 ## Testing
 
-**Test commands:**
-
 ```bash
-pnpm test                          # All tests
-pnpm test:coverage                 # With coverage
-pnpm test:multi-db                 # PostgreSQL/MySQL/SQLite (serialized: shared test DB)
-pnpm test:docker                   # Docker containers
+pnpm exec xec verify --level tests
+pnpm test:coverage
+pnpm test:docker --dry-run
+pnpm test:docker --mssql
 ```
 
-**Multi-DB runs** need the docker containers and env toggles:
+For a shared host, disable live service discovery with
+`TEST_POSTGRES=false TEST_MYSQL=false TEST_MSSQL=false pnpm exec xec verify --level tests`.
+For database-backed checks, `test-docker` uses a unique local Compose
+project, dynamic loopback ports and serialized tests against PostgreSQL
+and MySQL. The `pnpm test:docker` alias invokes `xec test-docker`. Omit
+`--mssql` to skip experimental SQL Server. Reuse
+`test/fixtures/database/` for the PostgreSQL and MySQL initialization
+files in CI. Direct `pnpm test:multi-db` runs require dedicated services.
 
-```bash
-pnpm docker:up
-TEST_POSTGRES=true TEST_MYSQL=true pnpm test:multi-db
-```
-
-**Coverage thresholds (vitest.config.ts, per package):**
-
-- Standard: Lines 95% / Functions 95% / Branches 85% / Statements 95%
-- Exceptions (ratchet floors, raised as coverage grows): `migrations` 84/84/72/84,
-  `dialects` 60/75/55/60 (real-DB surface covered by `test:multi-db`)
-
-**Test file locations:** `packages/*/test/`
+Read each package's coverage thresholds in its `vitest.config.ts`.
+Keep the existing thresholds and strengthen coverage when changing code.
+Package tests live in `packages/*/test/`.
 
 ## Build Configuration
 
@@ -241,22 +241,34 @@ export default defineConfig({
 
 ## Release Process
 
+Use a clean `main` and a stable `VERSION` without a `v` prefix. Preview
+each stage. The preview checks local inputs only.
+
 ```bash
-pnpm exec xec verify                           # Offline smoke checks
-pnpm exec xec verify --ci --dry-run            # Review CI gates
-pnpm exec xec verify --level website           # Lumen and Chromium before Pages deployment
-pnpm exec xec release "$VERSION" --dry-run     # Preview remote Git and package publication
+pnpm exec xec release --list-packages
+pnpm exec xec release "$VERSION" --prepare --dry-run
+pnpm exec xec release "$VERSION" --push --dry-run
+pnpm exec xec release "$VERSION" --ship --managed-registry --dry-run
 ```
 
-See [release and recovery](website/docs/guides/releasing.md) for the explicit `--apply` step and the separate registry-only workflow. A new release always builds and tests the candidate.
+For an authorized release, follow the [release guide](website/docs/guides/releasing.md)
+to confirm each stage with `--yes`. Review the sealed archives and local
+tag before pushing. Require passing `ci.yml` on the exact `main` push
+before managed publication. Retain archives and receipts until Xec
+confirms the full registry inventory and matching GitHub Release.
+`--github-only --yes` can create a missing release after full public
+verification. Keep publisher credentials outside the project.
 
 ## CI/CD
 
-GitHub Actions workflows (`.github/workflows/`):
-
-- `ci.yml` - Workspace validation (Node 22.x and 24.x)
-- `cli-release.yml` - CLI releases
-- `deploy-docs.yml` - Verify the Lumen site and publish its checked build to GitHub Pages
+- [ci.yml](.github/workflows/ci.yml) checks the workspace, tests,
+  database services, runtime compatibility, website and examples.
+- [deploy-docs.yml](.github/workflows/deploy-docs.yml) publishes the
+  verified Lumen output to GitHub Pages. It has no package publishing role.
+- [cli-image.yml](.github/workflows/cli-image.yml) builds an image on manual
+  dispatch on an existing stable release tag. It creates no separate release.
+- [bench.yml](.github/workflows/bench.yml) collects benchmark results on a
+  schedule or on demand. It does not gate a release.
 
 ## Decision Framework
 
@@ -276,21 +288,16 @@ Priority order:
 | Tests           | `packages/*/test/` |
 | Build output    | `packages/*/dist/` |
 | Documentation   | `website/docs/`    |
-| Specifications  | `specs/`           |
-| Release scripts | `scripts/`         |
+| Automation      | `.xec/commands/`, `.xec/config.yaml`, `.xec/lib/` |
+| Automation tests | `.xec/tests/` |
+| SQL fixtures     | `test/fixtures/database/` |
 
 ## Troubleshooting
 
-**Build issues:**
+Inspect the first failed verification step with the relevant
+`pnpm exec xec verify --level <group> --dry-run`. Compare the installed
+pnpm version and workspace lockfile before changing dependencies.
 
-```bash
-turbo daemon clean          # Clear Turborepo cache
-pnpm install --force        # Force reinstall
-```
-
-**Test database:**
-
-```bash
-pnpm docker:up              # Start PostgreSQL/MySQL
-pnpm docker:down            # Stop containers
-```
+For database failures, inspect the exact Compose project named by
+`test-docker`. If cleanup is unconfirmed, check that project's resources
+before proceeding. See [database testing](website/docs/guides/multi-database.md#docker-setup).

@@ -1,3 +1,40 @@
 version: '1.0'
 name: Kysera
-description: Verify the workspace and prepare reviewed releases with Xec.
+description: Verify and release the data access toolkit with Xec.
+tasks:
+  bootstrap:
+    command: pnpm install --frozen-lockfile
+  dev:
+    command: pnpm exec turbo run dev
+  build:
+    description: Build the workspace in dependency order.
+    timeout: 20m
+    command: pnpm exec turbo run build
+  lint:
+    command: pnpm exec turbo run lint
+  typecheck:
+    command: pnpm exec turbo run typecheck
+  test:
+    timeout: 30m
+    command: pnpm exec turbo run test
+  test:coverage:
+    timeout: 30m
+    command: pnpm exec turbo run test:coverage
+  test:multi-db:
+    timeout: 30m
+    command: pnpm exec turbo run test:multi-db --concurrency=1
+  test:types:
+    command: pnpm -r --if-present run test:types
+  release:check:
+    description: Qualify the isolated release snapshot before packing.
+    timeout: 60m
+    steps:
+      - name: Build approved native dependencies
+        command: pnpm -r --include-workspace-root rebuild --pending
+      - task: build
+      - name: Audit locked versions
+        command: xec verify --level audit
+      - name: Compile README examples
+        command: xec verify --level readmes
+      - name: Test packages and keep failures grouped
+        command: pnpm exec turbo run test --concurrency=2 --continue=dependencies-successful --log-order=grouped

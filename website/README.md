@@ -14,32 +14,56 @@ pnpm --dir website start
 
 ## Verify a change
 
+Run the project checks from the repository root.
+
 ```sh
 pnpm exec xec verify --level website --dry-run
 pnpm exec xec verify --level website
 ```
 
-The website check runs TypeScript and Lumen diagnostics, builds the production site, checks every preserved route and anchor, then exercises the result in Chromium. Playwright starts its own local Lumen server on port 4318. The Xec plan stops at the first failure. Set `PLAYWRIGHT_BROWSERS_PATH` consistently for browser installation and testing if your browser cache is outside the default location.
+Xec runs TypeScript and Lumen diagnostics, builds the production site,
+checks the rendered routes and then runs Chromium against that same output.
+The first failed step stops the plan. Playwright starts its own Lumen
+server at `127.0.0.1:4318`. Set `PLAYWRIGHT_BROWSERS_PATH` consistently
+for browser installation and testing if you use a custom browser cache.
 
-Use `pnpm exec xec verify --level docs` for the same checks plus README examples, documentation snippets and the three example projects. For focused checks, run individual scripts from the repository root.
+For a single check, choose the appropriate level.
 
-```sh
-pnpm --dir website typecheck
-pnpm --dir website check
-pnpm --dir website build
-pnpm --dir website test:browser
-pnpm --dir website serve
-```
+| Command | Scope |
+| --- | --- |
+| `pnpm exec xec verify --level readmes` | Compile README examples against the workspace sources. |
+| `pnpm exec xec verify --level snippets` | Check website code examples. |
+| `pnpm exec xec verify --level routes` | Inspect an existing Lumen build. |
+| `pnpm exec xec verify --level docs` | Run the website and example checks, build library declarations and type-check the three example projects. |
+
+Use `pnpm --dir website serve` to inspect the built site manually.
 
 ## Keep links stable
 
-Add articles to `src/data/sidebars.json` and record their public paths and stable heading IDs in `src/data/route-contract.json`. Keep existing IDs when changing heading text. After Lumen renders the site, `scripts/check-routes.js` checks the contract, internal links, assets, search, the Pagefind runtime, `llms.txt` and the domain in `static/CNAME`. Lumen writes to `website/dist/`. An existing `website/build/` from Docusaurus is left untouched and excluded from deployment. Set `LUMEN_OUT_DIR` when invoking the individual build and route commands directly to inspect a different output directory.
+Add articles to `src/data/sidebars.json` and record public paths and
+stable heading IDs in `src/data/route-contract.json`. Preserve existing
+IDs when renaming headings. After a route change, regenerate the sitemap,
+review `website/static/sitemap.xml` and verify a fresh build.
 
-After changing public routes, run `pnpm --dir website sitemap` and commit the
-updated `static/sitemap.xml`. The build compares it with every rendered page
-except the standalone `404.html`. The error page uses root-relative links so it
-also works when GitHub Pages serves it for a missing nested URL.
+```sh
+pnpm exec xec verify --level sitemap
+pnpm exec xec verify --level website
+```
+
+The route check compares `website/dist/` with the contract and inspects
+links, assets, search, Pagefind, `llms.txt`, `robots.txt` and the custom
+domain in `static/CNAME`. The sitemap covers all rendered routes except
+`404.html`. Keep links on the error page root-relative for missing nested
+URLs.
 
 ## Publish
 
-The website job in CI runs the documentation checks. The [Pages workflow](../.github/workflows/deploy-docs.yml) runs the website check before uploading the verified `website/dist/` directory. Only the deployment job can publish the Pages artifact. Keep local build output, browser traces and credentials out of Git.
+[Workspace CI](../.github/workflows/ci.yml) verifies documentation and
+examples. The [Pages workflow](../.github/workflows/deploy-docs.yml)
+runs the website checks before uploading `website/dist/`. Only the
+deployment job publishes the Pages artifact. Keep local build output,
+browser traces and credentials out of Git.
+
+Package publication uses the separate [Xec release process](docs/guides/releasing.md).
+A successful Pages deployment does not establish that the registry and
+GitHub Release match the candidate.

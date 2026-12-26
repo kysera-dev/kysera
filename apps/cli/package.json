@@ -18,7 +18,10 @@
   "files": [
     "dist",
     "templates",
-    "scripts/completions"
+    "scripts/completions/kysera.bash",
+    "scripts/completions/kysera.zsh",
+    "scripts/completions/kysera.fish",
+    "scripts/completions/README.md"
   ],
   "scripts": {
     "build": "tsup",
@@ -87,7 +90,7 @@
     "@kysera/infra": "workspace:*",
     "@kysera/debug": "workspace:*",
     "@kysera/testing": "workspace:*",
-    "@xec-sh/kit": "0.13.4"
+    "@xec-sh/kit": "0.13.9"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

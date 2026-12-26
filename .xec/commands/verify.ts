@@ -1,5 +1,5 @@
 import type { Command } from 'commander'
-import { verificationPlan, verify, type VerifyOptions } from '../lib/verify.ts'
+import { verificationLevels, verificationPlan, verify, type VerifyOptions } from '../lib/verify.ts'
 
 export function command(program: Command): void {
   program
@@ -8,7 +8,7 @@ export function command(program: Command): void {
     .option('--ci', 'Run quality, documentation and test gates')
     .option(
       '--level <level>',
-      'Run one group: local, quality, website, docs or tests',
+      'Run one group from ' + verificationLevels,
       (value: string, previous: unknown): string => {
         if (previous !== undefined) throw new Error('Specify --level once')
         return value

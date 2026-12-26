@@ -17,6 +17,7 @@ export default defineConfig({
   splitting: false,
   minify: true,
   treeshake: true,
+  removeNodeProtocol: false, // Keep node: imports valid in Deno and preserve source maps.
   tsconfig: './tsconfig.build.json',
   external: [
     'kysely',

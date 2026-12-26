@@ -2,7 +2,7 @@ import React from 'react'
 import { renderCodeBlockHtml } from '@omnitron-dev/lumen-ast'
 import { Button, Link } from '@omnitron-dev/prism/ui'
 import { ArrowIcon } from './icons.tsx'
-import rootPackage from '../../../package.json' with { type: 'json' }
+import corePackage from '../../../packages/core/package.json' with { type: 'json' }
 
 const example = `import { createExecutor } from '@kysera/executor'
 import { softDeletePlugin } from '@kysera/soft-delete'
@@ -64,7 +64,7 @@ export function Home() {
     <main id="main-content" className="landing" tabIndex={-1}>
       <section className="hero">
         <div className="intro">
-          <Link className="release" href="/docs/introduction">Kysera {rootPackage.version} <span>TypeScript · ESM</span></Link>
+          <Link className="release" href="/docs/introduction">Kysera {corePackage.version} <span>TypeScript · ESM</span></Link>
           <h1>Type-safe data access for <em>Kysely.</em></h1>
           <p>Build repositories and queries on the same executor. Apply soft delete and row-level security where the SQL takes shape.</p>
           <div className="hero-actions">

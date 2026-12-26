@@ -1,5 +1,5 @@
 # Fish completion for kysera CLI
-# Generated from the CLI command tree by generate.mjs - do not edit by hand.
+# Checked against the Kysera command tree in tests/unit/completions.test.ts.
 # Installation:
 #   Copy this file to ~/.config/fish/completions/kysera.fish
 #   Or copy to /usr/share/fish/vendor_completions.d/kysera.fish (system-wide)
@@ -9,13 +9,13 @@ complete -c kysera -e
 
 # Global options (accepted before a command)
 complete -c kysera -n "__fish_use_subcommand" -l verbose -d "Enable verbose output"
-complete -c kysera -n "__fish_use_subcommand" -s q -l quiet -d "Suppress non-essential output"
+complete -c kysera -n "__fish_use_subcommand" -l quiet -d "Suppress non-essential output"
 complete -c kysera -n "__fish_use_subcommand" -l dry-run -d "Preview changes without executing"
 complete -c kysera -n "__fish_use_subcommand" -l config -r -F -d "Path to configuration file"
 complete -c kysera -n "__fish_use_subcommand" -l no-color -d "Disable colored output"
 complete -c kysera -n "__fish_use_subcommand" -l json -d "Output results as JSON"
 complete -c kysera -n "__fish_use_subcommand" -l env -x -a "development production test" -d "Environment (development/production/test)"
-complete -c kysera -n "__fish_use_subcommand" -s v -l version -d "Show CLI version"
+complete -c kysera -n "__fish_use_subcommand" -l version -d "Show CLI version"
 complete -c kysera -n "__fish_use_subcommand" -s h -l help -d "Display help"
 
 # Main commands
@@ -65,6 +65,7 @@ complete -c kysera -n "__fish_seen_subcommand_from migrate; and __fish_seen_subc
 complete -c kysera -n "__fish_seen_subcommand_from migrate; and __fish_seen_subcommand_from create" -l json -d "Output results as JSON"
 
 # migrate down options
+complete -c kysera -n "__fish_seen_subcommand_from migrate; and __fish_seen_subcommand_from down" -l count -x -d "Number of migrations to roll back (alias for --steps)"
 complete -c kysera -n "__fish_seen_subcommand_from migrate; and __fish_seen_subcommand_from down" -l steps -x -d "Number of migrations to rollback"
 complete -c kysera -n "__fish_seen_subcommand_from migrate; and __fish_seen_subcommand_from down" -s t -l to -x -d "Rollback everything after the given migration"
 complete -c kysera -n "__fish_seen_subcommand_from migrate; and __fish_seen_subcommand_from down" -l all -d "Rollback all migrations"
@@ -149,8 +150,11 @@ complete -c kysera -n "__fish_seen_subcommand_from generate g; and __fish_seen_s
 complete -c kysera -n "__fish_seen_subcommand_from generate g; and __fish_seen_subcommand_from database" -s o -l output -r -F -d "Output file"
 complete -c kysera -n "__fish_seen_subcommand_from generate g; and __fish_seen_subcommand_from database" -s c -l config -r -F -d "Path to configuration file"
 complete -c kysera -n "__fish_seen_subcommand_from generate g; and __fish_seen_subcommand_from database" -s s -l schema -x -d "PostgreSQL schema name (default: public)"
+complete -c kysera -n "__fish_seen_subcommand_from generate g; and __fish_seen_subcommand_from database" -l include -x -d "Comma-separated table globs to include"
 complete -c kysera -n "__fish_seen_subcommand_from generate g; and __fish_seen_subcommand_from database" -l exclude -x -d "Comma-separated table globs to exclude (wins over include)"
 complete -c kysera -n "__fish_seen_subcommand_from generate g; and __fish_seen_subcommand_from database" -l with-helpers -d "Emit Selectable/Insertable/Updateable aliases per table"
+complete -c kysera -n "__fish_seen_subcommand_from generate g; and __fish_seen_subcommand_from database" -l watch -d "Regenerate when the schema changes"
+complete -c kysera -n "__fish_seen_subcommand_from generate g; and __fish_seen_subcommand_from database" -l poll-interval -x -d "Schema poll interval in seconds"
 complete -c kysera -n "__fish_seen_subcommand_from generate g; and __fish_seen_subcommand_from database" -l json -d "Output a {file, tables, written} summary as JSON (one line per --watch run)"
 
 # generate model options
@@ -310,6 +314,7 @@ complete -c kysera -n "__fish_seen_subcommand_from audit; and __fish_seen_subcom
 complete -c kysera -n "__fish_seen_subcommand_from audit; and __fish_seen_subcommand_from init" -l dialect-ddl -d ""
 complete -c kysera -n "__fish_seen_subcommand_from audit; and __fish_seen_subcommand_from init" -s d -l dir -r -F -d "Migrations directory (default: from configuration)"
 complete -c kysera -n "__fish_seen_subcommand_from audit; and __fish_seen_subcommand_from init" -s c -l config -r -F -d "Path to configuration file"
+complete -c kysera -n "__fish_seen_subcommand_from audit; and __fish_seen_subcommand_from init" -l dry-run -d "Preview changes without writing"
 
 # audit logs options
 complete -c kysera -n "__fish_seen_subcommand_from audit; and __fish_seen_subcommand_from logs" -s t -l table -x -d "Filter by table name"
@@ -357,10 +362,9 @@ complete -c kysera -n "__fish_seen_subcommand_from debug; and __fish_seen_subcom
 # debug circuit-breaker options
 complete -c kysera -n "__fish_seen_subcommand_from debug; and __fish_seen_subcommand_from circuit-breaker" -s a -l action -x -a "status reset open close" -d "Action to perform (status/reset/open/close)"
 complete -c kysera -n "__fish_seen_subcommand_from debug; and __fish_seen_subcommand_from circuit-breaker" -s s -l service -x -a "database cache api" -d "Service name (database/cache/api)"
-complete -c kysera -n "__fish_seen_subcommand_from debug; and __fish_seen_subcommand_from circuit-breaker" -s t -l threshold -x -d "Error threshold for opening circuit"
-complete -c kysera -n "__fish_seen_subcommand_from debug; and __fish_seen_subcommand_from circuit-breaker" -l timeout -x -d "Reset timeout in milliseconds"
 complete -c kysera -n "__fish_seen_subcommand_from debug; and __fish_seen_subcommand_from circuit-breaker" -s w -l watch -d "Watch mode - monitor in real-time"
 complete -c kysera -n "__fish_seen_subcommand_from debug; and __fish_seen_subcommand_from circuit-breaker" -l json -d "Output as JSON"
+complete -c kysera -n "__fish_seen_subcommand_from debug; and __fish_seen_subcommand_from circuit-breaker" -l force -d "Confirm reset without prompting"
 complete -c kysera -n "__fish_seen_subcommand_from debug; and __fish_seen_subcommand_from circuit-breaker" -s c -l config -r -F -d "Path to configuration file"
 
 # debug errors options
@@ -486,6 +490,7 @@ complete -c kysera -n "__fish_seen_subcommand_from repository; and __fish_seen_s
 complete -c kysera -n "__fish_seen_subcommand_from repository; and __fish_seen_subcommand_from validate" -s d -l directory -r -F -d "Directory to scan"
 complete -c kysera -n "__fish_seen_subcommand_from repository; and __fish_seen_subcommand_from validate" -s p -l pattern -x -d "File pattern to match"
 complete -c kysera -n "__fish_seen_subcommand_from repository; and __fish_seen_subcommand_from validate" -l fix -d "Attempt to fix issues"
+complete -c kysera -n "__fish_seen_subcommand_from repository; and __fish_seen_subcommand_from validate" -l force -d "Confirm automatic fixes without prompting"
 complete -c kysera -n "__fish_seen_subcommand_from repository; and __fish_seen_subcommand_from validate" -l strict -d "Enable strict validation"
 complete -c kysera -n "__fish_seen_subcommand_from repository; and __fish_seen_subcommand_from validate" -l show-details -d "Show detailed validation results"
 complete -c kysera -n "__fish_seen_subcommand_from repository; and __fish_seen_subcommand_from validate" -l json -d "Output as JSON"
@@ -561,6 +566,7 @@ complete -c kysera -n "__fish_seen_subcommand_from plugin; and __fish_seen_subco
 complete -c kysera -n "__fish_seen_subcommand_from plugin; and __fish_seen_subcommand_from config" -s s -l set -x -d "Set configuration key"
 complete -c kysera -n "__fish_seen_subcommand_from plugin; and __fish_seen_subcommand_from config" -l value -x -d "Configuration value to set"
 complete -c kysera -n "__fish_seen_subcommand_from plugin; and __fish_seen_subcommand_from config" -l reset -d "Reset to default configuration"
+complete -c kysera -n "__fish_seen_subcommand_from plugin; and __fish_seen_subcommand_from config" -l force -d "Confirm resetting configuration without prompting"
 complete -c kysera -n "__fish_seen_subcommand_from plugin; and __fish_seen_subcommand_from config" -l show -d "Show current configuration"
 complete -c kysera -n "__fish_seen_subcommand_from plugin; and __fish_seen_subcommand_from config" -l edit -d "Edit configuration interactively"
 complete -c kysera -n "__fish_seen_subcommand_from plugin; and __fish_seen_subcommand_from config" -l validate -d "Validate configuration"
@@ -609,6 +615,7 @@ complete -c kysera -n "__fish_seen_subcommand_from schema; and __fish_seen_subco
 complete -c kysera -n "__fish_seen_subcommand_from schema; and __fish_seen_subcommand_from clone" -l exclude -x -d "Tables to exclude from cloning"
 complete -c kysera -n "__fish_seen_subcommand_from schema; and __fish_seen_subcommand_from clone" -l tenant -x -d "Create target as tenant schema with specified ID"
 complete -c kysera -n "__fish_seen_subcommand_from schema; and __fish_seen_subcommand_from clone" -l force -d "Skip confirmation prompt"
+complete -c kysera -n "__fish_seen_subcommand_from schema; and __fish_seen_subcommand_from clone" -l json -d "Output result as JSON"
 complete -c kysera -n "__fish_seen_subcommand_from schema; and __fish_seen_subcommand_from clone" -s v -l verbose -d "Show detailed output"
 complete -c kysera -n "__fish_seen_subcommand_from schema; and __fish_seen_subcommand_from clone" -s c -l config -r -F -d "Path to configuration file"
 
@@ -621,6 +628,7 @@ complete -c kysera -n "__fish_seen_subcommand_from schema; and __fish_seen_subco
 complete -c kysera -n "__fish_seen_subcommand_from schema; and __fish_seen_subcommand_from create" -l tenant -x -d "Create as tenant schema with specified ID"
 complete -c kysera -n "__fish_seen_subcommand_from schema; and __fish_seen_subcommand_from create" -l if-not-exists -d "Do not error if schema already exists"
 complete -c kysera -n "__fish_seen_subcommand_from schema; and __fish_seen_subcommand_from create" -l force -d "Skip confirmation prompt"
+complete -c kysera -n "__fish_seen_subcommand_from schema; and __fish_seen_subcommand_from create" -l json -d "Output result as JSON"
 complete -c kysera -n "__fish_seen_subcommand_from schema; and __fish_seen_subcommand_from create" -s v -l verbose -d "Show detailed output"
 complete -c kysera -n "__fish_seen_subcommand_from schema; and __fish_seen_subcommand_from create" -s c -l config -r -F -d "Path to configuration file"
 
@@ -657,6 +665,7 @@ complete -c kysera -n "__fish_seen_subcommand_from rls; and __fish_seen_subcomma
 complete -c kysera -n "__fish_seen_subcommand_from rls; and __fish_seen_subcommand_from generate" -l no-force -d "Skip FORCE ROW LEVEL SECURITY (table owners bypass RLS)"
 complete -c kysera -n "__fish_seen_subcommand_from rls; and __fish_seen_subcommand_from generate" -l json -d "Output as JSON"
 complete -c kysera -n "__fish_seen_subcommand_from rls; and __fish_seen_subcommand_from generate" -s c -l config -r -F -d "Path to configuration file"
+complete -c kysera -n "__fish_seen_subcommand_from rls; and __fish_seen_subcommand_from generate" -l dry-run -d "Preview changes without writing"
 
 # rls migration options
 complete -c kysera -n "__fish_seen_subcommand_from rls; and __fish_seen_subcommand_from migration" -s d -l dir -r -F -d "Migrations directory (default: from configuration)"
@@ -666,6 +675,7 @@ complete -c kysera -n "__fish_seen_subcommand_from rls; and __fish_seen_subcomma
 complete -c kysera -n "__fish_seen_subcommand_from rls; and __fish_seen_subcommand_from migration" -l no-force -d "Skip FORCE ROW LEVEL SECURITY (table owners bypass RLS)"
 complete -c kysera -n "__fish_seen_subcommand_from rls; and __fish_seen_subcommand_from migration" -l no-functions -d "Omit the RLS context helper functions from the migration"
 complete -c kysera -n "__fish_seen_subcommand_from rls; and __fish_seen_subcommand_from migration" -s c -l config -r -F -d "Path to configuration file"
+complete -c kysera -n "__fish_seen_subcommand_from rls; and __fish_seen_subcommand_from migration" -l dry-run -d "Preview changes without writing"
 
 # init options
 complete -c kysera -n "__fish_seen_subcommand_from init" -s t -l template -x -a "basic api graphql monorepo" -d "Project template (basic/api/graphql/monorepo)"

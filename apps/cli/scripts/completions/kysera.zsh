@@ -1,6 +1,6 @@
 #compdef kysera
 # Zsh completion for kysera CLI
-# Generated from the CLI command tree by generate.mjs - do not edit by hand.
+# Checked against the Kysera command tree in tests/unit/completions.test.ts.
 # Installation:
 #   Copy this file to a directory in your $fpath (e.g., /usr/local/share/zsh/site-functions/_kysera)
 #   Or add to your ~/.zshrc: fpath=(/path/to/completions $fpath) && autoload -U compinit && compinit
@@ -46,6 +46,7 @@ _kysera_migrate() {
             ;;
         down)
             _arguments \
+                '--count[Number of migrations to roll back (alias for --steps)]:number:' \
                 '--steps[Number of migrations to rollback]:number:' \
                 '(-t --to)'{-t,--to}'[Rollback everything after the given migration]:migration:' \
                 '--all[Rollback all migrations]' \
@@ -156,7 +157,10 @@ _kysera_generate() {
                 '(-o --output)'{-o,--output}'[Output file]:path:_files' \
                 '(-c --config)'{-c,--config}'[Path to configuration file]:config file:_files -g "*.{ts,mts,cts,js,mjs,cjs,json}"' \
                 '(-s --schema)'{-s,--schema}'[PostgreSQL schema name (default: public)]:name:' \
+                '--include[Comma-separated table globs to include]:patterns:' \
                 '--exclude[Comma-separated table globs to exclude (wins over include)]:patterns:' \
+                '--watch[Regenerate when the schema changes]' \
+                '--poll-interval[Schema poll interval in seconds]:seconds:' \
                 '--with-helpers[Emit Selectable/Insertable/Updateable aliases per table]' \
                 '--json[Output a {file, tables, written} summary as JSON (one line per --watch run)]' \
                 '(-h --help)'{-h,--help}'[Display help]'
@@ -384,6 +388,7 @@ _kysera_audit() {
                 '--dialect-ddl[]' \
                 '(-d --dir)'{-d,--dir}'[Migrations directory (default: from configuration)]:path:_files -/' \
                 '(-c --config)'{-c,--config}'[Path to configuration file]:config file:_files -g "*.{ts,mts,cts,js,mjs,cjs,json}"' \
+                '--dry-run[Preview changes without writing]' \
                 '(-h --help)'{-h,--help}'[Display help]'
             ;;
         logs)
@@ -451,10 +456,9 @@ _kysera_debug() {
             _arguments \
                 '(-a --action)'{-a,--action}'[Action to perform (status/reset/open/close)]:type:(status reset open close)' \
                 '(-s --service)'{-s,--service}'[Service name (database/cache/api)]:name:(database cache api)' \
-                '(-t --threshold)'{-t,--threshold}'[Error threshold for opening circuit]:n:' \
-                '--timeout[Reset timeout in milliseconds]:ms:' \
                 '(-w --watch)'{-w,--watch}'[Watch mode - monitor in real-time]' \
                 '--json[Output as JSON]' \
+                '--force[Confirm reset without prompting]' \
                 '(-c --config)'{-c,--config}'[Path to configuration file]:config file:_files -g "*.{ts,mts,cts,js,mjs,cjs,json}"' \
                 '(-h --help)'{-h,--help}'[Display help]'
             ;;
@@ -622,6 +626,7 @@ _kysera_repository() {
                 '(-d --directory)'{-d,--directory}'[Directory to scan]:path:_files -/' \
                 '(-p --pattern)'{-p,--pattern}'[File pattern to match]:glob:' \
                 '--fix[Attempt to fix issues]' \
+                '--force[Confirm automatic fixes without prompting]' \
                 '--strict[Enable strict validation]' \
                 '--show-details[Show detailed validation results]' \
                 '--json[Output as JSON]' \
@@ -727,6 +732,7 @@ _kysera_plugin() {
                 '(-s --set)'{-s,--set}'[Set configuration key]:key:' \
                 '--value[Configuration value to set]:value:' \
                 '--reset[Reset to default configuration]' \
+                '--force[Confirm resetting configuration without prompting]' \
                 '--show[Show current configuration]' \
                 '--edit[Edit configuration interactively]' \
                 '--validate[Validate configuration]' \
@@ -793,6 +799,7 @@ _kysera_schema() {
                 '--exclude[Tables to exclude from cloning]:tables:' \
                 '--tenant[Create target as tenant schema with specified ID]:id:' \
                 '--force[Skip confirmation prompt]' \
+                '--json[Output result as JSON]' \
                 '(-v --verbose)'{-v,--verbose}'[Show detailed output]' \
                 '(-c --config)'{-c,--config}'[Path to configuration file]:config file:_files -g "*.{ts,mts,cts,js,mjs,cjs,json}"' \
                 '(-h --help)'{-h,--help}'[Display help]'
@@ -809,6 +816,7 @@ _kysera_schema() {
                 '--tenant[Create as tenant schema with specified ID]:id:' \
                 '--if-not-exists[Do not error if schema already exists]' \
                 '--force[Skip confirmation prompt]' \
+                '--json[Output result as JSON]' \
                 '(-v --verbose)'{-v,--verbose}'[Show detailed output]' \
                 '(-c --config)'{-c,--config}'[Path to configuration file]:config file:_files -g "*.{ts,mts,cts,js,mjs,cjs,json}"' \
                 '(-h --help)'{-h,--help}'[Display help]'
@@ -864,6 +872,7 @@ _kysera_rls() {
                 '--no-force[Skip FORCE ROW LEVEL SECURITY (table owners bypass RLS)]' \
                 '--json[Output as JSON]' \
                 '(-c --config)'{-c,--config}'[Path to configuration file]:config file:_files -g "*.{ts,mts,cts,js,mjs,cjs,json}"' \
+                '--dry-run[Preview changes without writing]' \
                 '(-h --help)'{-h,--help}'[Display help]'
             ;;
         migration)
@@ -876,6 +885,7 @@ _kysera_rls() {
                 '--no-force[Skip FORCE ROW LEVEL SECURITY (table owners bypass RLS)]' \
                 '--no-functions[Omit the RLS context helper functions from the migration]' \
                 '(-c --config)'{-c,--config}'[Path to configuration file]:config file:_files -g "*.{ts,mts,cts,js,mjs,cjs,json}"' \
+                '--dry-run[Preview changes without writing]' \
                 '(-h --help)'{-h,--help}'[Display help]'
             ;;
     esac
@@ -904,13 +914,13 @@ _kysera() {
     local -a global_opts
     global_opts=(
         '--verbose[Enable verbose output]'
-        '(-q --quiet)'{-q,--quiet}'[Suppress non-essential output]'
+        '--quiet[Suppress non-essential output]'
         '--dry-run[Preview changes without executing]'
         '--config[Path to configuration file]:config file:_files -g "*.{ts,mts,cts,js,mjs,cjs,json}"'
         '--no-color[Disable colored output]'
         '--json[Output results as JSON]'
         '--env[Environment (development/production/test)]:environment:(development production test)'
-        '(-v --version)'{-v,--version}'[Show CLI version]'
+        '--version[Show CLI version]'
         '(-h --help)'{-h,--help}'[Display help]'
     )
 

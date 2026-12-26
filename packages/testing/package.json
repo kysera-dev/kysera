@@ -16,7 +16,7 @@
     "src"
   ],
   "scripts": {
-    "build": "tsup && node ../../scripts/fix-node-imports.cjs ./dist net fs os path",
+    "build": "tsup",
     "dev": "tsup --watch",
     "test": "node ./node_modules/vitest/vitest.mjs run",
     "test:watch": "vitest watch",

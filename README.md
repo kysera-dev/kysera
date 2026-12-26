@@ -97,24 +97,33 @@ to become eligible. Keep the policy in place.
 
 ### Publish a tagged batch
 
-Run the following commands in a clean checkout with the pinned pnpm version
-and an installed Omnitron controller. Set `VERSION` to the exact stable
-version without the `v` prefix. This workflow keeps Git refs local.
+Kysera ships the libraries and CLI in one release. Start on a clean
+`main` with the pinned pnpm version, Git push access, an authenticated
+GitHub CLI and an installed Omnitron controller. Set `VERSION` to the
+stable version without the `v` prefix. Review each local preview before
+confirming its operation.
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm exec xec release "$VERSION" --registry-only --skip-publish --dry-run
-pnpm exec xec release "$VERSION" --registry-only --skip-publish --apply
-
-# Review the tag, commit, sealed archives and registry state before publishing.
-pnpm exec xec release "$VERSION" --registry-only --resume-from . --managed-registry --dry-run
-pnpm exec xec release "$VERSION" --registry-only --resume-from . --managed-registry --apply
+pnpm exec xec release --list-packages
+pnpm exec xec release "$VERSION" --prepare --dry-run
+pnpm exec xec release "$VERSION" --prepare --yes
+pnpm exec xec release "$VERSION" --push --dry-run
+pnpm exec xec release "$VERSION" --push --yes
 ```
 
-Only the upload step obtains a publisher session. For an interrupted upload,
-repeat the final command with the same version and sealed archives. For
-remote Git refs, CI, GitHub Releases and recovery, follow the
-[release guide](website/docs/guides/releasing.md#release-with-remote-git-changes).
+Keep the tagged commit and its sealed archives. Wait for the latest
+`ci.yml` push run on `main` at that exact commit to pass. Then run
+publication outside CI.
+
+```sh
+pnpm exec xec release "$VERSION" --ship --managed-registry --dry-run
+pnpm exec xec release "$VERSION" --ship --managed-registry --yes
+```
+
+The preview reads only local state. A completed release confirms all
+registry downloads by SHA-512 and the matching GitHub Release. Check the
+commit, package count, both sources and release URL in the result.
 
 ## Quick start
 
@@ -248,26 +257,38 @@ pnpm exec xec verify --level docs    # run a single group
 | `website` | Type-check the Lumen site, check its content, build and verify its routes, then run Chromium. |
 | `docs` | Run the website checks, validate README and website snippets, build library declarations and type-check the three example projects. |
 | `tests` | Test the automation and release tools, then run the workspace test suite. |
+| `readmes`, `snippets` | Check README examples or website code examples separately. |
+| `snippet-hints` | Identify incomplete excerpts and compile excluded examples separately to find stale skip markers. |
+| `audit` | Check the locked dependency versions against OSV. |
+| `routes` | Verify links, assets and preserved anchors in the existing site build. |
 
 Use either `--ci` or `--level`. Append `--dry-run` to inspect the exact arguments and deadlines. The first failed gate stops the queue. The `website`, `docs` and `--ci` runs require [Chromium for Playwright](website/README.md). Service-backed integration jobs and runtime smoke tests remain separate CI jobs.
 
+For focused workspace jobs, use `pnpm build`, `pnpm typecheck`, `pnpm lint`
+or `pnpm test`. Run `pnpm bench` separately on an idle machine.
+
+For local database tests, use Docker Compose through Xec.
+
 ```bash
-pnpm install --frozen-lockfile  # install workspace
-pnpm build          # build all packages
-pnpm test           # live-DB suites probe the configured service ports
-pnpm test:multi-db  # against live PostgreSQL/MySQL (docker compose provided)
-pnpm typecheck      # strict TypeScript across the monorepo
-pnpm lint           # run workspace lint scripts
-pnpm bench          # performance suite → bench/RESULTS.md
+pnpm test:docker --dry-run
+pnpm test:docker --mssql
 ```
+
+Xec starts a disposable project with PostgreSQL and MySQL on dynamically
+assigned loopback ports. It runs the serialized integration suite and
+removes the project's containers and volumes. The `--mssql` option also runs
+experimental SQL Server tests. Omit it for PostgreSQL and MySQL alone.
+`pnpm test:docker` delegates to `xec test-docker`. See the [database guide](website/docs/guides/multi-database.md#docker-setup)
+for the fixtures and the CI setup.
 
 On a shared machine, disable database discovery for a local test run with
 `TEST_POSTGRES=false TEST_MYSQL=false TEST_MSSQL=false pnpm exec xec verify --level tests`.
-Only literal `false` passes through this verification command. Use dedicated test
-databases with `pnpm test:multi-db` for integration tests.
+Only literal `false` passes through for those three switches. Use
+`pnpm test:multi-db` directly only with dedicated test databases.
 
-pnpm + Turborepo monorepo: packages in `packages/*`, the CLI in `apps/cli`, runnable
-examples in `examples/*`, documentation in `website/`.
+Source lives in `packages/*` and `apps/cli`. Examples live in `examples/*`.
+See [website development](website/README.md) for the Lumen and Chromium
+checks.
 
 ## License
 
@@ -275,13 +296,20 @@ examples in `examples/*`, documentation in `website/`.
 
 ## Maintainer releases
 
-`pnpm exec xec release "$VERSION"` previews a release. Supply a canonical version without the `v` prefix. `--apply` enables changes. The default release target includes remote Git refs and package publication. For a registry release with local Git refs only, follow [Publish a tagged batch](#publish-a-tagged-batch). `--yes` accepts prompts during an explicit application.
+Follow [Publish a tagged batch](#publish-a-tagged-batch) for a new
+release. If a run stops between destinations, retain
+`.release-artifacts/<version>/<commit>/` and follow the
+[recovery guide](website/docs/guides/releasing.md#recover-a-partial-release).
+The same command can finish missing uploads. Use `--github-only` only for
+an already published registry batch.
 
-See the [release and recovery guide](website/docs/guides/releasing.md) for npm publication,
-GitHub Release completion and regression checks.
+To publish the CLI image, dispatch [cli-image.yml](.github/workflows/cli-image.yml)
+manually on a published stable tag `v$VERSION`. The workflow checks that
+the CLI version matches the tag and pushes `ghcr.io/kysera-dev/cli:$VERSION`.
+It creates no additional GitHub Release.
 
-Build the CLI image from the repository root with
+Build the CLI image locally from the repository root with
 `docker build -f apps/cli/Dockerfile -t kysera-cli .`. The builder uses the
-repository's pinned pnpm and lockfile; its final stage contains the isolated CLI
-deployment and the database clients. An approved, digest-pinned Node base may be
-selected with `--build-arg NODE_IMAGE=...`.
+repository's pinned pnpm and lockfile. Its final stage contains the isolated
+CLI deployment and the database clients. Select an approved, digest-pinned
+Node base with `--build-arg NODE_IMAGE=...`.

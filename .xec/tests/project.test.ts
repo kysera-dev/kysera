@@ -4,9 +4,7 @@ import { devNull } from 'node:os'
 import { Command } from 'commander'
 import { command as registerRelease } from '../commands/release.ts'
 import { command as registerVerify } from '../commands/verify.ts'
-import { runRelease, type Request } from '../lib/release.ts'
 import { verificationEnvironment, verificationPlan, verify } from '../lib/verify.ts'
-import { parseArgs } from '../../scripts/release-options.ts'
 
 test('local checks are offline, CI combines the same gates as individual jobs', () => {
   const local = verificationPlan()
@@ -15,7 +13,11 @@ test('local checks are offline, CI combines the same gates as individual jobs', 
     local.steps.map(step => step.name),
     ['command-types', 'readme-examples', 'automation-tests']
   )
-  assert.ok(local.steps.every(step => step.command === process.execPath && step.timeoutMs > 0))
+  assert.ok(
+    local.steps.every(
+      step => (step.native || step.command === process.execPath) && step.timeoutMs > 0
+    )
+  )
   const ci = verificationPlan({ ci: true })
   assert.equal(ci.mode, 'ci')
   assert.deepEqual(
@@ -33,17 +35,18 @@ test('real Xec pipeline receives direct argv and stops on the first failing gate
   const seen: string[] = []
   await assert.rejects(
     verify(plan, {
+      request: async () => new Response('', { status: 503 }),
       execute: async command => {
         assert.equal(command.shell, false)
         assert.equal(command.envMode, 'replace')
         assert.deepEqual(command.args, plan.steps[seen.length]?.args)
         seen.push(command.command)
-        return { exitCode: seen.length === 2 ? 17 : 0, stdout: '', stderr: '' }
+        return { exitCode: 0, stdout: '', stderr: '' }
       }
     }),
-    /dependency-audit.*17/
+    /dependency-audit.*503/
   )
-  assert.deepEqual(seen, [process.execPath, 'pnpm'])
+  assert.deepEqual(seen, [process.execPath])
 })
 
 test('website verification checks the generated site before launching Chromium', async () => {
@@ -51,10 +54,20 @@ test('website verification checks the generated site before launching Chromium',
   const docs = verificationPlan({ level: 'docs' })
   const scripts = ['typecheck', 'check', 'build', 'test:browser']
   assert.deepEqual(
-    site.steps.map(step => [step.command, ...step.args]),
+    site.steps.filter(step => !step.native).map(step => [step.command, ...step.args]),
     scripts.map(script => ['pnpm', '--dir', 'website', 'run', script])
   )
-  assert.deepEqual(docs.steps.slice(0, scripts.length), site.steps)
+  assert.deepEqual(
+    site.steps.map(step => step.name),
+    [
+      'website-typecheck',
+      'website-check',
+      'website-build',
+      'website-routes',
+      'website-test-browser'
+    ]
+  )
+  assert.deepEqual(docs.steps.slice(0, site.steps.length), site.steps)
   const seen: string[] = []
   await assert.rejects(
     verify(site, {
@@ -112,6 +125,9 @@ test('the public commands reject extra positionals and bypass options', async ()
   for (const args of [
     ['release', '0.10.4', '--skip-tests'],
     ['release', '0.10.4', '--force'],
+    ['release', '0.10.4', '--registry-only'],
+    ['release', '0.10.4', '--ship', '--skip-github'],
+    ['release', '0.10.4', '--ship', '--prepare'],
     ['release', '0.10.4', '--skip-build'],
     ['release', '0.10.4', '--resume-from', '.', '--resume-from', 'elsewhere'],
     ['release', '0.10.4', 'extra'],
@@ -124,52 +140,6 @@ test('the public commands reject extra positionals and bypass options', async ()
     registerVerify(program)
     await assert.rejects(program.parseAsync(args, { from: 'user' }))
   }
-})
-
-test('the release worker previews by default and accepts one explicit action', async () => {
-  let calls = 0
-  async function request(options: Request) {
-    let result: string[] = []
-    await runRelease('0.10.4', options, async (_cwd, command, args) => {
-      calls++
-      assert.equal(command, process.execPath)
-      assert.deepEqual(args.slice(0, 3), ['--import', 'tsx', 'scripts/release.ts'])
-      result = args.slice(3)
-      return ''
-    })
-    return parseArgs(result)
-  }
-  assert.ok((await request({})).dryRun)
-  assert.ok((await request({ yes: true })).dryRun)
-  assert.ok(parseArgs(['--version', '0.10.4']).dryRun)
-  assert.equal(
-    (await request({ apply: true, registryOnly: true, skipPublish: true })).dryRun,
-    false
-  )
-  assert.ok((await request({ registryOnly: true, resumeFrom: '.', managedRegistry: true })).managedRegistry)
-  const checkout = 'release path; literal'
-  assert.equal(
-    (await request({ apply: true, registryOnly: true, resumeFrom: checkout })).resumeFrom,
-    checkout
-  )
-  for (const options of [
-    { apply: true, dryRun: true },
-    { apply: true, registryOnly: true },
-    { apply: true, registryOnly: true, managedRegistry: true },
-    { managedRegistry: true, registryOnly: true, resumeFrom: 'elsewhere' },
-    { resumeFrom: '--apply' },
-    { registryOnly: true, githubRelease: true },
-    { resumeFrom: '.', skipPublish: true },
-    { githubOnly: true, githubRelease: true }
-  ])
-    await assert.rejects(request(options))
-  await assert.rejects(
-    runRelease('v0.10.4', {}, async () => {
-      calls++
-      return ''
-    })
-  )
-  assert.equal(calls, 5)
 })
 
 test('a cancelled pipeline cannot start another check', async () => {
@@ -188,15 +158,19 @@ test('a cancelled pipeline cannot start another check', async () => {
   assert.equal(calls, 1)
 })
 
-test('the release worker refuses bypasses and conflicts before reading a checkout', () => {
-  for (const args of [
-    ['--skip-tests'],
-    ['--skip-build'],
-    ['--force'],
-    ['--apply', '--dry-run'],
-    ['--github-release', '--github-only'],
-    ['--resume-from', 'a', '--resume-from', 'b']
-  ]) {
-    assert.throws(() => parseArgs(['--version', '0.10.4', ...args]))
+test('snippet exclusions affect just one closed TypeScript block and can be audited', async () => {
+  const { extractSnippets } = await import('../lib/docs.ts')
+  const path = 'example.md'
+  const census = { docPath: path, checked: 0, skipped: 0, failed: 0 }
+  const skip = '<!-- doc-snippet: skip -->'
+  const code = '```ts\nlet answer = 42\n```'
+  const excluded: Parameters<typeof extractSnippets>[3] = []
+  const accepted = extractSnippets([skip, '', code, code].join('\n'), path, census, excluded)
+  assert.equal(accepted.length, 1)
+  assert.equal(accepted[0]?.fenceLine, 6)
+  assert.equal(excluded[0]?.fenceLine, 3)
+  assert.deepEqual(census, { docPath: path, checked: 1, skipped: 1, failed: 0 })
+  for (const input of [skip, skip + '\ntext', skip + '\n```bash\nls\n```', '```ts\nlet open']) {
+    assert.throws(() => extractSnippets(input, path, census, []), /example\.md/)
   }
 })

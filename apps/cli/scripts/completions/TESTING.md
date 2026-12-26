@@ -2,7 +2,7 @@
 
 This document provides testing instructions for the shell completion scripts.
 
-The scripts are generated from the CLI source by `generate.mjs`; if a completion looks wrong, first regenerate (`node generate.mjs`) and check whether the CLI command tree changed.
+Keep the three shell assets in sync with the Commander registrations. Run the CLI unit tests from the workspace root with `pnpm --filter @kysera/cli test:unit`.
 
 ## Quick Test (Without Installation)
 
@@ -14,8 +14,8 @@ cd apps/cli/scripts/completions
 source kysera.bash
 
 # Test completions
-kysera <TAB>                 # init migrate generate db health audit debug query repository test plugin schema hello stats help
-kysera migrate <TAB>         # create up down status list reset fresh
+kysera <TAB>                 # init migrate generate db health doctor audit debug query repository test plugin schema rls help
+kysera migrate <TAB>         # baseline create up down status list reset fresh verify
 kysera init --database <TAB> # postgres mysql sqlite
 ```
 
@@ -49,25 +49,26 @@ kysera debug circuit-breaker --action <TAB>  # status reset open close
 
 ### 1. Main Commands
 
-`kysera <TAB>` should offer exactly:
+`kysera <TAB>` should include these commands. Fish also suggests the `g` alias.
 
-init, migrate, generate, db, health, audit, debug, query, repository, test, plugin, schema, hello, stats, help
+init, migrate, generate, db, health, doctor, audit, debug, query, repository, test, plugin, schema, rls, help
 
 ### 2. Subcommands
 
 | Input | Expected |
 | ----- | -------- |
-| `kysera migrate <TAB>` | create up down status list reset fresh |
-| `kysera generate <TAB>` | model repository schema crud |
+| `kysera migrate <TAB>` | baseline create up down status list reset fresh verify |
+| `kysera generate <TAB>` | database model repository schema crud |
 | `kysera db <TAB>` | seed reset tables dump restore introspect console |
 | `kysera health <TAB>` | check watch metrics |
-| `kysera audit <TAB>` | logs history restore stats cleanup compare diff |
+| `kysera audit <TAB>` | init logs history restore stats cleanup compare diff |
 | `kysera debug <TAB>` | sql profile errors circuit-breaker analyzer |
 | `kysera query <TAB>` | by-timestamp soft-deleted analyze explain |
 | `kysera repository <TAB>` | list inspect validate methods |
 | `kysera test <TAB>` | setup teardown seed fixtures |
 | `kysera plugin <TAB>` | list enable disable config |
 | `kysera schema <TAB>` | list create drop info clone compare |
+| `kysera rls <TAB>` | generate migration |
 
 ### 3. Option Value Completion
 
@@ -84,7 +85,9 @@ init, migrate, generate, db, health, audit, debug, query, repository, test, plug
 
 `kysera --<TAB>` should offer:
 
---verbose, --quiet, --dry-run, --config, --no-color, --json, --env, --stats, --version, --help
+--verbose, --quiet, --dry-run, --config, --no-color, --json, --env, --version, --help
+
+Confirm that root options exclude `-v` and `-q`. They belong to subcommands such as `migrate status -v` and `query analyze -q`.
 
 ### 5. File Path Completion
 
@@ -93,8 +96,8 @@ init, migrate, generate, db, health, audit, debug, query, repository, test, plug
 
 ### 6. Per-Subcommand Options
 
-- `kysera migrate up --<TAB>` → --to --steps --count --dry-run --force --verbose --config --schema --help
-- `kysera plugin config --<TAB>` → --get --set --value --reset --show --edit --validate --export --import --json --config --help
+- `kysera migrate up --<TAB>` → --to --steps --count --dry-run --verbose --config --json --schema
+- `kysera plugin config --<TAB>` → --get --set --value --reset --force --show --edit --validate --export --import --json --config --help
 - `kysera query soft-deleted --<TAB>` → --table --column --restore --purge --force --limit --json --config --schema --help
 
 ### 7. Alias
@@ -103,7 +106,7 @@ init, migrate, generate, db, health, audit, debug, query, repository, test, plug
 
 ## Verification Checklist
 
-- [ ] Main commands complete correctly (including schema, hello, stats)
+- [ ] Main commands complete correctly (including schema, doctor, rls)
 - [ ] Subcommands complete for all command groups
 - [ ] No removed/nonexistent commands are offered
 - [ ] Per-subcommand options complete correctly

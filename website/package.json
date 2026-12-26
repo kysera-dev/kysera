@@ -5,11 +5,11 @@
   "type": "module",
   "scripts": {
     "start": "lumen dev",
-    "build": "lumen build && node scripts/check-routes.js",
+    "build": "lumen build",
     "serve": "lumen serve",
     "typecheck": "tsc --noEmit",
     "check": "lumen check",
-    "sitemap": "node scripts/sitemap.js",
+    "sitemap": "xec --cwd .. verify --level sitemap",
     "test:browser": "playwright test --workers=1"
   },
   "dependencies": {

@@ -9,6 +9,7 @@ export default defineConfig({
   clean: true,
   minify: true,
   treeshake: true,
+  removeNodeProtocol: false, // Keep node: imports valid in Deno and preserve source maps.
   external: [
     'kysely',
     '@kysera/core',

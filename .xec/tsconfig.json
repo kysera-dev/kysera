@@ -1,4 +1,13 @@
 {
-  "extends": "../scripts/tsconfig.json",
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "types": ["node"],
+    "allowImportingTsExtensions": true,
+    "allowJs": true,
+    "checkJs": false
+  },
   "include": ["commands/**/*.ts", "lib/**/*.ts", "tests/**/*.ts"]
 }

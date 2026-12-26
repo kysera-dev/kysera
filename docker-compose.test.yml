@@ -1,15 +1,14 @@
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: kysera_test_postgres
     ports:
-      - "5432:5432"
+      - "127.0.0.1:${KYSERA_POSTGRES_PORT-5432}:5432"
     environment:
       POSTGRES_USER: test
       POSTGRES_PASSWORD: test
       POSTGRES_DB: kysera_test
     volumes:
-      - ./scripts/postgres-init.sql:/docker-entrypoint-initdb.d/01-init.sql
+      - ./test/fixtures/database/postgres-init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
     command: >
       postgres
       -c max_connections=200
@@ -25,23 +24,22 @@ services:
       -c min_wal_size=1GB
       -c max_wal_size=4GB
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U test -d kysera_test"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "test", "-d", "kysera_test"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 20
 
   mysql:
     image: mysql:8.0
-    container_name: kysera_test_mysql
     ports:
-      - "3306:3306"
+      - "127.0.0.1:${KYSERA_MYSQL_PORT-3306}:3306"
     environment:
       MYSQL_ROOT_PASSWORD: test
       MYSQL_DATABASE: kysera_test
       MYSQL_USER: test
       MYSQL_PASSWORD: test
     volumes:
-      - ./scripts/mysql-init.sql:/docker-entrypoint-initdb.d/01-init.sql
+      - ./test/fixtures/database/mysql-init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
     command: >
       --default-authentication-plugin=mysql_native_password
       --max_connections=200
@@ -51,10 +49,10 @@ services:
       --innodb_flush_log_at_trx_commit=2
       --innodb_thread_concurrency=0
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 20
 
   mssql:
     # SQL Server 2022. The image is amd64-only; on Apple Silicon it runs via
@@ -63,9 +61,8 @@ services:
     # dropped from current images, which left the healthcheck permanently failing).
     image: mcr.microsoft.com/mssql/server:2022-latest
     platform: linux/amd64
-    container_name: kysera_test_mssql
     ports:
-      - "1433:1433"
+      - "127.0.0.1:${KYSERA_MSSQL_PORT-1433}:1433"
     environment:
       ACCEPT_EULA: "Y"
       MSSQL_SA_PASSWORD: "Test@12345"
@@ -83,11 +80,3 @@ services:
       timeout: 15s
       retries: 12
       start_period: 90s
-
-volumes:
-  postgres_data:
-    driver: local
-  mysql_data:
-    driver: local
-  mssql_data:
-    driver: local

@@ -2,13 +2,7 @@
 
 This directory contains shell completion scripts for the Kysera CLI, providing tab completion for commands, subcommands, and options.
 
-The scripts are **generated** from the actual CLI command tree (`apps/cli/src/commands`) by `generate.mjs`. Do not edit `kysera.bash`, `kysera.zsh`, or `kysera.fish` by hand — regenerate them instead:
-
-```bash
-node generate.mjs
-```
-
-Run this whenever commands, subcommands, or options change in `src/commands` or `src/cli.ts`.
+The CLI package includes `kysera.bash`, `kysera.zsh` and `kysera.fish` under `scripts/completions/`. Run the installation commands in that directory. The CLI test suite checks these files against the registered commands.
 
 ## Quick Installation
 
@@ -64,42 +58,42 @@ sudo cp kysera.fish /usr/share/fish/vendor_completions.d/
 - `test` - Test environment management
 - `plugin` - Plugin management
 - `schema` - PostgreSQL schema management
-- `hello` - Test command to verify CLI setup
-- `stats` - Show CLI performance statistics
+- `doctor` - Diagnose configuration and database health
+- `rls` - Row-level security utilities
 - `help` - Display help for command
 
 ### Subcommands
 
-- `migrate`: create, up, down, status, list, reset, fresh
-- `generate`: model, repository, schema, crud
+- `migrate`: baseline, create, up, down, status, list, reset, fresh, verify
+- `generate`: database, model, repository, schema, crud
 - `db`: seed, reset, tables, dump, restore, introspect, console
 - `health`: check, watch, metrics
-- `audit`: logs, history, restore, stats, cleanup, compare, diff
+- `audit`: init, logs, history, restore, stats, cleanup, compare, diff
 - `debug`: sql, profile, errors, circuit-breaker, analyzer
 - `query`: by-timestamp, soft-deleted, analyze, explain
 - `repository`: list, inspect, validate, methods
 - `test`: setup, teardown, seed, fixtures
 - `plugin`: list, enable, disable, config
 - `schema`: list, create, drop, info, clone, compare
+- `rls`: generate, migration
 
 ### Global Options
 
 Accepted at the program level (before a command):
 
 - `--verbose` - Enable verbose output
-- `-q, --quiet` - Suppress non-essential output
+- `--quiet` - Suppress non-essential output
 - `--dry-run` - Preview changes without executing
 - `--config <path>` - Path to configuration file (with file path completion)
 - `--no-color` - Disable colored output
 - `--json` - Output results as JSON
 - `--env <environment>` - Environment (development/production/test)
-- `--stats` - Show performance statistics
-- `-v, --version` - Show CLI version
+- `--version` - Show CLI version
 - `-h, --help` - Display help
 
 ### Per-Subcommand Options
 
-Every subcommand completes its own real option set (extracted from the command registrations). Value completion is provided where the CLI defines an enumerated set, for example:
+Short options belong to individual commands. For example, `migrate status -v` requests verbose output and `query analyze -q` accepts a query. All shells suggest the initialization choices below. The last two examples use zsh or fish.
 
 ```bash
 kysera init --database <TAB>          # postgres mysql sqlite
@@ -110,11 +104,11 @@ kysera debug circuit-breaker -a <TAB> # status reset open close
 
 ## Testing Completions
 
-See [TESTING.md](./TESTING.md). Quick check:
+Try these prompts after loading the completions.
 
 ```bash
 kysera <TAB>            # main commands
-kysera migrate <TAB>    # create up down status list reset fresh
+kysera migrate <TAB>    # baseline create up down status list reset fresh verify
 kysera schema <TAB>     # list create drop info clone compare
 ```
 
