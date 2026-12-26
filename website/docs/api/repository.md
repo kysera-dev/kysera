@@ -274,23 +274,29 @@ when you need the dialect type itself.
 
 The `schema` option enables PostgreSQL schema support for multi-tenant applications or domain separation:
 
-<!-- doc-snippet: skip -->
 ```typescript
-// Multi-tenant pattern
-const tenantUserRepo = factory.create({
-  tableName: 'users',
-  schema: `tenant_${tenantId}`, // All queries use this schema
-  mapRow: row => row,
-  schemas: { create: zodAdapter(CreateUserSchema) }
-})
+import { getTenantSchemaName } from '@kysera/dialects'
+import { z } from 'zod'
+import { createRepositoryFactory, zodAdapter } from '@kysera/repository'
+import type { Kysely } from 'kysely'
 
-// Domain separation
-const authUserRepo = factory.create({
-  tableName: 'users',
-  schema: 'auth', // Queries use auth.users
-  mapRow: row => row,
-  schemas: { create: zodAdapter(CreateUserSchema) }
-})
+interface Database {
+  users: { id: number; email: string; name: string }
+}
+
+const CreateUserSchema = z.object({ email: z.email(), name: z.string().min(1) })
+
+// Resolve tenantId from the authenticated request.
+function createUserRepositories(db: Kysely<Database>, tenantId: string) {
+  const factory = createRepositoryFactory(db)
+  const inSchema = (schema: string) => factory.create({
+    tableName: 'users',
+    schema,
+    mapRow: row => row,
+    schemas: { create: zodAdapter(CreateUserSchema) }
+  })
+  return { tenant: inSchema(getTenantSchemaName(tenantId)), auth: inSchema('auth') }
+}
 ```
 
 ### Example with Zod {#example-with-zod}
@@ -472,18 +478,19 @@ async findAndCount<Cols extends keyof Entity>(options?: FindOptions<Entity, Cols
 
 The `find()` method supports MongoDB-style query operators for advanced filtering, sorting, and column selection:
 
-<!-- doc-snippet: skip -->
 ```typescript
 import type { FindOptions, WhereClause } from '@kysera/repository'
 
-interface FindOptions<Entity, Cols extends keyof Entity = keyof Entity> {
-  where?: WhereClause<Entity> | Record<string, unknown> // plain records allowed for dynamic conditions
-  orderBy?: keyof Entity | string // strings are validated as plain SQL identifiers
-  orderDirection?: 'asc' | 'desc'
-  sort?: Array<{ column: keyof Entity; direction: 'asc' | 'desc' }>
-  select?: Cols[]
-  limit?: number
-  offset?: number
+interface User { id: number; email: string; status: string }
+const where: WhereClause<User> = { status: { $eq: 'active' } }
+
+// Use sort for multiple columns. For a single column, use orderBy and orderDirection.
+const page: FindOptions<User, 'id' | 'email'> = {
+  where,
+  select: ['id', 'email'],
+  sort: [{ column: 'email', direction: 'asc' }, { column: 'id', direction: 'asc' }],
+  limit: 20,
+  offset: 0
 }
 ```
 
@@ -691,33 +698,37 @@ type RepositoryFactoryMap<DB, Repos> = {
 
 ### Example {#example}
 
-<!-- doc-snippet: skip -->
 ```typescript
-import { createRepositoriesFactory } from '@kysera/repository'
-
-// Define your repository factories
-const createRepos = createRepositoriesFactory({
-  users: executor => createUserRepository(executor),
-  posts: executor => createPostRepository(executor),
-  comments: executor => createCommentRepository(executor)
-})
-
-// Normal usage with database instance
-const repos = createRepos(db)
-await repos.users.findById(1)
-await repos.posts.findAll()
-
-// Transaction usage (clean one-liner!)
-await db.transaction().execute(async trx => {
-  const repos = createRepos(trx)
-  const user = await repos.users.create({ name: 'Alice', email: 'alice@example.com' })
-  const post = await repos.posts.create({ userId: user.id, title: 'Hello World' })
-  await repos.comments.create({ postId: post.id, text: 'Great post!' })
-})
-
-// Infer the bundle type from the factory
 import type { RepositoriesFromFactory } from '@kysera/repository'
+import { createSimpleRepository, createRepositoriesFactory, type Repository } from '@kysera/repository'
+import type { Kysely } from 'kysely'
+
+interface Database {
+  users: { id: number; name: string; email: string }
+  posts: { id: number; user_id: number; title: string }
+  comments: { id: number; post_id: number; text: string }
+}
+
+type Repos = { [K in keyof Database]: Repository<Database[K], Database> }
+const createRepos = createRepositoriesFactory<Database, Repos>({
+  users: db => createSimpleRepository<Database, 'users', Database['users']>(db, 'users', row => row),
+  posts: db => createSimpleRepository<Database, 'posts', Database['posts']>(db, 'posts', row => row),
+  comments: db => createSimpleRepository<Database, 'comments', Database['comments']>(db, 'comments', row => row)
+})
+
 type Repositories = RepositoriesFromFactory<typeof createRepos>
+
+async function addThread(db: Kysely<Database>) {
+  const repo = createRepos(db)
+  const previous = await repo.posts.findAll()
+  return db.transaction().execute(async trx => {
+    const repos = createRepos(trx)
+    const user = await repos.users.create({ name: 'Alice', email: 'alice@example.com' })
+    const post = await repos.posts.create({ user_id: user.id, title: 'Hello World' })
+    await repos.comments.create({ post_id: post.id, text: 'Great post!' })
+    return { previous, post }
+  })
+}
 ```
 
 ## createORM {#createorm}
@@ -790,39 +801,35 @@ casts. At runtime it is the plugin-aware executor created by
 
 ### Basic Example {#basic-example}
 
-<!-- doc-snippet: skip -->
 ```typescript
-import { createORM } from '@kysera/repository'
-import { softDeletePlugin } from '@kysera/soft-delete'
-import { rlsPlugin } from '@kysera/rls'
+import { defineRLSSchema, filter, rlsContext, rlsPlugin } from '@kysera/rls'
+import { createORM, createSimpleRepository } from '@kysera/repository'
+import { softDeletePlugin, type SoftDeleteMethods } from '@kysera/soft-delete'
+import type { Kysely } from 'kysely'
 
-// Create plugin container (repository manager) with plugins
-const orm = await createORM(db, [
-  rlsPlugin({ schema: rlsSchema }), // Query interceptor + repository extensions
-  softDeletePlugin() // Query interceptor + repository extensions
-])
-
-// Create repository factory function
-const createUserRepository = (executor: Kysely<DB>, applyPlugins: ApplyPluginsFunction) => {
-  const factory = createRepositoryFactory(executor)
-  return factory.create({
-    tableName: 'users',
-    mapRow: row => row,
-    schemas: {
-      create: zodAdapter(CreateUserSchema)
-    }
-  })
+interface Database {
+  users: { id: number; tenant_id: number; email: string; deleted_at: Date | null }
 }
 
-// Create repository - gets both interceptors and extension methods
-const userRepo = orm.createRepository(createUserRepository)
+type User = Database['users']
 
-// Query interceptors applied automatically
-const users = await userRepo.findAll() // RLS + soft-delete filters applied
+async function createUserTools(db: Kysely<Database>) {
+  const schema = defineRLSSchema<Database>({
+    users: { policies: [filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] }))] }
+  })
+  const orm = await createORM<Database>(db, [rlsPlugin({ schema }), softDeletePlugin()])
+  const base = orm.createRepository(exec => createSimpleRepository(exec, 'users', row => row))
+  const users = base as typeof base & SoftDeleteMethods<User>
 
-// Extension methods available from plugins
-await userRepo.softDelete(userId) // from softDeletePlugin
-await userRepo.restore(userId) // from softDeletePlugin
+  // Authorize the maintenance operation before calling. The filter scopes both writes.
+  return (operatorId: number, tenantId: number, targetId: number) =>
+    rlsContext.runAsync({ auth: { userId: operatorId, tenantId, roles: [] } }, async () => {
+      const active = await users.findAll()
+      await users.softDelete(targetId)
+      await users.restore(targetId)
+      return active
+    })
+}
 ```
 
 ### CQRS-lite Pattern: Repository + DAL {#cqrs-lite-pattern-repository--dal}
@@ -864,24 +871,37 @@ await orm.transaction(async ctx => {
 
 For maximum control and reusability, create an executor first and share it across Repository and DAL patterns:
 
-<!-- doc-snippet: skip -->
 ```typescript
+import { createContext, createQuery, type DbContext } from '@kysera/dal'
 import { createExecutor } from '@kysera/executor'
-import { createORM } from '@kysera/repository'
-import { createContext } from '@kysera/dal'
+import { defineRLSSchema, filter, rlsContext, rlsPlugin } from '@kysera/rls'
+import { createORM, createSimpleRepository } from '@kysera/repository'
+import { softDeletePlugin } from '@kysera/soft-delete'
+import type { Kysely } from 'kysely'
 
-// Create executor with plugins once
-const executor = await createExecutor(db, [rlsPlugin({ schema: rlsSchema }), softDeletePlugin()])
+interface Database {
+  users: { id: number; tenant_id: number; email: string; deleted_at: Date | null }
+}
 
-// Option 1: Use with Repository pattern
-const orm = await createORM(executor, []) // No additional plugins needed
-const userRepo = orm.createRepository(createUserRepository)
 
-// Option 2: Use with DAL pattern (same executor, same plugins)
-const dalCtx = createContext(executor)
-const users = await getUsersQuery(dalCtx)
 
-// Both patterns share the same plugin behavior!
+async function createUserTools(db: Kysely<Database>) {
+  const schema = defineRLSSchema<Database>({
+    users: { policies: [filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] }))] }
+  })
+  const executor = await createExecutor(db, [softDeletePlugin(), rlsPlugin({ schema })])
+  const orm = await createORM<Database>(executor, [])
+  const users = orm.createRepository(exec => createSimpleRepository(exec, 'users', row => row))
+  const dal = createContext<Database>(executor)
+  const getUsers = createQuery((ctx: DbContext<Database>) =>
+    ctx.db.selectFrom('users').selectAll().execute()
+  )
+  return (userId: number, tenantId: number) =>
+    rlsContext.runAsync({ auth: { userId, tenantId, roles: [] } }, async () => ({
+      repository: await users.findAll(),
+      dal: await getUsers(dal)
+    }))
+}
 ```
 
 **Benefits of shared executor:**
@@ -911,7 +931,6 @@ type ValidationResult<T> = { success: true; data: T } | { success: false; error:
 
 ### zodAdapter {#zodadapter}
 
-<!-- doc-snippet: skip -->
 ```typescript
 import { z } from 'zod'
 import { zodAdapter } from '@kysera/repository'
@@ -922,12 +941,9 @@ const UserSchema = z.object({
   age: z.number().min(18)
 })
 
-const validator = zodAdapter(UserSchema)
-
-// Use in repository
-schemas: {
+const schemas = {
   create: zodAdapter(UserSchema),
-  // update automatically uses UserSchema.partial()
+  update: zodAdapter(UserSchema.partial())
 }
 ```
 
@@ -976,7 +992,6 @@ schemas: {
 
 No runtime validation - just type casting. Use when you trust your data sources.
 
-<!-- doc-snippet: skip -->
 ```typescript
 import { nativeAdapter } from '@kysera/repository'
 
@@ -986,7 +1001,7 @@ interface CreateUserInput {
   age: number
 }
 
-schemas: {
+const schemas = {
   create: nativeAdapter<CreateUserInput>(),
   update: nativeAdapter<Partial<CreateUserInput>>(),
 }
@@ -996,23 +1011,19 @@ schemas: {
 
 Create your own validation adapter from a simple validate function:
 
-<!-- doc-snippet: skip -->
 ```typescript
 import { customAdapter } from '@kysera/repository'
 
-const validateUser = customAdapter<User>((data) => {
-  if (typeof data !== 'object' || !data) {
-    throw new Error('Invalid user data')
-  }
-  const user = data as Record<string, unknown>
-  if (typeof user.email !== 'string' || !user.email.includes('@')) {
-    throw new Error('Invalid email')
-  }
-  return user as User
-})
+interface CreateUserInput { email: string }
 
-schemas: {
-  create: validateUser,
+const schemas = {
+  create: customAdapter<CreateUserInput>(data => {
+    if (typeof data !== 'object' || !data || !('email' in data) ||
+        typeof data.email !== 'string' || !data.email.includes('@')) {
+      throw new Error('Invalid email')
+    }
+    return { email: data.email }
+  })
 }
 ```
 
@@ -1031,40 +1042,35 @@ async function withPlugins<DB, T extends object>(
 
 ### Basic Example {#basic-example-1}
 
-<!-- doc-snippet: skip -->
 ```typescript
 import { withPlugins } from '@kysera/repository'
-import { softDeletePlugin } from '@kysera/soft-delete'
+import { softDeletePlugin, type SoftDeleteMethods } from '@kysera/soft-delete'
+import { z } from 'zod'
+import { createRepositoryFactory, zodAdapter } from '@kysera/repository'
+import type { Kysely } from 'kysely'
 
-// Define your repository factory
-const createUserRepo = (executor: Kysely<DB>, applyPlugins: ApplyPluginsFunction) => {
-  const factory = createRepositoryFactory(executor)
-  return factory.create({
-    tableName: 'users',
-    mapRow: row => ({
-      id: row.id,
-      email: row.email,
-      name: row.name
-    }),
-    schemas: {
-      create: zodAdapter(
-        z.object({
-          email: z.string().email(),
-          name: z.string()
-        })
-      )
-    }
-  })
+interface Database {
+  users: { id: number; email: string; name: string; deleted_at: Date | null }
 }
 
-// Create repository with soft delete plugin
-const userRepo = await withPlugins(createUserRepo, db, [
-  softDeletePlugin({ deletedAtColumn: 'deleted_at' })
-])
+const CreateUserSchema = z.object({ email: z.email(), name: z.string().min(1) })
 
-// Use extended methods from plugin
-await userRepo.softDelete(1)
-await userRepo.restore(2)
+const createUsers = (db: Kysely<Database>) =>
+  createRepositoryFactory(db).create({
+    tableName: 'users',
+    mapRow: row => ({ id: row.id, email: row.email, name: row.name }),
+    schemas: { create: zodAdapter(CreateUserSchema) }
+  })
+
+async function createUserTools(db: Kysely<Database>) {
+  const users = await withPlugins(createUsers, db, [softDeletePlugin()])
+  type User = Pick<Database['users'], 'id' | 'name' | 'email'>
+  const extended = users as typeof users & SoftDeleteMethods<User>
+  return {
+    archive: (id: number) => extended.softDelete(id),
+    restore: (id: number) => extended.restore(id)
+  }
+}
 ```
 
 **When to use:**
@@ -1101,10 +1107,16 @@ abstract class ContextAwareRepository<DB, Table extends string> {
 
 ### Example Usage {#example-usage}
 
-<!-- doc-snippet: skip -->
 ```typescript
 import { ContextAwareRepository } from '@kysera/repository'
-import type { Executor } from '@kysera/core'
+import type { Generated, Kysely, Selectable } from 'kysely'
+
+interface Database {
+  users: { id: Generated<number>; name: string; email: string }
+  posts: { id: Generated<number>; user_id: number; title: string }
+}
+
+type User = Selectable<Database['users']>
 
 class UserRepository extends ContextAwareRepository<Database, 'users'> {
   async create(data: { email: string; name: string }): Promise<User> {
@@ -1113,24 +1125,19 @@ class UserRepository extends ContextAwareRepository<Database, 'users'> {
 
   async findById(id: number): Promise<User | null> {
     return (
-      this.db.selectFrom(this.tableName).selectAll().where('id', '=', id).executeTakeFirst() ?? null
+      (await this.db.selectFrom(this.tableName).selectAll().where('id', '=', id).executeTakeFirst()) ?? null
     )
   }
 }
 
-// Normal usage
-const userRepo = new UserRepository(db, 'users')
-const user = await userRepo.findById(1)
-
-// Transaction usage - clean executor switching!
-await db.transaction().execute(async trx => {
-  const txUserRepo = userRepo.withExecutor(trx)
-  const txPostRepo = postRepo.withExecutor(trx)
-
-  const user = await txUserRepo.create({ email: 'test@example.com', name: 'Test' })
-  await txPostRepo.create({ userId: user.id, title: 'Hello' })
-  // Both operations in same transaction
-})
+async function createAuthor(db: Kysely<Database>, name: string, email: string) {
+  const users = new UserRepository(db, 'users')
+  return db.transaction().execute(async trx => {
+    const author = await users.withExecutor(trx).create({ name, email })
+    const post = await trx.insertInto('posts').values({ title: 'First post', user_id: author.id }).returningAll().executeTakeFirstOrThrow()
+    return { author, post }
+  })
+}
 ```
 
 **Benefits:**
@@ -1439,54 +1446,49 @@ Plugins can provide two types of functionality:
 
 ### Plugin Execution Flow {#plugin-execution-flow}
 
-<!-- doc-snippet: skip -->
 ```typescript
-import { createORM } from '@kysera/repository'
-import { softDeletePlugin } from '@kysera/soft-delete'
+import { createORM, createSimpleRepository } from '@kysera/repository'
+import { softDeletePlugin, type SoftDeleteMethods } from '@kysera/soft-delete'
+import type { Kysely } from 'kysely'
 
-// 1. createORM creates executor with plugins
-const orm = await createORM(db, [softDeletePlugin()])
+interface Database {
+  users: { id: number; email: string; deleted_at: Date | null }
+}
 
-// 2. createRepository creates base repository
-const userRepo = orm.createRepository((executor, applyPlugins) => {
-  const factory = createRepositoryFactory(executor)
-  return factory.create({ tableName: 'users', ... })
-})
+type User = Database['users']
 
-// 3. Plugins extend the repository via extendRepository
-// Result: userRepo has both automatic filtering AND extension methods
-
-// 4. Query interceptors apply automatically
-const users = await userRepo.findAll()
-// -> SELECT * FROM users WHERE deleted_at IS NULL
-
-// 5. Extension methods available
-await userRepo.softDelete(userId)
-// -> UPDATE users SET deleted_at = NOW() WHERE id = ?
+async function archiveUser(db: Kysely<Database>, userId: number) {
+  const orm = await createORM<Database>(db, [softDeletePlugin()])
+  const base = orm.createRepository(exec => createSimpleRepository(exec, 'users', row => row))
+  const users = base as typeof base & SoftDeleteMethods<User>
+  // The plugin adds a method and filters ordinary queries.
+  await users.softDelete(userId)
+  return users.findAll() // SELECT ... FROM users WHERE deleted_at IS NULL
+}
 ```
 
 ### Working with Executor {#working-with-executor}
 
 You can access the underlying executor from the repository manager:
 
-<!-- doc-snippet: skip -->
 ```typescript
-const orm = await createORM(db, [softDeletePlugin()])
-
-// Access the executor
-const executor = orm.executor
-
-// Check loaded plugins
+import { createORM } from '@kysera/repository'
 import { isKyseraExecutor, getPlugins, getRawDb } from '@kysera/executor'
+import { softDeletePlugin } from '@kysera/soft-delete'
+import type { Kysely } from 'kysely'
 
-if (isKyseraExecutor(executor)) {
-  // Get loaded plugins
-  const plugins = getPlugins(executor)
-  console.log(plugins.map(p => p.name))
+interface Database {
+  users: { id: number; email: string; deleted_at: Date | null }
+}
 
-  // Get raw Kysely instance (bypasses plugins)
-  const rawDb = getRawDb(executor)
-  // Queries on rawDb bypass all plugin interceptors
+async function inspectExecutor(db: Kysely<Database>) {
+  const orm = await createORM<Database>(db, [softDeletePlugin()])
+  const executor = orm.executor
+  if (!isKyseraExecutor<Database>(executor)) throw new Error('Expected a Kysera executor')
+  return {
+    plugins: getPlugins<Database>(executor).map(p => p.name),
+    wrapsOriginal: getRawDb<Database>(executor) === db
+  }
 }
 ```
 
@@ -1494,7 +1496,6 @@ if (isKyseraExecutor(executor)) {
 
 Plugins automatically propagate through transactions:
 
-<!-- doc-snippet: skip -->
 ```typescript
 const orm = await createORM(db, [
   rlsPlugin({ schema: rlsSchema }),
@@ -1551,30 +1552,26 @@ Kysera Repository supports various primary key configurations:
 
 ### Working with Composite Keys {#working-with-composite-keys}
 
-<!-- doc-snippet: skip -->
 ```typescript
-const factory = createRepositoryFactory(db)
+import type { Kysely } from 'kysely'
+import { z } from 'zod'
+import { createRepositoryFactory, zodAdapter } from '@kysera/repository'
 
-const tenantUserRepo = factory.create({
-  tableName: 'tenant_users',
-  primaryKey: ['tenant_id', 'user_id'],
-  mapRow: row => row,
-  schemas: {
-    create: zodAdapter(CreateTenantUserSchema)
-  }
-})
+const keySchema = z.object({ tenant_id: z.number().int(), user_id: z.number().int() })
+type Key = z.infer<typeof keySchema>
+interface Database { tenant_users: Key }
 
-// Find by composite key
-const user = await tenantUserRepo.findById({ tenant_id: 1, user_id: 42 })
-
-// Delete by composite key
-await tenantUserRepo.delete({ tenant_id: 1, user_id: 42 })
-
-// Bulk operations with composite keys
-const users = await tenantUserRepo.findByIds([
-  { tenant_id: 1, user_id: 42 },
-  { tenant_id: 1, user_id: 43 }
-])
+async function removeMember(db: Kysely<Database>, key: Key, peers: Key[]) {
+  const members = createRepositoryFactory(db).create<'tenant_users', Key, Key>({
+    tableName: 'tenant_users',
+    primaryKey: ['tenant_id', 'user_id'],
+    mapRow: row => row,
+    schemas: { create: zodAdapter(keySchema) }
+  })
+  const previous = await members.findById(key)
+  if (previous) await members.delete(key)
+  return members.findByIds(peers)
+}
 ```
 
 ### extractPrimaryKey {#extractprimarykey}
@@ -1696,18 +1693,32 @@ const result = await orm.transaction(async ctx => {
 Repository validation is controlled **per repository** through config options —
 environment variables never change the behavior of factory-created repositories:
 
-<!-- doc-snippet: skip -->
 ```typescript
-const userRepo = factory.create({
-  tableName: 'users',
-  mapRow: row => row,
-  schemas: {
-    entity: zodAdapter(UserSchema), // used only when validateDbResults is on
-    create: zodAdapter(CreateUserSchema)
-  },
-  validationStrategy: 'strict', // input validation: 'strict' (default) | 'none'
-  validateDbResults: true // output validation; default: NODE_ENV === 'development'
-})
+import { z } from 'zod'
+import { createRepositoryFactory, zodAdapter } from '@kysera/repository'
+import type { Kysely } from 'kysely'
+
+interface Database {
+  users: { id: number; email: string; name: string }
+}
+
+const CreateUserSchema = z.object({ email: z.email(), name: z.string().min(1) })
+
+const UserSchema = CreateUserSchema.extend({ id: z.number().int() })
+
+function createUsers(db: Kysely<Database>) {
+  const factory = createRepositoryFactory(db)
+  return factory.create({
+    tableName: 'users',
+    mapRow: row => row,
+    schemas: {
+      entity: zodAdapter(UserSchema),
+      create: zodAdapter(CreateUserSchema)
+    },
+    validationStrategy: 'strict',
+    validateDbResults: true
+  })
+}
 ```
 
 - **Input validation** (`create`, `update`, and bulk variants) runs through

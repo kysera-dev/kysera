@@ -361,29 +361,41 @@ await softDeleteUser(db, 1)
 
 RLS works seamlessly with Repository (automatic filtering + validation):
 
-<!-- doc-snippet: skip -->
 ```typescript
+import type { Kysely } from 'kysely'
+import { createORM, createSimpleRepository } from '@kysera/repository'
 import { rlsPlugin, defineRLSSchema, filter, allow, rlsContext } from '@kysera/rls'
 
-const rlsSchema = defineRLSSchema<Database>({
+interface Database {
+  posts: { id: number; title: string; author_id: number; tenant_id: string; status: string }
+}
+
+const schema = defineRLSSchema<Database>({
   posts: {
     policies: [
-      filter('read', ctx => ({ tenant_id: ctx.auth.tenantId })),
-      allow(['update', 'delete'], ctx => ctx.auth.userId === ctx.row?.author_id)
-    ]
+      filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] })),
+      allow(['update', 'delete'], ({ row, auth }) =>
+        typeof row === 'object' && row !== null && 'author_id' in row && row.author_id === auth.userId
+      )
+    ],
+    defaultDeny: true
   }
 })
 
-const orm = await createORM(db, [rlsPlugin({ schema: rlsSchema })])
-const postRepo = orm.createRepository(createPostRepository)
+async function createPosts(db: Kysely<Database>) {
+  const orm = await createORM<Database>(db, [rlsPlugin({ schema })])
+  const posts = orm.createRepository(executor =>
+    createSimpleRepository(executor, 'posts', row => row)
+  )
 
-await rlsContext.runAsync({ auth: { userId: 1, tenantId: 'acme', roles: ['user'] } }, async () => {
-  // Automatically filtered by tenant_id
-  const posts = await postRepo.findAll()
-
-  // Automatically validates author_id for updates
-  await postRepo.update(1, { title: 'New Title' })
-})
+  // Pass only verified user and tenant IDs.
+  return (userId: number, tenantId: string, postId: number, title: string) =>
+    rlsContext.runAsync({ auth: { userId, tenantId, roles: ['user'] } }, async () => {
+      // Repository mutations evaluate the ownership policy as well as the SQL filter.
+      await posts.update(postId, { title })
+      return posts.findAll()
+    })
+}
 ```
 
 ### DAL with RLS (via createExecutor) {#dal-with-rls-via-createexecutor}
@@ -397,7 +409,7 @@ import { rlsPlugin, defineRLSSchema, filter, rlsContext } from '@kysera/rls'
 
 const rlsSchema = defineRLSSchema<Database>({
   posts: {
-    policies: [filter('read', ctx => ({ tenant_id: ctx.auth.tenantId }))]
+    policies: [filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] }))]
   }
 })
 

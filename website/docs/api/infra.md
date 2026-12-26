@@ -164,20 +164,23 @@ monitor.destroy() // Alias for stop() with explicit destruction semantics
 
 `getMetrics` aggregates real query statistics from a database wrapped with `withDebug()` from `@kysera/debug`:
 
-<!-- doc-snippet: skip -->
 ```typescript
 import { withDebug } from '@kysera/debug'
-import { getMetrics, hasDatabaseMetrics } from '@kysera/infra'
+import { getMetrics, hasDatabaseMetrics, type MetricsPool } from '@kysera/infra'
+import type { Kysely } from 'kysely'
 
-const debugDb = withDebug(db, { maxMetrics: 1000 })
-await debugDb.selectFrom('users').selectAll().execute()
+interface Database {
+  users: { id: number; email: string; name: string }
+}
 
-const metrics = getMetrics(debugDb, {
-  slowQueryThreshold: 100,
-  pool: metricsPool
-})
-console.log(metrics.queries?.avgDuration) // Real average from tracked queries
-console.log(metrics.recommendations) // Performance recommendations
+async function sample(db: Kysely<Database>, pool?: MetricsPool) {
+  const traced = withDebug(db, { maxMetrics: 1000, logQuery: false })
+  await traced.selectFrom('users').select('id').limit(10).execute()
+  if (!hasDatabaseMetrics<Database>(traced)) throw new Error('Missing metrics')
+  // getMetrics is synchronous. Supply a metrics pool to include connection stats.
+  const metrics = getMetrics<Database>(traced, { slowQueryThreshold: 100, pool })
+  return { queries: metrics.queries, recommendations: metrics.recommendations }
+}
 ```
 
 :::warning
@@ -260,27 +263,27 @@ transactions deadlock — the database aborts one of them and expects the
 callback in a **fresh transaction** per attempt, so aborted attempts leave no
 partial writes and retries see current data:
 
-<!-- doc-snippet: skip -->
 ```typescript
+import type { Kysely, Transaction } from 'kysely'
 import { withTransactionRetry } from '@kysera/infra'
 
-const receipt = await withTransactionRetry(
-  db, // Kysely instance or KyseraExecutor — plugins stay active
-  async trx => {
-    const from = await trx
-      .selectFrom('accounts')
-      .where('id', '=', fromId)
-      .select('balance')
-      .executeTakeFirstOrThrow()
-    if (from.balance < amount) throw new Error('insufficient funds')
-    await trx.updateTable('accounts').where('id', '=', fromId)
-      .set(eb => ({ balance: eb('balance', '-', amount) })).execute()
-    await trx.updateTable('accounts').where('id', '=', toId)
-      .set(eb => ({ balance: eb('balance', '+', amount) })).execute()
+interface Database { accounts: { id: number; balance: number } }
+
+// Use integer minor units. Keep external side effects outside the retry callback.
+function transfer(db: Kysely<Database>, fromId: number, toId: number, amount: number) {
+  if (fromId === toId || !Number.isSafeInteger(amount) || amount <= 0) throw new Error('Invalid transfer')
+  return withTransactionRetry(db, async (trx: Transaction<Database>) => {
+    const debit = await trx.updateTable('accounts')
+      .where('id', '=', fromId).where('balance', '>=', amount)
+      .set(eb => ({ balance: eb('balance', '-', amount) })).executeTakeFirst()
+    if (debit.numUpdatedRows !== 1n) throw new Error('Account missing or balance too low')
+    const credit = await trx.updateTable('accounts')
+      .where('id', '=', toId)
+      .set(eb => ({ balance: eb('balance', '+', amount) })).executeTakeFirst()
+    if (credit.numUpdatedRows !== 1n) throw new Error('Destination missing')
     return { fromId, toId, amount }
-  },
-  { maxAttempts: 5, onRetry: attempt => metrics.increment('txn_retry') }
-)
+  }, { maxAttempts: 5, onRetry: () => console.count('transaction retry') })
+}
 ```
 
 **Retried error codes** (via the default `shouldRetry: isSerializationError`):
@@ -475,14 +478,25 @@ therefore comes from the **driver's** destroy, not from Kysera:
 The pattern for a clean drain is: **stop intake → await in-flight work →
 shut down the pool**:
 
-<!-- doc-snippet: skip -->
 ```typescript
-process.on('SIGTERM', async () => {
-  server.close() // 1. stop intake (no new HTTP requests / job pulls)
-  await jobQueue.onIdle() // 2. let in-flight application work finish
-  await gracefulShutdown(db, { timeout: 30000 }) // 3. drain & close the pool
-  process.exit(0)
-})
+import { gracefulShutdown } from '@kysera/infra'
+import type { Kysely } from 'kysely'
+import type { Server } from 'node:http'
+
+function installShutdown<DB>(server: Server, drainJobs: () => Promise<void>, db: Kysely<DB>) {
+  process.once('SIGTERM', () => {
+    server.close(async error => {
+      try {
+        if (error) throw error
+        await drainJobs()
+        await gracefulShutdown<DB>(db, { timeout: 30000 })
+      } catch (failure) {
+        console.error('Shutdown failed', failure)
+        process.exitCode = 1
+      }
+    })
+  })
+}
 ```
 
 ## API Reference {#api-reference}

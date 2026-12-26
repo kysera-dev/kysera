@@ -131,17 +131,21 @@ const orm = await createORM(db, [softDeletePlugin()])
 ```
 
 **After (v0.7):**
-<!-- doc-snippet: skip -->
 ```typescript
 import { createExecutor } from '@kysera/executor'
 import { createORM } from '@kysera/repository'
 import { softDeletePlugin } from '@kysera/soft-delete'
+import type { Kysely } from 'kysely'
 
-// Create executor with plugins first
-const executor = await createExecutor(db, [softDeletePlugin()])
+interface Database {
+  users: { id: number; email: string; deleted_at: Date | null }
+}
 
-// Pass executor to ORM (no additional plugins needed)
-const orm = await createORM(executor, [])
+async function createUserORM(db: Kysely<Database>) {
+  const executor = await createExecutor(db, [softDeletePlugin()])
+  // Reuse the existing executor. Passing the plugin again registers it twice.
+  return createORM<Database>(executor, [])
+}
 ```
 
 :::tip{title="Simplified API"}
@@ -308,27 +312,35 @@ await userRepo.restore(1)
 ```
 
 **After (v0.7) - Option 2 (Recommended for DAL + Repository):**
-<!-- doc-snippet: skip -->
 ```typescript
 import { createExecutor } from '@kysera/executor'
-import { createORM } from '@kysera/repository'
-import { softDeletePlugin } from '@kysera/soft-delete'
-import { rlsPlugin } from '@kysera/rls'
+import { defineRLSSchema, filter, rlsContext, rlsPlugin } from '@kysera/rls'
+import { createORM, createSimpleRepository } from '@kysera/repository'
+import { softDeletePlugin, type SoftDeleteMethods } from '@kysera/soft-delete'
+import type { Kysely } from 'kysely'
 
-// Create executor with plugins
-const executor = await createExecutor(db, [
-  softDeletePlugin(),
-  rlsPlugin({ schema: rlsSchema })
-])
+interface Database {
+  users: { id: number; tenant_id: number; email: string; deleted_at: Date | null }
+}
 
-// Pass executor to ORM (no additional plugins needed)
-const orm = await createORM(executor, [])
+type User = Database['users']
 
-const userRepo = orm.createRepository(createUserRepository)
+async function createUserTools(db: Kysely<Database>) {
+  const schema = defineRLSSchema<Database>({
+    users: { policies: [filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] }))] }
+  })
+  const executor = await createExecutor(db, [softDeletePlugin(), rlsPlugin({ schema })])
+  const orm = await createORM<Database>(executor, [])
+  const base = orm.createRepository(exec => createSimpleRepository(exec, 'users', row => row))
+  const users = base as typeof base & SoftDeleteMethods<User>
 
-// Plugin methods available
-await userRepo.softDelete(1)
-await userRepo.restore(1)
+  // Authorize the maintenance operation before calling. The filter scopes both writes.
+  return (operatorId: number, tenantId: number, targetId: number) =>
+    rlsContext.runAsync({ auth: { userId: operatorId, tenantId, roles: [] } }, async () => {
+      await users.softDelete(targetId)
+      return users.restore(targetId)
+    })
+}
 ```
 
 **Why Option 2?** If you're using both Repository and DAL patterns, Option 2 allows you to **share the same executor and plugins** across both patterns.
@@ -446,27 +458,38 @@ describe('User Repository', () => {
 ```
 
 **After (v0.7):**
-<!-- doc-snippet: skip -->
 ```typescript
+import { expect, it } from 'vitest'
 import { createExecutor, destroyExecutor } from '@kysera/executor'
-import { createORM } from '@kysera/repository'
-import { softDeletePlugin } from '@kysera/soft-delete'
+import { testInTransaction } from '@kysera/testing'
+import { createORM, createSimpleRepository } from '@kysera/repository'
+import { softDeletePlugin, type SoftDeleteMethods } from '@kysera/soft-delete'
+import type { Kysely } from 'kysely'
 
-describe('User Repository', () => {
-  it('soft deletes users', async () => {
-    // Create executor with plugins
+interface Database {
+  users: { id: number; email: string; deleted_at: Date | null }
+}
+
+type User = Database['users']
+
+// Register against a fixture with one active user at id 1.
+function testSoftDelete(db: Kysely<Database>) {
+  it('hides deleted users', async () => {
     const executor = await createExecutor(db, [softDeletePlugin()])
-    const orm = await createORM(executor, [])
-    const userRepo = orm.createRepository(createUserRepository)
-
-    await userRepo.softDelete(1)
-    const user = await userRepo.findById(1)
-    expect(user).toBeNull()
-
-    // Clean up plugin resources (runs each plugin's onDestroy)
-    await destroyExecutor(executor)
+    try {
+      await testInTransaction<Database, void>(executor, async trx => {
+        const orm = await createORM<Database>(trx, [])
+        const base = orm.createRepository(exec => createSimpleRepository(exec, 'users', row => row))
+        const users = base as typeof base & SoftDeleteMethods<User>
+        expect(await users.findById(1)).not.toBeNull()
+        await users.softDelete(1)
+        expect(await users.findById(1)).toBeNull()
+      })
+    } finally {
+      await destroyExecutor(executor)
+    }
   })
-})
+}
 ```
 
 :::tip{title="Resource Cleanup"}
@@ -617,18 +640,24 @@ try {
 
 Bypass plugin interceptors when needed:
 
-<!-- doc-snippet: skip -->
 ```typescript
-import { getRawDb } from '@kysera/executor'
+import { createExecutor, getRawDb } from '@kysera/executor'
+import { softDeletePlugin } from '@kysera/soft-delete'
+import type { Kysely } from 'kysely'
 
-const executor = await createExecutor(db, [softDeletePlugin()])
+interface Database {
+  users: { id: number; email: string; deleted_at: Date | null }
+}
 
-// With plugins (soft-delete filter applied)
-const users = await executor.selectFrom('users').selectAll().execute()
+async function compareUsers(db: Kysely<Database>) {
+  const executor = await createExecutor(db, [softDeletePlugin()])
+  const active = await executor.selectFrom('users').selectAll().execute()
 
-// Without plugins (bypass soft-delete filter)
-const rawDb = getRawDb(executor)
-const allUsers = await rawDb.selectFrom('users').selectAll().execute()
+  // Trusted maintenance only. The raw handle bypasses every plugin, including RLS.
+  const raw = getRawDb<Database>(executor)
+  const all = await raw.selectFrom('users').selectAll().execute()
+  return { active, all }
+}
 ```
 
 **Use Cases:**
@@ -638,23 +667,20 @@ const allUsers = await rawDb.selectFrom('users').selectAll().execute()
 
 ### 6. Multi-Database Testing {#6-multi-database-testing}
 
-v0.7 includes improved testing utilities for multi-database scenarios:
+When checking a migration against the current Kysera checkout, run the
+multi-database suite on disposable services. The root command delegates to
+`xec test-docker`. Docker Compose supplies PostgreSQL and MySQL.
 
 ```bash
-# Test against PostgreSQL, MySQL, SQLite
-pnpm test:multi-db
-
-# Test with Docker containers
+pnpm test:docker --dry-run
 pnpm test:docker
 ```
 
-**Environment Variables:**
-```bash
-# SQLite runs by default (no setup required)
+If CI already provisions dedicated test services, configure the hosts and
+ports, wait for readiness and run the suite directly.
 
-# Opt in to real-database runs with the TEST_* toggles
-# (start the containers first with: pnpm docker:up)
-TEST_POSTGRES=true TEST_MYSQL=true pnpm test:multi-db
+```bash
+TEST_POSTGRES=true TEST_MYSQL=true TEST_MSSQL=false pnpm test:multi-db
 ```
 
 ## Deprecation Notices {#deprecation-notices}
@@ -852,49 +878,47 @@ await executor.transaction().execute(async trx => {
 
 ### Multi-Database Testing {#multi-database-testing}
 
-Test your code against all supported databases:
+To include experimental SQL Server alongside PostgreSQL and MySQL in
+the current Kysera checkout, use the same [Docker setup](/docs/guides/multi-database#docker-setup)
+with `--mssql`. Xec owns startup, test execution and cleanup.
 
 ```bash
-# Test all databases (PostgreSQL, MySQL, SQLite, MSSQL)
-pnpm test:multi-db
-
-# Docker-based testing
-pnpm docker:up    # Start PostgreSQL, MySQL, MSSQL
-pnpm test:docker  # Run tests
-pnpm docker:down  # Stop containers
+pnpm test:docker --mssql
 ```
 
 ### Test Utilities {#test-utilities}
 
 New testing utilities in v0.7:
 
-<!-- doc-snippet: skip -->
 ```typescript
-import { createExecutor, destroyExecutor } from '@kysera/executor'
+import { beforeEach, afterEach, it, expect } from 'vitest'
+import { createExecutor, destroyExecutor, type KyseraExecutor } from '@kysera/executor'
+import { createORM, createSimpleRepository } from '@kysera/repository'
 import { testInTransaction } from '@kysera/testing'
+import { softDeletePlugin } from '@kysera/soft-delete'
+import type { Kysely } from 'kysely'
 
-describe('User Tests', () => {
+interface Database {
+  users: { id: number; email: string; deleted_at: Date | null }
+}
+
+function registerTests(db: Kysely<Database>) {
   let executor: KyseraExecutor<Database>
-
   beforeEach(async () => {
     executor = await createExecutor(db, [softDeletePlugin()])
   })
-
   afterEach(async () => {
     await destroyExecutor(executor)
   })
-
-  it('creates user', async () => {
-    await testInTransaction(executor, async trx => {
-      const orm = await createORM(trx, [])
-      const userRepo = orm.createRepository(createUserRepository)
-
-      const user = await userRepo.create({ email: 'test@example.com' })
+  it('creates a user inside a rolled-back transaction', async () => {
+    await testInTransaction<Database, void>(executor, async trx => {
+      const orm = await createORM<Database>(trx, [])
+      const users = orm.createRepository(exec => createSimpleRepository(exec, 'users', row => row))
+      const user = await users.create({ email: 'test@example.com' })
       expect(user.id).toBeDefined()
-      // Auto-rollback - no cleanup needed!
     })
   })
-})
+}
 ```
 
 ## Next Steps {#next-steps}

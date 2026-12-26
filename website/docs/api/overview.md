@@ -349,25 +349,37 @@ const orm = await createORM(db, [
 
 Row-Level Security for multi-tenant applications.
 
-<!-- doc-snippet: skip -->
 ```typescript
+import type { Kysely } from 'kysely'
+import { createORM, createSimpleRepository } from '@kysera/repository'
 import { rlsPlugin, defineRLSSchema, filter, allow, rlsContext } from '@kysera/rls'
 
-const rlsSchema = defineRLSSchema({
+interface Database {
+  posts: { id: number; title: string; author_id: number; tenant_id: string; status: string }
+}
+
+const schema = defineRLSSchema<Database>({
   posts: {
     policies: [
-      filter('read', ctx => ({ tenant_id: ctx.auth.tenantId })),
-      allow(['update', 'delete'], ctx => ctx.auth.userId === ctx.row?.author_id)
-    ]
+      filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] })),
+      allow(['update', 'delete'], ({ row, auth }) =>
+        typeof row === 'object' && row !== null && 'author_id' in row && row.author_id === auth.userId
+      )
+    ],
+    defaultDeny: true
   }
 })
 
-const orm = await createORM(db, [rlsPlugin({ schema: rlsSchema })])
+async function createPosts(db: Kysely<Database>) {
+  const orm = await createORM<Database>(db, [rlsPlugin({ schema })])
+  const posts = orm.createRepository(executor =>
+    createSimpleRepository(executor, 'posts', row => row)
+  )
 
-// All queries automatically filtered by tenant
-await rlsContext.runAsync({ auth: { userId: 1, tenantId: 'acme', roles: [] } }, async () => {
-  const posts = await postRepo.findAll() // Filtered by tenant_id = 'acme'
-})
+  // Pass only verified user and tenant IDs.
+  return (userId: number, tenantId: string) =>
+    rlsContext.runAsync({ auth: { userId, tenantId, roles: ['user'] } }, () => posts.findAll())
+}
 ```
 
 ## Quick Reference {#quick-reference}

@@ -44,37 +44,38 @@ npm install @kysera/rls
 
 ## Basic Usage {#basic-usage}
 
-<!-- doc-snippet: skip -->
 ```typescript
-import { createORM } from '@kysera/repository'
-import { rlsPlugin, defineRLSSchema, allow, filter, rlsContext } from '@kysera/rls'
+import type { Kysely } from 'kysely'
+import { createORM, createSimpleRepository } from '@kysera/repository'
+import { rlsPlugin, defineRLSSchema, filter, allow, rlsContext } from '@kysera/rls'
 
-// Define security schema
-const rlsSchema = defineRLSSchema<Database>({
+interface Database {
+  posts: { id: number; title: string; author_id: number; tenant_id: string; status: string }
+}
+
+const schema = defineRLSSchema<Database>({
   posts: {
     policies: [
-      // Multi-tenant isolation
-      filter('read', ctx => ({ tenant_id: ctx.auth.tenantId })),
-
-      // Authors can edit their own posts
-      allow(['update', 'delete'], ctx => ctx.auth.userId === ctx.row?.author_id),
-
-      // Only published posts visible to non-admins
-      filter('read', ctx => (ctx.auth.roles?.includes('admin') ? {} : { status: 'published' }))
+      filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] })),
+      filter('read', ctx => ctx.auth.roles.includes('admin') ? {} : { status: 'published' }),
+      allow(['update', 'delete'], ({ row, auth }) =>
+        typeof row === 'object' && row !== null && 'author_id' in row && row.author_id === auth.userId
+      )
     ],
     defaultDeny: true
   }
 })
 
-// Create repository manager with RLS
-const orm = await createORM(db, [rlsPlugin({ schema: rlsSchema })])
-const postRepo = orm.createRepository(createPostRepository)
+async function createPosts(db: Kysely<Database>) {
+  const orm = await createORM<Database>(db, [rlsPlugin({ schema })])
+  const posts = orm.createRepository(executor =>
+    createSimpleRepository(executor, 'posts', row => row)
+  )
 
-// Use within RLS context
-await rlsContext.runAsync({ auth: { userId: 1, tenantId: 'acme', roles: ['user'] } }, async () => {
-  // All queries automatically filtered by tenant_id
-  const posts = await postRepo.findAll()
-})
+  // Pass only verified user and tenant IDs.
+  return (userId: number, tenantId: string) =>
+    rlsContext.runAsync({ auth: { userId, tenantId, roles: ['user'] } }, () => posts.findAll())
+}
 ```
 
 ## Configuration {#configuration}
@@ -357,16 +358,19 @@ interface PolicyOptions {
 
 Grant permission based on condition. Returns `true` to allow access, `false` to deny.
 
-<!-- doc-snippet: skip -->
 ```typescript
+import { allow } from '@kysera/rls'
+
 // Authors can update their own posts
-allow('update', ctx => ctx.auth.userId === ctx.row?.author_id)
+allow('update', ({ auth, row }) =>
+        typeof row === 'object' && row !== null && 'author_id' in row && row.author_id === auth.userId)
 
 // Admins can do anything
-allow(['read', 'create', 'update', 'delete'], ctx => ctx.auth.roles?.includes('admin'))
+allow(['read', 'create', 'update', 'delete'], ctx => ctx.auth.roles.includes('admin'))
 
 // Multiple operations with options
-allow(['update', 'delete'], ctx => ctx.auth.userId === ctx.row?.author_id, {
+allow(['update', 'delete'], ({ auth, row }) =>
+        typeof row === 'object' && row !== null && 'author_id' in row && row.author_id === auth.userId, {
   name: 'ownership-policy',
   priority: 10
 })
@@ -378,10 +382,12 @@ allow(['update', 'delete'], ctx => ctx.auth.userId === ctx.row?.author_id, {
 
 Explicitly deny access. Takes precedence over allow policies. Returns `true` to deny access.
 
-<!-- doc-snippet: skip -->
 ```typescript
+import { deny } from '@kysera/rls'
+
 // Never allow deleting system users
-deny('delete', ctx => ctx.row?.is_system === true)
+deny('delete', ({ row }) =>
+        typeof row === 'object' && row !== null && 'is_system' in row && row.is_system === true)
 
 // Prevent banned users from any access
 deny('all', ctx => ctx.auth.attributes?.banned === true, {
@@ -405,7 +411,7 @@ Add WHERE conditions to queries. Returns an object with column-value pairs. Filt
 
 ```typescript
 // Tenant isolation
-filter('read', ctx => ({ tenant_id: ctx.auth.tenantId }))
+filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] }))
 
 // Status-based filtering
 filter('read', ctx =>
@@ -416,7 +422,7 @@ filter('read', ctx =>
 
 // Multiple conditions
 filter('read', ctx => ({
-  tenant_id: ctx.auth.tenantId,
+  tenant_id: ctx.auth.tenantId ?? [],
   deleted_at: null,
   status: 'published'
 }))
@@ -427,25 +433,30 @@ filter('read', ctx => ({ organization_id: ctx.auth.organizationIds ?? [] }))
 
 **Operations:** Only `'read'` or `'all'` (which becomes `'read'`).
 
-**Condition values:** plain values compile to `=` comparisons and `null` to `IS NULL`. Pass an array directly to get a SQL `IN` clause — an empty array produces an impossible condition, so the query matches no rows. `undefined` values are skipped.
+**Condition values:** plain values compile to `=` comparisons and `null` to `IS NULL`. Pass an array directly to get a SQL `IN` clause — an empty array produces an impossible condition, so the query matches no rows. A condition whose value is `undefined` matches no rows. Omit a key explicitly when a policy deliberately allows a broader scope. Returning `{}` adds no restriction from that filter.
 
 ### validate {#validate}
 
 Validate input data before create/update operations. Returns `true` if data is valid, `false` otherwise.
 
-<!-- doc-snippet: skip -->
 ```typescript
+import { validate } from '@kysera/rls'
+
 // Users can only create posts for themselves
-validate('create', ctx => ctx.data?.author_id === ctx.auth.userId)
+validate('create', ({ data, auth }) =>
+        typeof data === 'object' && data !== null && 'author_id' in data && data.author_id === auth.userId)
 
 // Validate tenant_id matches user's tenant
-validate('create', ctx => ctx.data?.tenant_id === ctx.auth.tenantId)
+validate('create', ({ data, auth }) =>
+        auth.tenantId !== undefined && typeof data === 'object' && data !== null &&
+        'tenant_id' in data && data.tenant_id === auth.tenantId)
 
 // Validate status transitions
 validate('update', ctx => {
-  if (!ctx.data?.status) return true
+  if (typeof ctx.data !== 'object' || ctx.data === null) return false
+  if (!('status' in ctx.data)) return true
   const validStatuses = ['draft', 'published', 'archived']
-  return validStatuses.includes(ctx.data.status)
+  return typeof ctx.data.status === 'string' && validStatuses.includes(ctx.data.status)
 })
 ```
 
@@ -453,31 +464,42 @@ validate('update', ctx => {
 
 ## Schema Definition {#schema-definition}
 
-<!-- doc-snippet: skip -->
 ```typescript
+import { defineRLSSchema, filter, allow, mergeRLSSchemas } from '@kysera/rls'
+
+interface Database {
+  users: { id: number; tenant_id: number }
+  posts: { id: number; tenant_id: number; author_id: number }
+  audit_logs: { id: number; tenant_id: number }
+  public_content: { id: number }
+}
+
 const rlsSchema = defineRLSSchema<Database>({
   // Table-specific policies
   users: {
     policies: [
-      filter('read', ctx => ({ tenant_id: ctx.auth.tenantId })),
-      allow('update', ctx => ctx.auth.userId === ctx.row?.id)
+      filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] })),
+      allow('update', ({ auth, row }) =>
+        typeof row === 'object' && row !== null && 'id' in row && row.id === auth.userId)
     ],
     defaultDeny: true // Deny operations not explicitly allowed
   },
 
   posts: {
     policies: [
-      filter('read', ctx => ({ tenant_id: ctx.auth.tenantId })),
+      filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] })),
       allow(
         ['update', 'delete'],
-        ctx => ctx.auth.userId === ctx.row?.author_id || ctx.auth.roles?.includes('admin')
+        ({ auth, row }) =>
+        typeof row === 'object' && row !== null && 'author_id' in row && row.author_id === auth.userId ||
+          auth.roles.includes('admin')
       )
     ]
   },
 
   // Admin table with role-based bypass
   audit_logs: {
-    policies: [filter('read', ctx => ({ tenant_id: ctx.auth.tenantId }))],
+    policies: [filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] }))],
     skipFor: ['admin', 'superuser'], // Admins can see all audit logs
     defaultDeny: true
   },
@@ -488,7 +510,10 @@ const rlsSchema = defineRLSSchema<Database>({
 })
 
 // Merge multiple schemas
-const fullSchema = mergeRLSSchemas(tenantSchema, roleSchema, customSchema)
+const readAccess = defineRLSSchema<Database>({
+  posts: { policies: [allow('read', ctx => ctx.auth.roles.includes('member'))] }
+})
+const fullSchema = mergeRLSSchemas<Database>(rlsSchema, readAccess)
 ```
 
 `defineRLSSchema<DB>(schema: RLSSchema<DB>)` validates the schema and returns it; the table keys are type-constrained to the tables of `DB`. Every listed table must provide `policies` as an **array** — anything else (e.g. `public_content: {}`) throws `RLSSchemaError`. An empty `policies: []` array alone is not full access either: with the default `defaultDeny: true`, mutations on that table are denied because no allow policy can ever match. Full, unfiltered access is expressed by omitting the table from the schema (or via `excludeTables`), or — to keep the table listed explicitly — `{ policies: [], defaultDeny: false }`, which applies no filters and allows all mutations.
@@ -788,17 +813,26 @@ check and the mutation (TOCTOU).
 
 ### Discriminator Column {#discriminator-column}
 
-<!-- doc-snippet: skip -->
 ```typescript
+import { defineRLSSchema, filter, allow, validate } from '@kysera/rls'
+
+interface Database {
+  users: { id: number; tenant_id: number }
+  posts: { id: number; tenant_id: number }
+}
+
 const tenantSchema = defineRLSSchema<Database>({
   users: {
     policies: [
-      filter('read', ctx => ({ tenant_id: ctx.auth.tenantId })),
-      validate('create', ctx => ctx.data?.tenant_id === ctx.auth.tenantId)
+      filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] })),
+      allow('create', ctx => ctx.auth.roles.includes('admin')),
+      validate('create', ({ data, auth }) =>
+        auth.tenantId !== undefined && typeof data === 'object' && data !== null &&
+        'tenant_id' in data && data.tenant_id === auth.tenantId)
     ]
   },
   posts: {
-    policies: [filter('read', ctx => ({ tenant_id: ctx.auth.tenantId }))]
+    policies: [filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] }))]
   }
 })
 ```
@@ -869,19 +903,16 @@ All RLS errors extend `RLSError`, which itself extends `DatabaseError` from `@ky
 
 **Example:**
 
-<!-- doc-snippet: skip -->
 ```typescript
-// A policy with a bug
-allow('read', ctx => {
-  return ctx.row.someField.value // Throws if someField is undefined
-})
+import { allow } from '@kysera/rls'
 
-// This will throw RLSPolicyEvaluationError, not RLSPolicyViolation
-// The error includes:
-// - operation: 'read'
-// - table: 'posts'
-// - policyName: (if available)
-// - originalError: The original TypeError
+// A broken policy. Do not register it in production.
+const broken = allow('update', () => {
+  throw new TypeError('Cannot evaluate owner')
+}, { name: 'owner-check' })
+
+// During a repository update, the plugin wraps the thrown error in
+// RLSPolicyEvaluationError with operation, table, policyName and originalError.
 ```
 
 **`RLSContextError`**
@@ -905,7 +936,7 @@ import { rlsPlugin, defineRLSSchema, filter, rlsContext } from '@kysera/rls'
 // Define schema
 const rlsSchema = defineRLSSchema<Database>({
   posts: {
-    policies: [filter('read', ctx => ({ tenant_id: ctx.auth.tenantId }))]
+    policies: [filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] }))]
   }
 })
 
@@ -1021,19 +1052,28 @@ interceptQuery(qb, context) {
 
 When implementing RLS policies that need to fetch existing rows (e.g., for update/delete validation), the plugin uses `getRawDb()` from `@kysera/executor` to bypass RLS filtering and prevent infinite recursion:
 
-<!-- doc-snippet: skip -->
 ```typescript
-import { getRawDb } from '@kysera/executor'
+import { getRawDb, type KyseraExecutor } from '@kysera/executor'
 
-// Inside plugin's extendRepository
-const rawDb = getRawDb(baseRepo.executor)
+interface Database {
+  posts: { id: number; author_id: number; tenant_id: number }
+}
 
-// Fetch existing row without RLS filtering
-const existingRow = await rawDb
-  .selectFrom(table)
-  .selectAll()
-  .where('id', '=', id)
-  .executeTakeFirst()
+// Private to the plugin. Never return an unfiltered row to a caller.
+async function isAuthor(
+  executor: KyseraExecutor<Database>,
+  id: number,
+  userId: number,
+  tenantId: number
+) {
+  const row = await getRawDb<Database>(executor)
+    .selectFrom('posts')
+    .select('author_id')
+    .where('id', '=', id)
+    .where('tenant_id', '=', tenantId)
+    .executeTakeFirst()
+  return row?.author_id === userId
+}
 ```
 
 This ensures that internal queries used for policy evaluation don't trigger RLS filtering themselves.
@@ -1155,19 +1195,22 @@ describe('Post RLS Policies', () => {
 
 ### 5. Use Named Policies for Debugging {#5-use-named-policies-for-debugging}
 
-<!-- doc-snippet: skip -->
 ```typescript
-const rlsSchema = defineRLSSchema<Database>({
+import { defineRLSSchema, allow, deny, filter } from '@kysera/rls'
+
+const rlsSchema = defineRLSSchema({
   posts: {
     policies: [
-      filter('read', ctx => ({ tenant_id: ctx.auth.tenantId }), {
+      filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] }), {
         name: 'tenant-isolation',
         priority: 1000
       }),
-      allow('update', ctx => ctx.auth.userId === ctx.row?.author_id, {
+      allow('update', ({ auth, row }) =>
+        typeof row === 'object' && row !== null && 'author_id' in row && row.author_id === auth.userId, {
         name: 'author-ownership'
       }),
-      deny('delete', ctx => ctx.row?.status === 'published', {
+      deny('delete', ({ row }) =>
+        typeof row === 'object' && row !== null && 'status' in row && row.status === 'published', {
         name: 'prevent-delete-published',
         priority: 200
       })
@@ -1198,7 +1241,7 @@ const rlsSchema = defineRLSSchema<Database>({
   users: {
     policies: [
       // Tenant isolation for all reads
-      filter('read', ctx => ({ tenant_id: ctx.auth.tenantId })),
+      filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] })),
       // Users can update their own profile
       allow('update', ctx => ctx.auth.userId === ctx.row?.id),
       // Admins can update any user in their tenant
@@ -1217,7 +1260,7 @@ const rlsSchema = defineRLSSchema<Database>({
   resources: {
     policies: [
       // Tenant isolation
-      filter('read', ctx => ({ tenant_id: ctx.auth.tenantId })),
+      filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] })),
       // Owners have full access
       allow('all', ctx => ctx.auth.userId === ctx.row?.owner_id),
       // Admins have full access
@@ -1230,7 +1273,7 @@ const rlsSchema = defineRLSSchema<Database>({
   posts: {
     policies: [
       // Tenant isolation
-      filter('read', ctx => ({ tenant_id: ctx.auth.tenantId })),
+      filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] })),
       // Authors can manage their posts
       allow(['update', 'delete'], ctx => ctx.auth.userId === ctx.row?.user_id),
       // Editors can update any post
@@ -1295,9 +1338,12 @@ app.put('/api/posts/:id', async (req, res) => {
 
 ### Role-Based Access Control (RBAC) {#role-based-access-control-rbac}
 
-<!-- doc-snippet: skip -->
 ```typescript
 import { defineRLSSchema, allow, deny, filter } from '@kysera/rls'
+
+interface Database {
+  documents: { id: number; author_id: number; status: string }
+}
 
 const rbacSchema = defineRLSSchema<Database>({
   documents: {
@@ -1311,14 +1357,16 @@ const rbacSchema = defineRLSSchema<Database>({
       // Viewers can only read
       allow('read', ctx => ctx.auth.roles.includes('viewer')),
 
-      // Authors can manage their own documents
-      allow('all', ctx => ctx.auth.userId === ctx.row?.author_id),
+      // Authors may update or delete their documents
+      allow(['update', 'delete'], ({ auth, row }) =>
+        typeof row === 'object' && row !== null && 'author_id' in row && row.author_id === auth.userId),
 
       // Hide draft documents from viewers
-      filter('read', ctx => (ctx.auth.roles.includes('viewer') ? { status: 'published' } : {})),
+      filter('read', ctx => (ctx.auth.roles.includes('viewer') && !ctx.auth.roles.includes('admin') ? { status: 'published' } : {})),
 
       // Prevent deletion of published documents
-      deny('delete', ctx => ctx.row?.status === 'published')
+      deny('delete', ({ row }) =>
+        typeof row === 'object' && row !== null && 'status' in row && row.status === 'published')
     ],
     defaultDeny: true
   }
@@ -1667,14 +1715,14 @@ mask columns automatically. Create the registry and processor yourself and call
 `maskRows()` on query results manually.
 :::
 
-<!-- doc-snippet: skip -->
 ```typescript
 import {
   createFieldAccessRegistry,
   createFieldAccessProcessor,
   ownerOnly,
   rolesOnly,
-  maskedField
+  maskedField,
+  rlsContext
 } from '@kysera/rls'
 
 const fieldSchema = {
@@ -1685,7 +1733,7 @@ const fieldSchema = {
       // maskedField takes a masking FUNCTION and a read condition
       ssn: maskedField(
         () => '***-**-****',
-        ctx => String(ctx.auth.userId) === String(ctx.row?.id)
+        ({ row, auth }) => typeof row === 'object' && row !== null && 'id' in row && row.id === auth.userId
       )
     }
   }
@@ -1696,7 +1744,11 @@ const registry = createFieldAccessRegistry(fieldSchema)
 const processor = createFieldAccessProcessor(registry)
 
 // Reads the active RLS context — call inside rlsContext.runAsync(...)
-const masked = await processor.maskRows('users', rows, { includeMetadata: true })
+const rows = [{ id: 42, email: 'person@example.org', salary: 50000, ssn: 'private' }]
+const masked = await rlsContext.runAsync(
+  { auth: { userId: 42, roles: ['user'] } },
+  () => processor.maskRows('users', rows, { includeMetadata: true })
+)
 // Each entry is a MaskedRow wrapper:
 // { data: { ...row with masking applied }, maskedFields: ['ssn'], omittedFields: [] }
 const safeRows = masked.map(m => m.data)
@@ -1880,9 +1932,9 @@ it('should apply tenant filter', () => {
 
 Attach activation conditions to policies for environment-, feature-flag-, or time-gated behavior.
 
-<!-- doc-snippet: skip -->
 ```typescript
 import {
+  allow, deny, filter, defineRLSSchema,
   whenEnvironment,
   whenFeature,
   whenTimeRange,
@@ -1894,12 +1946,13 @@ const schema = defineRLSSchema({
     policies: [
       // Only in these environments (takes an ARRAY of environment names)
       whenEnvironment(['production'], () =>
-        filter('read', ctx => ({ tenant_id: ctx.auth.tenantId }))
+        filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] }))
       ),
 
       // Feature flag controlled (features can be a Set, array, or object map)
       whenFeature('strict-rls', () =>
-        deny('delete', ctx => ctx.row?.status === 'published')
+        deny('delete', ({ row }) =>
+        typeof row === 'object' && row !== null && 'status' in row && row.status === 'published')
       ),
 
       // Time window: start hour inclusive, end hour exclusive;
@@ -1921,7 +1974,7 @@ Each helper wraps the policy returned by `policyFn` and sets its `activationCond
 
 ```typescript
 // Equivalent: set the activation condition directly on any builder
-filter('read', ctx => ({ tenant_id: ctx.auth.tenantId }), {
+filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] }), {
   condition: actx => actx.environment === 'production'
 })
 ```
@@ -1973,15 +2026,40 @@ The `@kysera/rls/native` subpath generates PostgreSQL-native RLS from the same s
 - `syncContextToPostgres(db, { userId, tenantId?, roles?, permissions?, isSystem? })` — sets `app.user_id`, `app.tenant_id`, `app.roles`, `app.permissions`, and `app.is_system` via `set_config(..., true)` (transaction-scoped), so native policies can read them with `current_setting()`.
 - `clearPostgresContext(db)` — resets those settings.
 
-<!-- doc-snippet: skip -->
 ```typescript
+import type { Kysely } from 'kysely'
+import { defineRLSSchema } from '@kysera/rls'
 import { PostgresRLSGenerator, syncContextToPostgres } from '@kysera/rls/native'
 
-const generator = new PostgresRLSGenerator()
-const statements = generator.generateStatements(rlsSchema, { schemaName: 'public' })
+interface Database {
+  posts: { id: number; tenant_id: string; title: string }
+}
 
-// Per request/transaction, before running queries:
-await syncContextToPostgres(trx, { userId: user.id, tenantId: user.tenantId })
+// The built-in tenant helper expects a UUID. Set role to your application role.
+const nativeSchema = defineRLSSchema<Database>({
+  posts: {
+    policies: [{
+      type: 'allow',
+      operation: 'read',
+      condition: '',
+      role: 'app_reader',
+      using: 'tenant_id = rls_current_tenant_id()'
+    }]
+  }
+})
+const generator = new PostgresRLSGenerator()
+const statements = [
+  generator.generateContextFunctions(),
+  ...generator.generateStatements(nativeSchema, { schemaName: 'public' })
+]
+
+// After installing the policies, set context on the transaction that reads the rows.
+function readPosts(db: Kysely<Database>, userId: number, tenantId: string) {
+  return db.transaction().execute(async trx => {
+    await syncContextToPostgres<Database>(trx, { userId, tenantId })
+    return trx.selectFrom('posts').selectAll().execute()
+  })
+}
 ```
 
 ## See Also {#see-also}

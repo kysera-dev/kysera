@@ -431,33 +431,37 @@ DATABASE_URL=postgres://app:secret@localhost:5432/myapp
 
 ## Multiple Environments {#multiple-environments}
 
-<!-- doc-snippet: skip -->
-```typescript example
-const env = process.env.NODE_ENV || 'development'
+Keep local database names explicit. Reject an unknown `NODE_ENV` before indexing the configuration, and require the production host and database name only in production.
 
-const databases = {
-  development: {
-    host: 'localhost',
-    database: 'myapp_dev'
-  },
-  test: {
-    host: 'localhost',
-    database: 'myapp_test'
-  },
-  production: {
-    host: process.env.DB_HOST,
-    database: process.env.DB_NAME
-  }
+```typescript example
+import { defineConfig } from '@kysera/cli'
+
+function required(name: string): string {
+  const value = process.env[name]
+  if (!value) throw new Error('Missing ' + name)
+  return value
 }
 
-export default {
+const env = process.env['NODE_ENV'] ?? 'development'
+if (env !== 'development' && env !== 'test' && env !== 'production') {
+  throw new Error('Unsupported NODE_ENV: ' + env)
+}
+
+const local = {
+  development: { host: 'localhost', database: 'myapp_dev' },
+  test: { host: 'localhost', database: 'myapp_test' }
+}
+
+export default defineConfig({
   database: {
     dialect: 'postgres',
-    ...databases[env],
-    user: process.env.DB_USER,
-    password: process.env.DB_PASSWORD
+    ...(env === 'production'
+      ? { host: required('DB_HOST'), database: required('DB_NAME') }
+      : local[env]),
+    user: required('DB_USER'),
+    password: required('DB_PASSWORD')
   }
-}
+})
 ```
 
 ## TypeScript Configuration {#typescript-configuration}

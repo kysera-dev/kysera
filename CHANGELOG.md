@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+- Preserve reserved characters in database names and credentials across connection URL round trips.
+
+- Restrict unresolved RLS filter values to zero rows, including updates and deletes. Return an explicit empty object only for intentional unrestricted access. Tenant isolation now rejects mutations without a tenant.
+- Generate PostgreSQL policies with operation-specific clauses and a valid role target.
+
+- Align Kysely, SQL clients and adapters, including dialect-specific type checks.
+- Retain native Node imports at build time and verify the packaged CLI through its executable, type declarations and public API.
+- Build the documentation with Lumen, preserve existing routes and anchors, and test navigation in Chromium.
+- Adopt the shared Xec workspace release policy for versioning, registry acceptance and GitHub recovery.
+
 ## [0.10.3] - 2026-12-12
 
 _Packages: audit, cli, core, dal, debug, dialects, executor, infra, migrations, repository, rls, soft-delete, testing, timestamps · [v0.10.2...v0.10.3](https://github.com/kysera-dev/kysera/compare/v0.10.2...v0.10.3)_

@@ -272,7 +272,7 @@ import type { RLSSchema } from '@kysera/rls'
 const rlsSchema: RLSSchema = {
   users: {
     policies: [
-      filter('read', ctx => ({ tenant_id: ctx.auth.tenantId }))
+      filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] }))
     ]
   }
 }
@@ -295,7 +295,7 @@ import type { RLSSchema } from '@kysera/rls'
 const rlsSchema: RLSSchema = {
   users: {
     policies: [
-      filter('read', ctx => ({ tenant_id: ctx.auth.tenantId }))
+      filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] }))
     ]
   }
 }
@@ -409,7 +409,7 @@ describe('RLS Tests', () => {
   it('excludes system tables', async () => {
     const executor = await createExecutor(db, [
       rlsPlugin({
-        schema: { users: { policies: [filter('read', ctx => ({ tenant_id: ctx.auth.tenantId }))] } },
+        schema: { users: { policies: [filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] }))] } },
         skipTables: ['system_logs']  // ❌ Old option
       })
     ])
@@ -431,7 +431,7 @@ describe('RLS Tests', () => {
   it('excludes system tables', async () => {
     const executor = await createExecutor(db, [
       rlsPlugin({
-        schema: { users: { policies: [filter('read', ctx => ({ tenant_id: ctx.auth.tenantId }))] } },
+        schema: { users: { policies: [filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] }))] } },
         excludeTables: ['system_logs']  // ✅ New option
       })
     ])
@@ -483,13 +483,13 @@ const dialect: DatabaseDialect = 'postgres'  // ❌ Old type
 const rlsSchema: RLSSchema = {
   users: {
     policies: [
-      filter('read', ctx => ({ tenant_id: ctx.auth.tenantId })),
+      filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] })),
       allow(['update', 'delete'], ctx => ctx.auth.userId === ctx.row.created_by)
     ]
   },
   posts: {
     policies: [
-      filter('read', ctx => ({ tenant_id: ctx.auth.tenantId }))
+      filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] }))
     ]
   }
 }
@@ -523,13 +523,13 @@ const dialect: Dialect = 'postgres'  // ✅ New type
 const rlsSchema: RLSSchema = {
   users: {
     policies: [
-      filter('read', ctx => ({ tenant_id: ctx.auth.tenantId })),
+      filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] })),
       allow(['update', 'delete'], ctx => ctx.auth.userId === ctx.row.created_by)
     ]
   },
   posts: {
     policies: [
-      filter('read', ctx => ({ tenant_id: ctx.auth.tenantId }))
+      filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] }))
     ]
   }
 }

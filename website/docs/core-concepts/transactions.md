@@ -189,21 +189,22 @@ As of v0.7.3, `BaseRepository.transaction()` delegates to `@kysera/dal`'s `withT
 
 ### Example {#example-1}
 
-<!-- doc-snippet: skip -->
 ```typescript
-const userRepo = orm.createRepository(createUserRepository)
+import { createSimpleRepository, createORM } from '@kysera/repository'
+import { softDeletePlugin } from '@kysera/soft-delete'
+import type { Kysely, Generated } from 'kysely'
 
-// Simple, clean transaction with full plugin support
-await userRepo.transaction(async (trx) => {
-  // trx has plugin filters applied automatically
-  const user = await trx
-    .insertInto('users')
-    .values(userData)
-    .returningAll()
-    .executeTakeFirstOrThrow()
+interface Database {
+  users: { id: Generated<number>; email: string; deleted_at: Date | null }
+}
 
-  return user
-})
+async function addUser(db: Kysely<Database>, email: string) {
+  const orm = await createORM<Database>(db, [softDeletePlugin()])
+  const users = orm.createRepository(exec => createSimpleRepository(exec, 'users', row => row))
+  return users.transaction(trx =>
+    trx.insertInto('users').values({ email, deleted_at: null }).returningAll().executeTakeFirstOrThrow()
+  )
+}
 ```
 
 ### When to Use Pattern 1/2 Instead {#when-to-use-pattern-12-instead}
@@ -241,44 +242,54 @@ export function createUserRepository(executor: Executor<Database>) {
 
 ### Method 1: Repository Bundles {#method-1-repository-bundles}
 
-<!-- doc-snippet: skip -->
 ```typescript
-const createRepos = createRepositoriesFactory({
-  users: createUserRepository,
-  posts: createPostRepository,
-  comments: createCommentRepository
+import type { RepositoriesFromFactory } from '@kysera/repository'
+import { createSimpleRepository, createRepositoriesFactory, type Repository } from '@kysera/repository'
+import type { Kysely } from 'kysely'
+
+interface Database {
+  users: { id: number; name: string; email: string }
+  posts: { id: number; user_id: number; title: string }
+  comments: { id: number; post_id: number; text: string }
+}
+
+type Repos = { [K in keyof Database]: Repository<Database[K], Database> }
+const createRepos = createRepositoriesFactory<Database, Repos>({
+  users: db => createSimpleRepository<Database, 'users', Database['users']>(db, 'users', row => row),
+  posts: db => createSimpleRepository<Database, 'posts', Database['posts']>(db, 'posts', row => row),
+  comments: db => createSimpleRepository<Database, 'comments', Database['comments']>(db, 'comments', row => row)
 })
 
-// Normal usage
-const repos = createRepos(db)
-const users = await repos.users.findAll()
+type Repositories = RepositoriesFromFactory<typeof createRepos>
 
-// Transaction usage - same API!
-await db.transaction().execute(async trx => {
-  const repos = createRepos(trx)
-
-  const user = await repos.users.create({
-    email: 'jane@example.com',
-    name: 'Jane'
+async function addThread(db: Kysely<Database>) {
+  const repo = createRepos(db)
+  const previous = await repo.users.findAll()
+  return db.transaction().execute(async trx => {
+    const repos = createRepos(trx)
+    const user = await repos.users.create({ name: 'Jane', email: 'jane@example.com' })
+    const post = await repos.posts.create({ user_id: user.id, title: 'Hello World' })
+    await repos.comments.create({ post_id: post.id, text: 'Great post!' })
+    return { previous, post }
   })
-
-  await repos.posts.create({
-    user_id: user.id,
-    title: 'First Post',
-    content: 'Hello World!'
-  })
-
-  // Both operations succeed or both fail
-})
+}
 ```
 
 ### Method 2: ContextAwareRepository Pattern {#method-2-contextawarerepository-pattern}
 
 The cleanest approach using the `ContextAwareRepository` abstract class:
 
-<!-- doc-snippet: skip -->
 ```typescript
 import { ContextAwareRepository } from '@kysera/repository'
+import type { Generated, Kysely, Selectable } from 'kysely'
+
+interface Database {
+  users: { id: Generated<number>; name: string; email: string }
+  posts: { id: Generated<number>; user_id: number; title: string }
+}
+
+type User = Selectable<Database['users']>
+type Post = Selectable<Database['posts']>
 
 class UserRepository extends ContextAwareRepository<Database, 'users'> {
   async create(data: { email: string; name: string }): Promise<User> {
@@ -287,7 +298,7 @@ class UserRepository extends ContextAwareRepository<Database, 'users'> {
 
   async findById(id: number): Promise<User | null> {
     return (
-      this.db.selectFrom(this.tableName).selectAll().where('id', '=', id).executeTakeFirst() ?? null
+      (await this.db.selectFrom(this.tableName).selectAll().where('id', '=', id).executeTakeFirst()) ?? null
     )
   }
 }
@@ -298,22 +309,15 @@ class PostRepository extends ContextAwareRepository<Database, 'posts'> {
   }
 }
 
-// Create base repository instances
-const userRepo = new UserRepository(db, 'users')
-const postRepo = new PostRepository(db, 'posts')
-
-// Normal usage
-const user = await userRepo.findById(1)
-
-// Transaction usage - switch executor cleanly
-await db.transaction().execute(async trx => {
-  const txUserRepo = userRepo.withExecutor(trx)
-  const txPostRepo = postRepo.withExecutor(trx)
-
-  const user = await txUserRepo.create({ email: 'test@example.com', name: 'Test' })
-  await txPostRepo.create({ user_id: user.id, title: 'First Post' })
-  // Both operations in same transaction
-})
+async function createAuthor(db: Kysely<Database>, name: string, email: string) {
+  const users = new UserRepository(db, 'users')
+  const posts = new PostRepository(db, 'posts')
+  return db.transaction().execute(async trx => {
+    const author = await users.withExecutor(trx).create({ name, email })
+    const post = await posts.withExecutor(trx).create({ title: 'First post', user_id: author.id })
+    return { author, post }
+  })
+}
 ```
 
 **Benefits:**
@@ -326,35 +330,54 @@ await db.transaction().execute(async trx => {
 ### Automatic Savepoints (Pattern 1 & 2) {#automatic-savepoints-pattern-1--2}
 
 ```typescript
-await withTransaction(db, async (ctx) => {
-  const user = await createUser(ctx, userData)
+import type { Kysely } from 'kysely'
+import { withTransaction } from '@kysera/dal'
 
-  // This creates a savepoint (kysera_sp_<N>, N from a process-global counter)
-  await withTransaction(ctx.db, async (nestedCtx) => {
-    await updateProfile(nestedCtx, user.id)
-    throw new Error('Profile update failed')
+interface Database { users: { id: number; display_name: string } }
+
+function register(db: Kysely<Database>, id: number, name: string) {
+  return withTransaction(db, async ctx => {
+    await ctx.db.insertInto('users').values({ id, display_name: 'Guest' }).execute()
+    const invalidName = new Error('Empty display name')
+    try {
+      await withTransaction(ctx, async nested => {
+        await nested.db.updateTable('users').set({ display_name: name }).where('id', '=', id).execute()
+        if (!name.trim()) throw invalidName
+      }, { rollbackErrorMode: 'throw' })
+    } catch (error) {
+      // The inner write was rolled back. Propagate database and rollback failures.
+      if (error !== invalidName) throw error
+    }
+    return ctx.db.selectFrom('users').selectAll().where('id', '=', id).executeTakeFirstOrThrow()
   })
-  // Savepoint rolled back, user creation still in transaction
-
-  return user  // Transaction commits
-})
+}
 ```
 
 ### Pattern 3 Also Supports Savepoints {#pattern-3-also-supports-savepoints}
 
-Since Pattern 3 now delegates to DAL's `withTransaction`, nested calls work correctly:
+`transaction` delegates to DAL's `withTransaction`. Bind the repository to the outer transaction before nesting. Calling `transaction` again on the original repository opens an independent transaction. If a nested call fails, the exception propagates. Catch a recoverable error inside the outer callback only after the savepoint rollback succeeds.
 
-<!-- doc-snippet: skip -->
 ```typescript
-await repo.transaction(async (trx1) => {
-  const user = await createUser(trx1)
+import { createSimpleRepository, createORM } from '@kysera/repository'
+import { softDeletePlugin } from '@kysera/soft-delete'
+import type { Kysely, Generated } from 'kysely'
 
-  // Nested call creates SAVEPOINT automatically (via DAL delegation)
-  await repo.transaction(async (trx2) => {
-    // trx2 is a savepoint within trx1
-    // If this fails, only trx2 is rolled back
+interface Database {
+  users: { id: Generated<number>; email: string; deleted_at: Date | null }
+}
+
+async function register(db: Kysely<Database>, email: string) {
+  const orm = await createORM<Database>(db, [softDeletePlugin()])
+  const users = orm.createRepository(exec => createSimpleRepository(exec, 'users', row => row))
+  return users.transaction(async trx => {
+    const current = users.withTransaction(trx)
+    const user = await current.create({ email })
+    // The nested repository is bound to trx, so this call creates a savepoint.
+    return current.transaction(async inner =>
+      inner.selectFrom('users').selectAll().where('id', '=', user.id).executeTakeFirstOrThrow()
+    )
   })
-})
+}
 ```
 
 ### Savepoint Validation {#savepoint-validation}
@@ -402,38 +425,46 @@ await withTransaction(executor, async (ctx) => {
 
 ### With Base Repository `transaction()` {#with-base-repository-transaction}
 
-<!-- doc-snippet: skip -->
 ```typescript
-await repo.transaction(async (trx) => {
-  // Plugin filters are applied (delegates to DAL's withTransaction internally)
-  const users = await trx
-    .selectFrom('users')
-    .selectAll()
-    .execute()
-  // Soft-delete filter applied automatically if executor has softDeletePlugin
-})
+import { createSimpleRepository, createORM } from '@kysera/repository'
+import { softDeletePlugin } from '@kysera/soft-delete'
+import type { Kysely, Generated } from 'kysely'
+
+interface Database {
+  users: { id: Generated<number>; email: string; deleted_at: Date | null }
+}
+
+async function activeUsers(db: Kysely<Database>) {
+  const orm = await createORM<Database>(db, [softDeletePlugin()])
+  const users = orm.createRepository(exec => createSimpleRepository(exec, 'users', row => row))
+  return users.transaction(trx =>
+    trx.selectFrom('users').selectAll().execute()
+  )
+}
 ```
 
 ## Transaction Escape Hatch {#transaction-escape-hatch}
 
 Sometimes you need to bypass plugin interception in a transaction:
 
-<!-- doc-snippet: skip -->
 ```typescript
 import { createExecutor, getRawDb } from '@kysera/executor'
 import { softDeletePlugin } from '@kysera/soft-delete'
+import type { Kysely } from 'kysely'
 
-const executor = await createExecutor(db, [softDeletePlugin()])
+interface Database {
+  users: { id: number; email: string; deleted_at: Date | null }
+}
 
-await executor.transaction().execute(async (trx) => {
-  // Normal query - soft-delete filter applied
-  const activeUsers = await trx.selectFrom('users').selectAll().execute()
-
-  // Escape hatch - bypass plugins to get ALL users (including soft-deleted)
-  const allUsers = await getRawDb(trx).selectFrom('users').selectAll().execute()
-
-  console.log(`Active: ${activeUsers.length}, Total: ${allUsers.length}`)
-})
+async function countUsers(db: Kysely<Database>) {
+  const executor = await createExecutor(db, [softDeletePlugin()])
+  return executor.transaction().execute(async trx => {
+    const active = await trx.selectFrom('users').select('id').execute()
+    // Only for authorized maintenance. Keep the raw read in this transaction.
+    const all = await getRawDb<Database>(trx).selectFrom('users').select('id').execute()
+    return { active: active.length, total: all.length }
+  })
+}
 ```
 
 **When to use `getRawDb()`:**
@@ -493,25 +524,26 @@ await db.transaction().execute(async (trx) => {
 
 ### 3. Handle Rollbacks Explicitly {#3-handle-rollbacks-explicitly}
 
-<!-- doc-snippet: skip -->
 ```typescript
-try {
-  await db.transaction().execute(async trx => {
-    const repos = createRepos(trx)
-    await repos.users.create({ email, name })
+import type { Kysely } from 'kysely'
 
-    if (someCondition) {
-      throw new BusinessError('Invalid operation')
-    }
+interface Database {
+  users: { email: string; name: string }
+  audit: { event: string }
+}
 
-    await repos.audit.log('user_created')
-  })
-} catch (error) {
-  if (error instanceof BusinessError) {
-    logger.warn('Transaction rolled back:', error)
-    // Handle business logic error
-  } else {
-    logger.error('Transaction failed:', error)
+class BusinessError extends Error {}
+
+async function register(db: Kysely<Database>, name: string, email: string) {
+  try {
+    await db.transaction().execute(async trx => {
+      await trx.insertInto('users').values({ name, email }).execute()
+      if (!name.trim()) throw new BusinessError('A name is required')
+      await trx.insertInto('audit').values({ event: 'user_created' }).execute()
+    })
+    return true
+  } catch (error) {
+    if (error instanceof BusinessError) return false
     throw error
   }
 }
@@ -553,22 +585,24 @@ await withTransaction(executor, async (ctx) => {
 
 Pick one pattern per transaction scope:
 
-<!-- doc-snippet: skip -->
 ```typescript
-// ✅ GOOD: Consistent pattern
-const userRepo = orm.createRepository(createUserRepository)
+import { createSimpleRepository, createORM } from '@kysera/repository'
+import { softDeletePlugin } from '@kysera/soft-delete'
+import type { Kysely, Generated } from 'kysely'
 
-await withTransaction(executor, async (ctx) => {
-  const txUserRepo = userRepo.withTransaction(ctx.db as Transaction<Database>)
-  const user = await txUserRepo.create(userData)
-  const stats = await getStats(ctx, user.id)
-})
+interface Database {
+  users: { id: Generated<number>; email: string; deleted_at: Date | null }
+}
 
-// ❌ AVOID: Mixing base repo transaction with ORM
-await baseRepo.transaction(async (trx) => {
-  // This doesn't share the transaction properly!
-  await orm.transaction(async (ctx) => { ... })
-})
+async function createAndRead(db: Kysely<Database>, email: string) {
+  const orm = await createORM<Database>(db, [softDeletePlugin()])
+  const users = orm.createRepository(exec => createSimpleRepository(exec, 'users', row => row))
+  // Starting a separate orm.transaction inside this callback would lose the binding.
+  return users.transaction(async trx => {
+    const user = await users.withTransaction(trx).create({ email })
+    return trx.selectFrom('users').selectAll().where('id', '=', user.id).executeTakeFirstOrThrow()
+  })
+}
 ```
 
 ## Transaction Context Management {#transaction-context-management}

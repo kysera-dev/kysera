@@ -235,23 +235,26 @@ beforeAll(async () => {
 
 Combine multiple seed functions.
 
-<!-- doc-snippet: skip -->
 ```typescript
-import { composeSeeders, seedDatabase, type SeedFunction } from '@kysera/testing';
+import type { Kysely } from 'kysely'
+import { composeSeeders, seedDatabase, type SeedFunction } from '@kysera/testing'
 
-const seedUsers: SeedFunction<DB> = async (trx) => {
-  await trx.insertInto('users').values([...]).execute();
-};
+interface Database {
+  users: { id: number; name: string }
+  posts: { id: number; user_id: number; title: string }
+}
 
-const seedPosts: SeedFunction<DB> = async (trx) => {
-  await trx.insertInto('posts').values([...]).execute();
-};
+const seedUsers: SeedFunction<Database> = async trx => {
+  await trx.insertInto('users').values({ id: 1, name: 'Alice' }).execute()
+}
+const seedPosts: SeedFunction<Database> = async trx => {
+  await trx.insertInto('posts').values({ id: 2, user_id: 1, title: 'Welcome' }).execute()
+}
 
-const seedAll = composeSeeders([seedUsers, seedPosts]);
-
-beforeAll(async () => {
-  await seedDatabase(db, seedAll);
-});
+// Call from beforeAll with an empty test database.
+function seed(db: Kysely<Database>) {
+  return seedDatabase(db, composeSeeders([seedUsers, seedPosts]))
+}
 ```
 
 ## Test Helpers {#test-helpers}
@@ -307,12 +310,20 @@ expect(count).toBe(5)
 
 Assert that a row exists.
 
-<!-- doc-snippet: skip -->
 ```typescript
 import { assertRowExists } from '@kysera/testing'
+import { z } from 'zod'
+import type { Kysely } from 'kysely'
 
-const user = await assertRowExists(db, 'users', { email: 'test@example.com' })
-expect(user.name).toBe('Test User')
+interface Database {
+  users: { id: number; email: string; name: string }
+}
+
+async function checkUser(db: Kysely<Database>) {
+  const row = await assertRowExists(db, 'users', { email: 'test@example.com' })
+  // assertRowExists verifies presence, then validate the returned unknown row.
+  return z.object({ name: z.literal('Test User') }).parse(row)
+}
 ```
 
 ### assertRowNotExists() {#assertrownotexists}
@@ -366,16 +377,15 @@ await cleanDatabase(db, 'truncate', ['users'])
 
 ### 2. Define Factories Once {#2-define-factories-once}
 
-<!-- doc-snippet: skip -->
 ```typescript example
+import { createFactory } from '@kysera/testing'
+
 // factories.ts
+let sequence = 0
 export const createUser = createFactory({
-  email: () => `user-${Date.now()}@example.com`,
+  email: () => 'user-' + ++sequence + '@example.com',
   name: 'Test User'
 })
-
-// test file
-import { createUser } from './factories'
 ```
 
 ### 3. Compose Seeders {#3-compose-seeders}

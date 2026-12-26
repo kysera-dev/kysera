@@ -490,24 +490,19 @@ interface BasePluginOptionsWithPrimaryKey extends BasePluginOptions {
 
 Creates a resolved plugin configuration with defaults applied.
 
-<!-- doc-snippet: skip -->
 ```typescript
 import { createPluginConfig, type BasePluginOptionsWithPrimaryKey } from '@kysera/core'
+import { softDeletePlugin } from '@kysera/soft-delete'
 
 interface SoftDeleteOptions extends BasePluginOptionsWithPrimaryKey {
   deletedAtColumn?: string
 }
 
-export function softDeletePlugin(options: SoftDeleteOptions = {}): Plugin {
+function configureSoftDelete(options: SoftDeleteOptions = {}) {
   const config = createPluginConfig('soft-delete', options)
-
-  // Access resolved configuration
   config.logger.debug('Initializing soft-delete plugin')
-  console.log(config.primaryKeyColumn) // 'id' (default)
-  console.log(config.excludeTables)    // [] (default)
-
-  // Use the exported shouldApplyToTable() helper to honor tables/excludeTables:
-  // if (!shouldApplyToTable(tableName, config)) return qb
+  // Keep the resolved table selection and primary key (default: id).
+  return softDeletePlugin({ ...options, primaryKeyColumn: config.primaryKeyColumn })
 }
 ```
 
@@ -543,8 +538,8 @@ interface TableFilterConfig {
 
 **Example:**
 
-<!-- doc-snippet: skip -->
 ```typescript
+import type { Plugin } from '@kysera/executor'
 import { shouldApplyToTable, type TableFilterConfig } from '@kysera/core'
 
 const config: TableFilterConfig = { excludeTables: ['migrations', 'audit_logs'] }
@@ -552,10 +547,13 @@ const config: TableFilterConfig = { excludeTables: ['migrations', 'audit_logs'] 
 shouldApplyToTable('users', config)      // true
 shouldApplyToTable('migrations', config) // false
 
-// In a plugin's interceptQuery:
-interceptQuery(qb, context) {
-  if (!shouldApplyToTable(context.table, config)) return qb
-  // ... apply plugin logic
+const logPlugin: Plugin = {
+  name: 'query-log',
+  version: '1.0.0',
+  interceptQuery(qb, context) {
+    if (shouldApplyToTable(context.table, config)) console.log(context.operation, context.table)
+    return qb
+  }
 }
 ```
 
@@ -591,7 +589,6 @@ interface PluginMetadata {
 
 Recommended priority values for different plugin types. Higher priority = runs first.
 
-<!-- doc-snippet: skip -->
 ```typescript
 import { PLUGIN_PRIORITIES, type PluginPriority } from '@kysera/core'
 
@@ -603,10 +600,7 @@ const priorities = {
   AUDIT: 50,       // Audit logging, change tracking
   DEFAULT: 0,      // Default priority
   DEBUG: -100      // Query logging, profiling - run last
-}
-
-// Type for priority values
-type PluginPriority = 1100 | 1000 | 500 | 100 | 50 | 0 | -100
+} satisfies Record<keyof typeof PLUGIN_PRIORITIES, PluginPriority>
 ```
 
 **Execution Order:**
@@ -639,12 +633,9 @@ const auditMetadata = createPluginMetadata('audit', '1.0.0', {
 
 If you're upgrading from an earlier version where these utilities were in `@kysera/core`:
 
-<!-- doc-snippet: skip -->
 ```typescript
-// Before (deprecated)
-import { checkDatabaseHealth, withRetry, testInTransaction } from '@kysera/core'
-
-// After
+// Move health checks and retries from @kysera/core to @kysera/infra.
+// Import testInTransaction from @kysera/testing.
 import { checkDatabaseHealth, withRetry, CircuitBreaker } from '@kysera/infra'
 import { testInTransaction, createFactory } from '@kysera/testing'
 import { withDebug, QueryProfiler } from '@kysera/debug'

@@ -88,6 +88,8 @@ const INTERCEPTED_METHODS = [
 ### Step 1: Define Options {#step-1-define-options}
 
 ```typescript example
+import type { KyseraLogger } from '@kysera/core'
+
 export interface MyPluginOptions {
   enabled?: boolean
   customField?: string
@@ -97,83 +99,50 @@ export interface MyPluginOptions {
 
 ### Step 2: Create Plugin Factory {#step-2-create-plugin-factory}
 
-<!-- doc-snippet: skip -->
 ```typescript example
-import type { Plugin } from '@kysera/executor'
-import type { Kysely } from 'kysely'
+// src/plugin.ts
+import { isRepositoryLike, type Plugin } from '@kysera/executor'
 import { silentLogger, type KyseraLogger } from '@kysera/core'
 
-export const myPlugin = (options: MyPluginOptions = {}): Plugin => {
-  const { enabled = true, customField = 'default', logger = silentLogger } = options
+interface MyPluginOptions {
+  enabled?: boolean
+  customField?: string
+  logger?: KyseraLogger
+}
 
-  // Track resources for cleanup
-  let cleanupInterval: NodeJS.Timeout | undefined
+function myPlugin(options: MyPluginOptions = {}): Plugin {
+  const { enabled = true, customField = 'queryCount', logger = silentLogger } = options
+  const counts = new Map<string, number>()
+  let interval: ReturnType<typeof setInterval> | undefined
 
   return {
     name: '@myorg/my-plugin',
     version: '1.0.0',
-    priority: 0, // Default priority
-
-    async onInit(db) {
-      logger.info('MyPlugin initialized')
-      // Setup code (e.g., verify tables exist).
-      // onInit receives the RAW Kysely instance: queries here run without
-      // plugin interception, so no filters recurse into your own plugin.
-      const result = await db
-        .selectFrom('information_schema.tables')
-        .where('table_name', '=', 'my_table')
-        .executeTakeFirst()
-
-      if (!result) {
-        logger.warn('Required table "my_table" not found')
-      }
-
-      // Example: Start a background task
-      cleanupInterval = setInterval(() => {
-        logger.debug('Plugin background task running')
+    onInit() {
+      if (!enabled || interval !== undefined) return
+      interval = setInterval(() => {
+        logger.debug('Builder counts', Object.fromEntries(counts))
+        counts.clear()
       }, 60000)
     },
-
     interceptQuery(qb, context) {
-      // Add custom query filtering (works in both Repository and DAL)
-      if (context.operation === 'select' && !context.metadata['skipFilter']) {
-        logger.debug(`Filtering ${context.operation} on ${context.table}`)
-        return qb.where('is_active', '=', true)
+      // A builder may never execute. Count constructions, not database requests.
+      if (enabled) {
+        const count = (counts.get(context.table) ?? 0) + 1
+        counts.set(context.table, count)
+        context.metadata[customField] = count
       }
       return qb
     },
-
-    extendRepository<T extends object>(repo: T): T {
-      if (!enabled) return repo
-
-      const baseRepo = repo as any
-
-      return {
-        ...baseRepo,
-
-        // Add new method
-        async myCustomMethod() {
-          logger.debug('Custom method called')
-          return 'result'
-        },
-
-        // Override existing method
-        async findAll() {
-          logger.debug('findAll with custom logic')
-          const result = await baseRepo.findAll()
-          return result.map(row => ({ ...row, [customField]: true }))
-        }
-      } as T
+    extendRepository(repo) {
+      if (!enabled || !isRepositoryLike(repo)) return repo
+      const table = repo.tableName
+      return { ...repo, builderCount: () => counts.get(table) ?? 0 }
     },
-
-    async onDestroy() {
-      logger.info('MyPlugin cleaning up')
-      // Clean up resources
-      if (cleanupInterval) {
-        clearInterval(cleanupInterval)
-        cleanupInterval = undefined
-      }
-      // Close connections, clear caches, etc.
+    onDestroy() {
+      if (interval !== undefined) clearInterval(interval)
+      interval = undefined
+      counts.clear()
     }
   }
 }
@@ -193,32 +162,26 @@ export type { MyPluginOptions } from './plugin'
 
 Modify queries before execution. Works in **both Repository and DAL patterns**:
 
-<!-- doc-snippet: skip -->
 ```typescript
-import type { Plugin, QueryBuilderContext } from '@kysera/executor'
+import type { Plugin } from '@kysera/executor'
+import { softDeletePlugin } from '@kysera/soft-delete'
 
-const myPlugin = (): Plugin => ({
-  name: '@myorg/my-plugin',
-  version: '1.0.0',
+// Delegate alias handling and scoped opt-outs to the existing filter.
+// Register this plugin once, in place of a separate softDeletePlugin instance.
+function loggedFilter(): Plugin {
+  const visibility = softDeletePlugin({ tables: ['users'] })
+  const apply = visibility.interceptQuery
+  if (!apply) throw new Error('Missing visibility filter')
 
-  interceptQuery(qb, context: QueryBuilderContext) {
-    // Filter SELECT queries (qualify with the alias when the table is aliased)
-    if (context.operation === 'select' && !context.metadata['includeDeleted']) {
-      return qb.where(`${context.alias ?? context.table}.deleted_at`, 'is', null)
+  return {
+    ...visibility,
+    interceptQuery(qb, context) {
+      if (context.operation === 'insert') console.debug('Insert into', context.table)
+      // QB is generic. Only the filter needs to know which builders support where().
+      return apply(qb, context)
     }
-
-    // Validate INSERT operations
-    if (context.operation === 'insert') {
-      // Add audit fields automatically
-      return qb.$call(qb => {
-        // Note: This is a simplified example
-        return qb
-      })
-    }
-
-    return qb
   }
-})
+}
 ```
 
 **Intercepted methods:**
@@ -234,27 +197,25 @@ const myPlugin = (): Plugin => ({
 
 Add or replace repository methods (Repository pattern only):
 
-<!-- doc-snippet: skip -->
 ```typescript
-extendRepository(repo) {
-  const baseRepo = repo as any
+import { isRepositoryLike, type Plugin } from '@kysera/executor'
 
-  return {
-    ...baseRepo,
-
-    // Add new method
-    async softDelete(id: number) {
-      return await baseRepo.update(id, { deleted_at: new Date().toISOString() })
-    },
-
-    // Override existing method
-    async findAll() {
-      // Note: interceptQuery already filters, this is just an example
-      return await baseRepo.executor
-        .selectFrom(baseRepo.tableName)
-        .where('deleted_at', 'is', null)
-        .selectAll()
-        .execute()
+// Wrap findAll so that the original mapping and query filters still run.
+const listMetrics: Plugin = {
+  name: '@myorg/list-metrics',
+  version: '1.0.0',
+  extendRepository(repo) {
+    if (!isRepositoryLike(repo) || !repo.findAll) return repo
+    const list = repo.findAll.bind(repo)
+    let lastCount = 0
+    return {
+      ...repo,
+      async findAll() {
+        const rows = await list()
+        lastCount = rows.length
+        return rows
+      },
+      lastListSize: () => lastCount
     }
   }
 }
@@ -264,33 +225,21 @@ extendRepository(repo) {
 
 Extension methods sometimes need to see rows their own plugin normally hides — `findWithDeleted()` must skip the soft-delete filter, for example. Do **not** bypass the executor for this. Derive a metadata-scoped executor with `withPluginMetadata` and make your interceptor honor the flag:
 
-<!-- doc-snippet: skip -->
 ```typescript
-import { withPluginMetadata } from '@kysera/executor'
+import { withPluginMetadata, type KyseraExecutor } from '@kysera/executor'
 
-// In interceptQuery: honor the opt-out flag
-interceptQuery(qb, context) {
-  if (context.operation === 'select' && context.metadata['includeDeleted'] !== true) {
-    return qb.where(`${context.alias ?? context.table}.deleted_at`, 'is', null)
-  }
-  return qb
-},
+interface Database {
+  users: { id: number; tenant_id: number; deleted_at: Date | null }
+}
 
-// In extendRepository: run opt-out queries through the scoped executor
-extendRepository(repo) {
-  const withDeleted = withPluginMetadata(repo.executor, { includeDeleted: true })
-
+// Bind the supplied executor to both soft-delete and RLS at startup.
+function userVisibility(executor: KyseraExecutor<Database>) {
+  const withDeleted = withPluginMetadata<Database>(executor, { includeDeleted: true })
   return {
-    ...repo,
-
-    async findWithDeleted(id: number) {
-      // Soft-delete filter off; every other plugin (RLS, ...) stays active
-      return await withDeleted
-        .selectFrom(repo.tableName)
-        .where('id', '=', id)
-        .selectAll()
-        .executeTakeFirst()
-    }
+    findWithDeleted: (id: number) =>
+      withDeleted.selectFrom('users').selectAll().where('id', '=', id).executeTakeFirst(),
+    findActive: (id: number) =>
+      executor.selectFrom('users').selectAll().where('id', '=', id).executeTakeFirst()
   }
 }
 ```
@@ -465,39 +414,52 @@ export const myPlugin = (): Plugin => ({
 
 ### 3. Handle Errors Gracefully {#3-handle-errors-gracefully}
 
-<!-- doc-snippet: skip -->
 ```typescript
-extendRepository(repo) {
-  if (!('tableName' in repo)) {
-    return repo  // Return unchanged if not a proper repo
+import { isRepositoryLike, type Plugin } from '@kysera/executor'
+
+const descriptions: Plugin = {
+  name: '@myorg/descriptions',
+  version: '1.0.0',
+  extendRepository(repo) {
+    if (!isRepositoryLike(repo)) return repo
+    return { ...repo, describeTable: () => repo.tableName }
   }
-  // ... extend repo
 }
 ```
 
 ### 4. Support Configuration {#4-support-configuration}
 
-<!-- doc-snippet: skip -->
 ```typescript example
-export const myPlugin = (options: MyPluginOptions = {}): Plugin => {
-  const config = { ...defaultOptions, ...options }
-  // Use config throughout
+import type { Plugin } from '@kysera/executor'
+
+interface MyPluginOptions { enabled?: boolean }
+
+function myPlugin({ enabled = true }: MyPluginOptions = {}): Plugin {
+  return {
+    name: '@myorg/my-plugin',
+    version: '1.0.0',
+    interceptQuery(qb, context) {
+      if (enabled) context.metadata['tracked'] = true
+      return qb
+    }
+  }
 }
 ```
 
 ### 5. Use Logging {#5-use-logging}
 
-<!-- doc-snippet: skip -->
 ```typescript example
-import { silentLogger, KyseraLogger } from '@kysera/core'
+import type { Plugin } from '@kysera/executor'
+import { silentLogger, type KyseraLogger } from '@kysera/core'
 
-export interface MyPluginOptions {
-  logger?: KyseraLogger
-}
-
-export const myPlugin = (options: MyPluginOptions = {}): Plugin => {
+function myPlugin(options: { logger?: KyseraLogger } = {}): Plugin {
   const logger = options.logger ?? silentLogger
-  // Use logger for debug output
+  return {
+    name: '@myorg/my-plugin',
+    version: '1.0.0',
+    onInit() { logger.debug('Plugin ready') },
+    onDestroy() { logger.debug('Plugin stopped') }
+  }
 }
 ```
 
@@ -540,145 +502,63 @@ export const myPlugin = (): Plugin => ({
 
 ## Complete Example: Cache Plugin with Lifecycle {#complete-example-cache-plugin-with-lifecycle}
 
-<!-- doc-snippet: skip -->
+This plugin caches public string values by explicit key. Register the returned object with `createExecutor`, then use its `get`, `set` and `invalidate` methods around reads and writes. Keep private query results out of this shared cache. `destroyExecutor` stops the cleanup timer and clears the entries.
+
 ```typescript example
-import type { Plugin, QueryBuilderContext } from '@kysera/executor'
-import type { Kysely } from 'kysely'
-import { silentLogger, type KyseraLogger } from '@kysera/core'
+import type { Plugin } from '@kysera/executor'
 import { z } from 'zod'
 
 export const CachePluginOptionsSchema = z.object({
-  ttl: z.number().default(60000),
-  maxSize: z.number().default(100),
+  ttl: z.number().int().positive().default(60000),
+  maxSize: z.number().int().positive().default(100),
   enabled: z.boolean().default(true)
 })
 
-export type CachePluginOptions = z.infer<typeof CachePluginOptionsSchema>
+type CachePluginOptions = z.input<typeof CachePluginOptionsSchema>
 
-export const cachePlugin = (options: CachePluginOptions = {}): Plugin => {
-  const config = CachePluginOptionsSchema.parse(options)
-  const cache = new Map<string, { data: unknown; expires: number }>()
-  let logger: KyseraLogger = silentLogger
-  let cleanupInterval: NodeJS.Timeout | undefined
+function cachePlugin(options: CachePluginOptions = {}) {
+  const { ttl, maxSize, enabled } = CachePluginOptionsSchema.parse(options)
+  const cache = new Map<string, { value: string; expires: number }>()
+  let timer: ReturnType<typeof setInterval> | undefined
 
-  return {
+  function get(key: string): string | undefined {
+    const entry = cache.get(key)
+    if (!entry) return undefined
+    if (entry.expires > Date.now()) return entry.value
+    cache.delete(key)
+    return undefined
+  }
+
+  const plugin = {
     name: '@kysera/cache',
     version: '1.0.0',
-    priority: -10, // Run after other plugins (logging/caching priority)
-
-    async onInit<DB>(executor: Kysely<DB>): Promise<void> {
-      logger.info?.('[Cache] Plugin initialized', {
-        ttl: config.ttl,
-        maxSize: config.maxSize
-      })
-
-      // Start cache cleanup interval
-      if (config.enabled) {
-        cleanupInterval = setInterval(() => {
-          const now = Date.now()
-          for (const [key, value] of cache.entries()) {
-            if (value.expires < now) {
-              cache.delete(key)
-              logger.debug?.(`[Cache] Evicted expired key: ${key}`)
-            }
-          }
-        }, 60000)
-      }
+    onInit() {
+      if (!enabled || timer !== undefined) return
+      timer = setInterval(() => {
+        for (const key of cache.keys()) get(key)
+      }, 60000)
     },
-
-    interceptQuery<QB>(qb: QB, context: QueryBuilderContext): QB {
-      // Mark queries as cacheable
-      if (context.operation === 'select') {
-        context.metadata['cacheable'] = true
-        logger.debug?.(`[Cache] Marking ${context.table} query as cacheable`)
-      }
-      return qb
-    },
-
-    extendRepository<T extends object>(repo: T): T {
-      if (!config.enabled) return repo
-
-      const baseRepo = repo as any
-
-      return {
-        ...baseRepo,
-
-        async findById(id: number) {
-          const cacheKey = `${baseRepo.tableName}:${id}`
-          const cached = cache.get(cacheKey)
-
-          if (cached && cached.expires > Date.now()) {
-            logger.debug?.(`[Cache] Hit: ${cacheKey}`)
-            return cached.data
-          }
-
-          logger.debug?.(`[Cache] Miss: ${cacheKey}`)
-          const result = await baseRepo.findById(id)
-
-          if (cache.size >= config.maxSize) {
-            // Evict oldest entry
-            const firstKey = cache.keys().next().value
-            cache.delete(firstKey)
-          }
-
-          cache.set(cacheKey, {
-            data: result,
-            expires: Date.now() + config.ttl
-          })
-
-          return result
-        },
-
-        async update(id: number, data: any) {
-          const result = await baseRepo.update(id, data)
-          // Invalidate cache on update
-          const cacheKey = `${baseRepo.tableName}:${id}`
-          cache.delete(cacheKey)
-          logger.debug?.(`[Cache] Invalidated: ${cacheKey}`)
-          return result
-        },
-
-        invalidateCache(id?: number) {
-          if (id) {
-            const cacheKey = `${baseRepo.tableName}:${id}`
-            cache.delete(cacheKey)
-            logger.debug?.(`[Cache] Manual invalidation: ${cacheKey}`)
-          } else {
-            // Clear all entries for this table
-            let count = 0
-            for (const key of cache.keys()) {
-              if (key.startsWith(baseRepo.tableName)) {
-                cache.delete(key)
-                count++
-              }
-            }
-            logger.debug?.(`[Cache] Cleared ${count} entries for ${baseRepo.tableName}`)
-          }
-        },
-
-        getCacheStats() {
-          return {
-            size: cache.size,
-            maxSize: config.maxSize,
-            ttl: config.ttl
-          }
-        }
-      } as T
-    },
-
-    async onDestroy(): Promise<void> {
-      logger.info?.('[Cache] Plugin shutting down')
-
-      // Clear cleanup interval
-      if (cleanupInterval) {
-        clearInterval(cleanupInterval)
-        cleanupInterval = undefined
-      }
-
-      // Clear all cached data
-      const cacheSize = cache.size
+    onDestroy() {
+      if (timer !== undefined) clearInterval(timer)
+      timer = undefined
       cache.clear()
-      logger.debug?.(`[Cache] Cleared ${cacheSize} cache entries`)
+    }
+  } satisfies Plugin
+
+  return {
+    ...plugin,
+    get,
+    set(key: string, value: string) {
+      if (timer === undefined) return
+      cache.delete(key)
+      if (cache.size >= maxSize) {
+        const oldest = cache.keys().next()
+        if (!oldest.done) cache.delete(oldest.value)
+      }
+      cache.set(key, { value, expires: Date.now() + ttl })
+    },
+    invalidate(key: string) {
+      cache.delete(key)
     }
   }
 }
@@ -690,28 +570,31 @@ export const cachePlugin = (options: CachePluginOptions = {}): Plugin => {
 2. **interceptQuery/extendRepository**: Implement plugin functionality
 3. **onDestroy**: Clean up resources to prevent memory leaks
 
-<!-- doc-snippet: skip -->
 ```typescript example
-export const myPlugin = (): Plugin => {
-  let connection: DatabaseConnection | undefined
-  let interval: NodeJS.Timeout | undefined
+import type { Plugin } from '@kysera/executor'
+
+interface Resource {
+  cleanup(): void
+  close(): Promise<void>
+}
+
+// Inject an application-owned factory and close only what the plugin opens.
+function myPlugin(open: () => Promise<Resource>): Plugin {
+  let resource: Resource | undefined
+  let timer: ReturnType<typeof setInterval> | undefined
 
   return {
     name: '@myorg/my-plugin',
     version: '1.0.0',
-
-    async onInit(executor) {
-      // Initialize resources
-      connection = await createConnection()
-      interval = setInterval(() => cleanup(), 60000)
+    async onInit() {
+      resource = await open()
+      timer = setInterval(() => resource?.cleanup(), 60000)
     },
-
-    // ... plugin implementation ...
-
     async onDestroy() {
-      // Clean up resources
-      if (interval) clearInterval(interval)
-      if (connection) await connection.close()
+      if (timer !== undefined) clearInterval(timer)
+      timer = undefined
+      await resource?.close()
+      resource = undefined
     }
   }
 }

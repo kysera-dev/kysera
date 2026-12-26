@@ -602,17 +602,43 @@ test('inserts and reads a user', async () => {
 
 ### Docker Setup {#docker-setup}
 
-Kysera's repository contains `docker-compose.test.yml` and `scripts/test-with-docker.ts`. Run the helper only on a test host with the required ports available and no unrelated databases listening there.
+From the Kysera checkout, install the locked workspace and use a local
+Docker engine with the Compose plugin. Preview the project without
+contacting Docker, then run the suite.
 
 ```bash
-pnpm test:docker
+pnpm install --frozen-lockfile
+pnpm exec xec test-docker --dry-run
+pnpm exec xec test-docker
 ```
 
-The helper uses `/usr/local/bin/docker` and the Compose project `kysera-test`. It checks PostgreSQL on port 5432 and MySQL on port 3306 before running `pnpm test:multi-db`. If Docker is unavailable, it invokes `pnpm test`. Verify the output to see which databases actually ran.
+Xec creates a unique Compose project for each run. PostgreSQL and MySQL
+load `test/fixtures/database/postgres-init.sql` and
+`test/fixtures/database/mysql-init.sql` from `docker-compose.test.yml`.
+After both services pass their health checks, Xec reads the dynamically
+assigned ports on `127.0.0.1` and runs `pnpm run test:multi-db` serially.
+It uses the test settings instead of inheriting database credentials.
+An unavailable engine or a failed health check fails the run.
+
+The root alias `pnpm test:docker` runs the same Xec command. Use
+`pnpm test:docker --mssql` to include the experimental SQL Server 2022 service.
+The image requires `linux/amd64` support. Xec attempts to remove the
+project and its volumes even after a failure. If cleanup fails, use the
+printed project name to inspect that run before removing any resources.
 
 ### CI/CD Matrix Testing {#cicd-matrix-testing}
 
-The repository's `.github/workflows/ci.yml` provisions disposable services, applies `scripts/postgres-init.sql` and `scripts/mysql-init.sql`, and runs multi-database suites serially. SQL Server has a separate experimental step. For an application workflow, keep the fixtures isolated and set `TEST_POSTGRES=true` or `TEST_MYSQL=true` only when its service is ready. Use the application’s [project registry settings](/docs/getting-started#prerequisites) and frozen lockfile. Installation requires no token.
+Kysera's `.github/workflows/ci.yml` provisions its own disposable
+services. It applies the same PostgreSQL and MySQL fixtures and runs the
+shared suites serially. SQL Server has a separate experimental step.
+
+For application CI, choose one owner of the test databases. Use
+`xec test-docker` in the Kysera checkout for a disposable Compose run.
+When the CI runner already supplies services, configure the test hosts
+and ports and enable `TEST_POSTGRES=true` or `TEST_MYSQL=true` only after
+health checks pass. Point the suite exclusively at disposable databases.
+Use the [project registry settings](/docs/getting-started#prerequisites)
+and frozen lockfile. Public installation needs no token.
 
 ## Migration Considerations {#migration-considerations}
 

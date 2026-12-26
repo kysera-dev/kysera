@@ -43,7 +43,6 @@ await userRepo.hardDelete(userId)
 
 ### DAL Pattern {#dal-pattern}
 
-<!-- doc-snippet: skip -->
 ```typescript
 import { createQuery, createContext } from '@kysera/dal'
 import { createExecutor, withPluginMetadata } from '@kysera/executor'
@@ -269,7 +268,6 @@ const user = await userRepo.findWithDeleted(id) // Find by ID including deleted
 
 ### DAL Pattern Examples {#dal-pattern-examples}
 
-<!-- doc-snippet: skip -->
 ```typescript
 import { createQuery, createContext, withTransaction } from '@kysera/dal'
 import { createExecutor, withPluginMetadata } from '@kysera/executor'
@@ -413,7 +411,6 @@ await withTransaction(executor, async txCtx => {
 
 For related entities, manually implement cascade soft delete:
 
-<!-- doc-snippet: skip -->
 ```typescript
 await orm.transaction(async ctx => {
   const trx = ctx.db as import('kysely').Transaction<Database>
@@ -442,7 +439,6 @@ plugin by deriving a metadata-scoped executor.
 
 ### Using withPluginMetadata (Recommended) {#using-withpluginmetadata-recommended}
 
-<!-- doc-snippet: skip -->
 ```typescript
 import { withPluginMetadata } from '@kysera/executor'
 import { createQuery } from '@kysera/dal'
@@ -508,7 +504,6 @@ CREATE INDEX idx_users_deleted_at ON users(deleted_at);
 
 Hard delete old soft-deleted records to prevent table bloat:
 
-<!-- doc-snippet: skip -->
 ```typescript
 import { createQuery } from '@kysera/dal'
 import { withPluginMetadata } from '@kysera/executor'
@@ -535,7 +530,6 @@ await cleanupOldDeleted(withDeleted, 90)
 
 Implement cascade soft delete for related entities:
 
-<!-- doc-snippet: skip -->
 ```typescript
 await orm.transaction(async ctx => {
   const trx = ctx.db as import('kysely').Transaction<Database>

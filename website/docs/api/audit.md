@@ -502,15 +502,14 @@ interface ParsedAuditLogEntry {
 }
 ```
 
-<!-- doc-snippet: skip -->
 ```typescript
-const history = await userRepo.getAuditHistory(userId)
+import type { AuditRepositoryExtensions } from '@kysera/audit'
 
-// Values are already parsed -- no JSON.parse needed
-history.forEach(entry => {
-  console.log('Changed from:', entry.old_values) // Already an object or null
-  console.log('Changed to:', entry.new_values)   // Already an object or null
-})
+async function compareValues(repo: AuditRepositoryExtensions, userId: number) {
+  const history = await repo.getAuditHistory(userId)
+  // Values are already parsed. Never log private row contents.
+  return history.map(entry => ({ before: entry.old_values, after: entry.new_values }))
+}
 ```
 
 **Note:** The `getAuditLog(auditId)` method returns a raw `AuditLogEntry` (with JSON strings), not a `ParsedAuditLogEntry`.
@@ -600,46 +599,37 @@ Because the plugin wraps repository methods rather than intercepting queries, mu
 
 ## Usage with Plugin Container {#usage-with-plugin-container}
 
-<!-- doc-snippet: skip -->
 ```typescript
-import { createORM, createRepositoryFactory } from '@kysera/repository'
-import { auditPlugin } from '@kysera/audit'
+import { createORM } from '@kysera/repository'
+import { auditPlugin, type AuditRepositoryExtensions } from '@kysera/audit'
 import { z } from 'zod'
+import { createRepositoryFactory, zodAdapter } from '@kysera/repository'
+import type { Kysely } from 'kysely'
 
-// createORM creates a plugin container (repository manager), not a traditional ORM
-const orm = await createORM(db, [
-  auditPlugin({
-    getUserId: () => currentUser?.id,
-    captureOldValues: true,
-    captureNewValues: true
-  })
-])
+interface Database {
+  users: { id: number; email: string; name: string }
+}
 
-const userRepo = orm.createRepository(executor => {
-  const factory = createRepositoryFactory(executor)
-  return factory.create({
+const CreateUserSchema = z.object({ email: z.email(), name: z.string().min(1) })
+
+async function auditChanges(db: Kysely<Database>, actor: () => string | null) {
+  const orm = await createORM<Database>(db, [
+    auditPlugin({ getUserId: actor, captureOldValues: true, captureNewValues: true })
+  ])
+  const base = orm.createRepository(exec => createRepositoryFactory(exec).create({
     tableName: 'users',
-    mapRow: row => ({
-      id: row.id,
-      email: row.email,
-      name: row.name
-    }),
+    mapRow: row => row,
     schemas: {
-      create: z.object({
-        email: z.string().email(),
-        name: z.string()
-      })
+      create: zodAdapter(CreateUserSchema),
+      update: zodAdapter(CreateUserSchema.partial())
     }
-  })
-})
-
-// All operations are automatically audited
-await userRepo.create({ email: 'john@example.com', name: 'John' })
-await userRepo.update(userId, { name: 'John Smith' })
-await userRepo.delete(userId)
-
-// Get audit history
-const history = await userRepo.getAuditHistory(userId)
+  }))
+  const users = base as typeof base & AuditRepositoryExtensions<Database['users']>
+  const created = await users.create({ email: 'john@example.com', name: 'John' })
+  await users.update(created.id, { name: 'John Smith' })
+  await users.delete(created.id)
+  return users.getAuditHistory(created.id)
+}
 ```
 
 ## Database-Specific Plugins (Deprecated) {#database-specific-plugins-deprecated}
@@ -760,14 +750,21 @@ await userRepo.bulkUpdate([
 
 The package does not export an `AuditRepository` type — compose the `AuditRepositoryExtensions<T>` interface with your repository type instead:
 
-<!-- doc-snippet: skip -->
 ```typescript
 import type { AuditRepositoryExtensions } from '@kysera/audit'
+import type { Repository } from '@kysera/repository'
+import type { Kysely } from 'kysely'
 
+interface Database {
+  users: { id: number; email: string; name: string }
+}
+
+type User = Database['users']
 type AuditedUserRepo = Repository<User, Database> & AuditRepositoryExtensions<User>
 
-const userRepo = orm.createRepository(createUserRepository) as AuditedUserRepo
-const history = await userRepo.getAuditHistory(123)
+function getHistory(users: AuditedUserRepo, id: number) {
+  return users.getAuditHistory(id)
+}
 ```
 
 ### AuditLogEntry {#auditlogentry-1}

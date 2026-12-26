@@ -103,18 +103,23 @@ pnpm update @kysera/core @kysera/executor @kysera/repository @kysera/dal
 
 **Solution:** Create and use an executor with your plugins:
 
-<!-- doc-snippet: skip -->
 ```typescript
 import { createExecutor } from '@kysera/executor'
 import { softDeletePlugin } from '@kysera/soft-delete'
+import type { Kysely } from 'kysely'
 
-// ❌ Plugins won't work with raw Kysely
-const db = new Kysely<Database>({ dialect })
-const users = await db.selectFrom('users').selectAll().execute()
+interface Database {
+  users: { id: number; email: string; deleted_at: Date | null }
+}
 
-// ✅ Use executor for plugin interception
-const executor = await createExecutor(db, [softDeletePlugin()])
-const users = await executor.selectFrom('users').selectAll().execute()
+async function compareUsers(db: Kysely<Database>) {
+  const executor = await createExecutor(db, [softDeletePlugin()])
+  const active = await executor.selectFrom('users').selectAll().execute() // filtered
+
+  // Trusted maintenance only. The raw handle bypasses every plugin, including RLS.
+  const all = await db.selectFrom('users').selectAll().execute()
+  return { active, all }
+}
 ```
 
 For Repository pattern:
@@ -433,22 +438,26 @@ Array order does not matter: execution order is resolved from each plugin's `pri
 
 #### Q: How do I run tests against multiple databases? {#q-how-do-i-run-tests-against-multiple-databases}
 
-**A:** Use environment variables to enable specific databases:
+Run these commands at the root of the Kysera checkout with a local Docker
+engine and Compose. The preview lists the steps without contacting Docker.
 
 ```bash
-# Run all database tests
-TEST_POSTGRES=true TEST_MYSQL=true TEST_MSSQL=true pnpm test
-
-# Run only PostgreSQL tests
-TEST_POSTGRES=true pnpm test
-
-# Use Docker for test databases
-pnpm docker:up          # Start PostgreSQL/MySQL containers
-pnpm test:multi-db      # Run multi-database tests
-pnpm docker:down        # Stop containers
+pnpm test:docker --dry-run
+pnpm test:docker --mssql
 ```
 
-In your test files:
+The `test:docker` script invokes `xec test-docker`. It starts a disposable
+PostgreSQL and MySQL project, waits for readiness, runs the serialized
+suite and cleans up. The `--mssql` option adds experimental SQL Server.
+See [Docker setup](/docs/guides/multi-database#docker-setup) for details.
+
+For existing dedicated test services, set their hosts and ports first.
+Use `TEST_POSTGRES=true TEST_MYSQL=false TEST_MSSQL=false pnpm test:multi-db`
+to select PostgreSQL and disable discovery of the other network services.
+An unset flag can trigger a local port probe.
+
+In a separate application suite, use explicit opt-in flags for each
+service.
 
 ```typescript
 import { describe, it, beforeAll } from 'vitest'
@@ -495,11 +504,20 @@ console.log(result.pagination.limit) // 10000
 
 **To override (not recommended):**
 
-<!-- doc-snippet: skip -->
 ```typescript
-// Custom implementation without the cap
-const customPaginate = async (query, { page, limit }) => {
+import type { SelectQueryBuilder } from 'kysely'
+
+// Use an explicit, reviewed limit for an export query with a stable order.
+function exportPage<DB, T extends keyof DB, Row>(
+  query: SelectQueryBuilder<DB, T, Row>,
+  page: number,
+  limit: number
+) {
   const offset = (page - 1) * limit
+  if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(limit) ||
+      limit < 1 || limit > 20000 || !Number.isSafeInteger(offset)) {
+    throw new RangeError('Invalid export page')
+  }
   return query.limit(limit).offset(offset).execute()
 }
 ```
@@ -602,7 +620,6 @@ const allUsers = await db
 
 Alternatively, use per-query plugin metadata — soft-delete skips its filter when `includeDeleted` is set:
 
-<!-- doc-snippet: skip -->
 ```typescript
 import { withPluginMetadata } from '@kysera/executor'
 

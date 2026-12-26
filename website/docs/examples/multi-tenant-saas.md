@@ -23,7 +23,7 @@ Enterprise multi-tenant architecture demonstrating automatic tenant isolation us
 This example shows the **production-ready pattern** for tenant isolation using the RLS plugin:
 
 - **Discriminator Column Pattern** - Using `tenant_id` column for row-level isolation
-- **Automatic Tenant Filtering** - RLS plugin automatically adds `WHERE tenant_id = ctx.auth.tenantId` to all queries
+- **Automatic Tenant Filtering** - `filter` narrows the rows a query can read or change
 - **RLS Context Management** - Using `rlsContext.runAsync()` to set tenant scope
 - **Cross-Tenant Protection** - Complete isolation between tenants, verified with tests
 - **System Context Support** - Ability to bypass RLS for admin/system operations
@@ -261,7 +261,7 @@ export function createUserRepository(executor: Executor<Database>) {
 
       // Get tenant_id from RLS context
       const ctx = rlsContext.getContextOrNull()
-      if (!ctx?.auth?.tenantId) {
+      if (typeof ctx?.auth?.tenantId !== 'number') {
         throw new Error('RLS context with tenantId is required for create operations')
       }
 
@@ -269,7 +269,7 @@ export function createUserRepository(executor: Executor<Database>) {
         .insertInto('users')
         .values({
           ...validated,
-          tenant_id: ctx.auth.tenantId as number, // Explicit tenant_id from context
+          tenant_id: ctx.auth.tenantId, // Use the verified numeric ID
           role: validated.role || 'member'
         })
         .returningAll()
@@ -385,123 +385,95 @@ export function createUserRepository(executor: Executor<Database>, tenantContext
 
 **Benefits of RLS Plugin (Used in Example)**:
 
-- **Automatic** - Filters applied automatically to all queries
-- **Safer** - Impossible to forget tenant filters
+- **Automatic** - Filters scope reads, updates and deletes on configured tables
+- **Safer** - Use one tenant policy across repository and DAL reads
 - **Cleaner code** - No repetitive WHERE clauses
 - **System context** - Easy to bypass for admin operations when needed
 
 ### With ORM Pattern (Alternative to Current Implementation) {#with-orm-pattern-alternative-to-current-implementation}
 
-<!-- doc-snippet: skip -->
 ```typescript
-import { createORM } from '@kysera/repository'
-import { rlsPlugin, defineRLSSchema, filter, rlsContext } from '@kysera/rls'
+import { createORM, createSimpleRepository } from '@kysera/repository'
+import type { Generated, Kysely } from 'kysely'
+import { defineRLSSchema, filter, rlsContext, rlsPlugin } from '@kysera/rls'
 
-// Define RLS schema
-const rlsSchema = defineRLSSchema<Database>({
-  users: {
-    policies: [
-      // Automatic tenant filtering on all operations
-      filter(['read', 'create', 'update', 'delete'], ctx => ({
-        tenant_id: ctx.auth.tenantId
-      }))
-    ],
-    defaultDeny: true
-  },
-  projects: {
-    policies: [
-      filter(['read', 'create', 'update', 'delete'], ctx => ({
-        tenant_id: ctx.auth.tenantId
-      }))
-    ],
-    defaultDeny: true
-  }
+interface Database {
+  users: { id: Generated<number>; tenant_id: number; email: string }
+  projects: { id: Generated<number>; tenant_id: number; name: string }
+}
+
+const byTenant = filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] }))
+const schema = defineRLSSchema<Database>({
+  users: { policies: [byTenant], defaultDeny: true },
+  projects: { policies: [byTenant], defaultDeny: true }
 })
 
-// Create repository manager with RLS plugin
-const orm = await createORM(db, [rlsPlugin({ schema: rlsSchema })])
-
-// Create repositories (no manual tenant filtering needed)
-const userRepo = orm.createRepository(createUserRepository)
-
-// Express middleware
-app.use(async (req, res, next) => {
-  await rlsContext.runAsync(
-    {
-      auth: {
-        userId: req.user.id,
-        tenantId: req.tenant.id,
-        roles: req.user.roles
-      }
-    },
-    next
+async function createUserReader(db: Kysely<Database>) {
+  const orm = await createORM<Database>(db, [rlsPlugin({ schema })])
+  const users = orm.createRepository(executor =>
+    createSimpleRepository(executor, 'users', row => row)
   )
-})
 
-// All queries automatically filtered!
-app.get('/users', async (req, res) => {
-  const users = await userRepo.findAll()
-  // WHERE tenant_id = <current tenant> is automatic
-  res.json(users)
-})
+  // Call from the request handler after authentication and tenant resolution.
+  return (userId: number, tenantId: number) =>
+    rlsContext.runAsync({ auth: { userId, tenantId, roles: ['user'] } }, () => users.findAll())
+}
 ```
 
 ### With DAL Pattern {#with-dal-pattern}
 
-<!-- doc-snippet: skip -->
 ```typescript
 import { createExecutor } from '@kysera/executor'
-import { createQuery, createContext } from '@kysera/dal'
-import { rlsPlugin, defineRLSSchema, filter, rlsContext } from '@kysera/rls'
+import { createQuery, type DbContext } from '@kysera/dal'
+import type { Generated, Kysely } from 'kysely'
+import { defineRLSSchema, filter, rlsContext, rlsPlugin } from '@kysera/rls'
 
-// Define RLS schema
-const rlsSchema = defineRLSSchema<Database>({
-  users: {
-    policies: [
-      filter(['read', 'create', 'update', 'delete'], ctx => ({
-        tenant_id: ctx.auth.tenantId
-      }))
-    ],
-    defaultDeny: true
-  }
+interface Database {
+  users: { id: Generated<number>; tenant_id: number; email: string }
+  projects: { id: Generated<number>; tenant_id: number; name: string }
+}
+
+const byTenant = filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] }))
+const schema = defineRLSSchema<Database>({
+  users: { policies: [byTenant], defaultDeny: true },
+  projects: { policies: [byTenant], defaultDeny: true }
 })
 
-// Create executor with RLS plugin
-const executor = await createExecutor(db, [rlsPlugin({ schema: rlsSchema })])
-
-// Define DAL queries (no manual tenant filtering needed)
-const getUsers = createQuery((ctx: DbContext<Database>) => ctx.db.selectFrom('users').selectAll().execute())
-
-const createUser = createQuery((ctx: DbContext<Database>, data) =>
-  ctx.db.insertInto('users').values(data).returningAll().executeTakeFirstOrThrow()
+const getUsers = createQuery((ctx: DbContext<Database>) =>
+  ctx.db.selectFrom('users').select(['id', 'email']).execute()
 )
 
-// Express middleware
-app.use(async (req, res, next) => {
-  await rlsContext.runAsync(
-    {
-      auth: {
-        userId: req.user.id,
-        tenantId: req.tenant.id,
-        roles: req.user.roles
-      }
-    },
-    next
-  )
+const createUser = createQuery((ctx: DbContext<Database>, email: string) => {
+  const tenantId = rlsContext.getTenantId()
+  if (typeof tenantId !== 'number') throw new Error('Missing numeric tenant')
+  // A SQL filter cannot supply INSERT values. Do not accept tenant_id from the body.
+  return ctx.db.insertInto('users')
+    .values({ email, tenant_id: tenantId })
+    .returning(['id', 'email'])
+    .executeTakeFirstOrThrow()
 })
 
-// All queries automatically filtered!
-app.get('/users', async (req, res) => {
-  const ctx = createContext(executor)
-  const users = await getUsers(ctx)
-  // WHERE tenant_id = <current tenant> is automatic
-  res.json(users)
-})
+async function createUserAccess(db: Kysely<Database>) {
+  const executor = await createExecutor(db, [rlsPlugin({ schema })])
+  return {
+    list(userId: number, tenantId: number) {
+      return rlsContext.runAsync({ auth: { userId, tenantId, roles: ['user'] } }, () =>
+        getUsers(executor)
+      )
+    },
+    // Invoke only after checking the caller may add users to this tenant.
+    add(userId: number, tenantId: number, email: string) {
+      return rlsContext.runAsync({ auth: { userId, tenantId, roles: ['user'] } }, () =>
+        createUser(executor, email)
+      )
+    }
+  }
+}
 ```
 
 **Benefits of using @kysera/rls:**
 
-- Automatic tenant filtering on all queries (no manual WHERE clauses)
+- The SQL filter narrows SELECT, UPDATE and DELETE. On INSERT, supply the tenant explicitly.
 - Centralized policy definitions
 - System context support via `rlsContext.asSystemAsync()`
 - Row-level access validation
@@ -532,11 +504,11 @@ const orm = await createORM(db, [audit])
 ## Key Patterns {#key-patterns}
 
 1. **Discriminator Column** - `tenant_id` on every tenant-scoped table
-2. **Automatic RLS Filtering** - RLS plugin automatically adds `WHERE tenant_id = ctx.auth.tenantId` to all queries
+2. **Automatic RLS Filtering** - `filter` narrows the rows a query can read or change
 3. **RLS Context Management** - Using `rlsContext.runAsync()` to set tenant scope for each request/operation
-4. **Explicit INSERT tenant_id** - For INSERT operations, `tenant_id` is explicitly pulled from `rlsContext.get().auth.tenantId`
+4. **Explicit INSERT tenant_id** - For INSERT operations, `tenant_id` is explicitly pulled from `rlsContext.getTenantId()`
 5. **System Context Support** - Use `isSystem: true` in RLS context to bypass tenant filters for admin operations
-6. **Complete Isolation** - Impossible to access other tenants' data without changing context
+6. **Tenant isolation** - Test missing context, wrong tenants, and both read and write paths. Raw Kysely calls bypass application policies.
 7. **Type Safety** - Full TypeScript support with Kysely
 
 ## Security Considerations {#security-considerations}

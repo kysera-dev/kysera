@@ -311,18 +311,24 @@ function getRawDb<DB>(executor: Kysely<DB>): Kysely<DB>
 
 **Example:**
 
-<!-- doc-snippet: skip -->
 ```typescript
-import { getRawDb } from '@kysera/executor'
+import { createExecutor, getRawDb } from '@kysera/executor'
+import { softDeletePlugin } from '@kysera/soft-delete'
+import type { Kysely } from 'kysely'
 
-const executor = await createExecutor(db, [softDeletePlugin()])
+interface Database {
+  users: { id: number; email: string; deleted_at: Date | null }
+}
 
-// This query has soft-delete filter applied
-const users = await executor.selectFrom('users').selectAll().execute()
+async function compareUsers(db: Kysely<Database>) {
+  const executor = await createExecutor(db, [softDeletePlugin()])
+  const active = await executor.selectFrom('users').selectAll().execute()
 
-// This query BYPASSES soft-delete filter
-const rawDb = getRawDb(executor)
-const allUsers = await rawDb.selectFrom('users').selectAll().execute()
+  // Trusted maintenance only. The raw handle bypasses every plugin, including RLS.
+  const raw = getRawDb<Database>(executor)
+  const all = await raw.selectFrom('users').selectAll().execute()
+  return { active, all }
+}
 ```
 
 **Use Cases:**
@@ -358,7 +364,6 @@ function withPluginMetadata<DB>(
 
 **Example:**
 
-<!-- doc-snippet: skip -->
 ```typescript
 import { withPluginMetadata } from '@kysera/executor'
 
@@ -692,31 +697,40 @@ interface QueryBuilderContext {
 
 When `executor.withSchema()` is used, the `schema` property contains the current schema name. This allows plugins to adjust their behavior based on schema context:
 
-<!-- doc-snippet: skip -->
 ```typescript
-interceptQuery: (qb, context) => {
-  if (context.schema === 'system') {
-    // Skip filtering for system schema
-    return qb
+import { softDeletePlugin } from '@kysera/soft-delete'
+import type { Plugin } from '@kysera/executor'
+
+function schemaVisibility(): Plugin {
+  const plugin = softDeletePlugin()
+  const filter = plugin.interceptQuery
+  if (!filter) throw new Error('Missing soft-delete interceptor')
+  return {
+    ...plugin,
+    interceptQuery(qb, context) {
+      if (context.schema === 'system') return qb
+      return filter(qb, context)
+    }
   }
-  return qb.where('deleted_at', 'is', null)
 }
 ```
 
 **Example:**
 
-<!-- doc-snippet: skip -->
 ```typescript
-interceptQuery: (qb, context) => {
-  // Check operation type
-  if (context.operation === 'select') {
-    return qb.where(`${context.table}.deleted_at`, 'is', null)
+import type { Plugin } from '@kysera/executor'
+
+const operations: Plugin = {
+  name: '@example/operations',
+  version: '1.0.0',
+  interceptQuery(qb, context) {
+    if (context.operation === 'select') {
+      context.metadata['visibleSource'] = context.alias ?? context.table
+    } else {
+      context.metadata['processed_by_my_plugin'] = true
+    }
+    return qb
   }
-
-  // Share data between plugins via metadata
-  context.metadata['processed_by_my_plugin'] = true
-
-  return qb
 }
 ```
 
@@ -733,26 +747,26 @@ any authentication context. Plugins may honor *behavioral* opt-outs from it
 
 Plugins can use `context.metadata` to communicate:
 
-<!-- doc-snippet: skip -->
 ```typescript
-// Plugin A sets metadata
+import type { Plugin } from '@kysera/executor'
+
+// Tag internal reads so the next plugin can avoid duplicate logging.
 const pluginA: Plugin = {
   name: 'plugin-a',
-  interceptQuery: (qb, context) => {
-    context.metadata['skip_plugin_b'] = true
+  version: '1.0.0',
+  interceptQuery(qb, context) {
+    if (context.table === 'audit_logs') context.metadata['skip_logging'] = true
     return qb
   }
 }
 
-// Plugin B reads metadata
 const pluginB: Plugin = {
   name: 'plugin-b',
+  version: '1.0.0',
   dependencies: ['plugin-a'],
-  interceptQuery: (qb, context) => {
-    if (context.metadata['skip_plugin_b']) {
-      return qb // Skip processing
-    }
-    return qb.where('active', '=', true)
+  interceptQuery(qb, context) {
+    if (!context.metadata['skip_logging']) console.log(context.operation, context.table)
+    return qb
   }
 }
 ```
@@ -803,18 +817,25 @@ type KyseraTransaction<DB> = Transaction<DB> & KyseraExecutorMarker<DB>
 
 Transactions created from `KyseraExecutor` automatically inherit plugins:
 
-<!-- doc-snippet: skip -->
 ```typescript
-const executor = await createExecutor(db, [softDeletePlugin()])
+import { createExecutor, isKyseraExecutor, getPlugins } from '@kysera/executor'
+import { softDeletePlugin } from '@kysera/soft-delete'
+import type { Kysely } from 'kysely'
 
-await executor.transaction().execute(async trx => {
-  // trx is KyseraTransaction<DB> with plugins
-  console.log(trx.__kysera) // true
-  console.log(trx.__plugins.length) // 1
+interface Database {
+  users: { id: number; email: string; deleted_at: Date | null }
+}
 
-  // Queries inside transaction have plugins applied
-  const users = await trx.selectFrom('users').selectAll().execute()
-})
+async function readActiveUsers(db: Kysely<Database>) {
+  const executor = await createExecutor(db, [softDeletePlugin()])
+  return executor.transaction().execute(async trx => {
+    // Kysely types the callback parameter as Transaction. Narrow it before inspecting plugins.
+    if (!isKyseraExecutor<Database>(trx)) throw new Error('Missing transaction plugins')
+    const plugins = getPlugins<Database>(trx).map(plugin => plugin.name)
+    const users = await trx.selectFrom('users').selectAll().execute()
+    return { plugins, users }
+  })
+}
 ```
 
 ### ExecutorConfig {#executorconfig}
@@ -1150,29 +1171,25 @@ const tables = await executor.introspection.getTables()
 
 ### With Repository Pattern {#with-repository-pattern}
 
-<!-- doc-snippet: skip -->
 ```typescript
 import { createExecutor } from '@kysera/executor'
-import { createORM } from '@kysera/repository'
-import { softDeletePlugin } from '@kysera/soft-delete'
+import { createORM, createSimpleRepository } from '@kysera/repository'
+import { softDeletePlugin, type SoftDeleteMethods } from '@kysera/soft-delete'
+import type { Kysely } from 'kysely'
 
-// Create executor with plugins
-const executor = await createExecutor(db, [softDeletePlugin()])
+interface Database {
+  users: { id: number; email: string; deleted_at: Date | null }
+}
 
-// Create repository manager using executor (no additional plugins needed)
-const orm = await createORM(executor, [])
+type User = Database['users']
 
-const userRepo = orm.createRepository(exec => {
-  const factory = createRepositoryFactory(exec)
-  return factory.create({
-    tableName: 'users',
-    mapRow: row => row,
-    schemas: { create: CreateUserSchema }
-  })
-})
-
-// Repository has plugin methods
-await userRepo.softDelete(userId)
+async function archiveUser(db: Kysely<Database>, userId: number) {
+  const executor = await createExecutor(db, [softDeletePlugin()])
+  const orm = await createORM<Database>(executor, [])
+  const base = orm.createRepository(exec => createSimpleRepository(exec, 'users', row => row))
+  const users = base as typeof base & SoftDeleteMethods<User>
+  return users.softDelete(userId)
+}
 ```
 
 ### With DAL Pattern {#with-dal-pattern}
@@ -1223,53 +1240,51 @@ await executor.transaction().execute(async trx => {
 
 Use `getRawDb` to bypass plugin interceptors:
 
-<!-- doc-snippet: skip -->
 ```typescript
-const executor = await createExecutor(db, [softDeletePlugin()])
+import { createExecutor, getRawDb } from '@kysera/executor'
+import { softDeletePlugin } from '@kysera/soft-delete'
+import type { Kysely } from 'kysely'
 
-// With plugins
-const activeUsers = await executor.selectFrom('users').selectAll().execute()
-// Returns only non-deleted users
+interface Database {
+  users: { id: number; email: string; deleted_at: Date | null }
+}
 
-// Without plugins
-const rawDb = getRawDb(executor)
-const allUsers = await rawDb.selectFrom('users').selectAll().execute()
-// Returns ALL users including deleted
+async function compareUsers(db: Kysely<Database>) {
+  const executor = await createExecutor(db, [softDeletePlugin()])
+  const active = await executor.selectFrom('users').selectAll().execute()
+
+  // Trusted maintenance only. The raw handle bypasses every plugin, including RLS.
+  const raw = getRawDb<Database>(executor)
+  const all = await raw.selectFrom('users').selectAll().execute()
+  return { active, all }
+}
 ```
 
 ### Custom Plugin Example {#custom-plugin-example}
 
-<!-- doc-snippet: skip -->
 ```typescript
-import type { Plugin, QueryBuilderContext } from '@kysera/executor'
+import type { Kysely } from 'kysely'
+import { createExecutor, type Plugin } from '@kysera/executor'
+import { defineRLSSchema, filter, rlsContext, rlsPlugin } from '@kysera/rls'
 
-const tenantPlugin = (tenantId: string): Plugin => ({
-  name: '@myapp/tenant-filter',
-  version: '1.0.0',
-  priority: 1000, // SECURITY plugin - runs first
+interface Database { users: { id: number; tenant_id: string } }
 
-  interceptQuery: (qb, context) => {
-    // Only apply to SELECT queries
-    if (context.operation === 'select') {
-      return qb.where('tenant_id', '=', tenantId)
-    }
-    return qb
-  },
-
-  extendRepository: (repo: any) => ({
-    ...repo,
-    // Add method to query across all tenants
-    findAllTenants: async () => {
-      const rawDb = getRawDb(repo.executor)
-      return await rawDb.selectFrom(repo.tableName).selectAll().execute()
-    }
+// Delegate the security boundary to the policy engine.
+// Do not attach an unrestricted getRawDb() method to a tenant-facing repository.
+const tenantPlugin = (): Plugin => {
+  const schema = defineRLSSchema<Database>({
+    users: { policies: [filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] }))] }
   })
-})
+  return rlsPlugin({ schema })
+}
 
-// Usage
-const executor = await createExecutor(db, [tenantPlugin('tenant-123')])
-const users = await executor.selectFrom('users').selectAll().execute()
-// Automatically filtered by tenant_id = 'tenant-123'
+async function userReader(db: Kysely<Database>) {
+  const executor = await createExecutor(db, [tenantPlugin()])
+  return (userId: number, tenantId: string) =>
+    rlsContext.runAsync({ auth: { userId, tenantId, roles: [] } }, () =>
+      executor.selectFrom('users').selectAll().execute()
+    )
+}
 ```
 
 ## Architecture {#architecture}
@@ -1533,18 +1548,20 @@ The resolved value is validated against `allowedSchemas` (throwing or falling ba
 
 **With schema validation:**
 
-<!-- doc-snippet: skip -->
 ```typescript
-const executor = await createExecutor(db, [
-  schemaPlugin({
-    defaultSchema: 'tenant_123',
-    validateSchema: async (schema) => {
-      // Check schema exists in database during plugin initialization
-      const adapter = getAdapter('postgres')
-      return adapter.schemaExists(db, schema)
-    }
-  })
-])
+import type { Kysely } from 'kysely'
+import { createPostgresAdapter } from '@kysera/dialects'
+import { createExecutor, schemaPlugin } from '@kysera/executor'
+
+function createTenantExecutor<DB>(db: Kysely<DB>) {
+  const postgres = createPostgresAdapter()
+  return createExecutor<DB>(db, [
+    schemaPlugin({
+      defaultSchema: 'tenant_123',
+      validateSchema: schema => postgres.schemaExists(db, schema)
+    })
+  ])
+}
 ```
 
 ### getResolvedSchema {#getresolvedschema}

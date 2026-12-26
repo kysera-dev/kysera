@@ -245,18 +245,17 @@ const getUserComplete = chain(
 
 Execute multiple queries concurrently:
 
-<!-- doc-snippet: skip -->
 ```typescript
-import { parallel } from '@kysera/dal'
+import { parallel, type QueryFunction } from '@kysera/dal'
 
-const getDashboardData = parallel({
-  user: getUserById,
-  stats: getUserStats,
-  notifications: getNotifications
-})
-
-const dashboard = await getDashboardData(db, userId)
-// { user: {...}, stats: {...}, notifications: [...] }
+function dashboard<DB>(
+  user: QueryFunction<DB, [number], { email: string } | undefined>,
+  stats: QueryFunction<DB, [number], { post_count: number } | undefined>,
+  notifications: QueryFunction<DB, [number], { message: string }[]>
+) {
+  const queries = { user, stats, notifications }
+  return parallel<DB, [number], typeof queries>(queries)
+}
 ```
 
 ### conditional {#conditional}
@@ -739,9 +738,14 @@ function parallel<
 
 **Example:**
 
-<!-- doc-snippet: skip -->
 ```typescript
 import { createQuery, parallel, type DbContext } from '@kysera/dal'
+
+interface Database {
+  users: { id: number; email: string }
+  user_stats: { user_id: number; post_count: number }
+  notifications: { user_id: number; message: string }
+}
 
 const getUserById = createQuery((ctx: DbContext<Database>, id: number) =>
   ctx.db.selectFrom('users').selectAll().where('id', '=', id).executeTakeFirst()
@@ -755,14 +759,14 @@ const getNotifications = createQuery((ctx: DbContext<Database>, id: number) =>
   ctx.db.selectFrom('notifications').selectAll().where('user_id', '=', id).execute()
 )
 
-const getDashboardData = parallel({
+const queries = {
   user: getUserById,
   stats: getUserStats,
   notifications: getNotifications
-})
+}
 
-const dashboard = await getDashboardData(db, userId)
-// { user: {...}, stats: {...}, notifications: [...] }
+// Each query takes the same user ID. Keep the individual result types.
+const getDashboardData = parallel<Database, [number], typeof queries>(queries)
 ```
 
 #### conditional {#conditional-1}
@@ -780,18 +784,22 @@ function conditional<DB, TArgs extends readonly unknown[], TResult, TFallback = 
 
 **Example:**
 
-<!-- doc-snippet: skip -->
 ```typescript
-import { conditional } from '@kysera/dal'
+import { conditional, createQuery, type DbContext } from '@kysera/dal'
 
-const getPremiumFeatures = createQuery((ctx: DbContext<Database>, userId: number) =>
+interface Database {
+  premium_features: { user_id: number; name: string }
+}
+
+// Both callbacks receive the same arguments. Read entitlement from a trusted source.
+const getPremiumFeatures = createQuery((ctx: DbContext<Database>, userId: number, _premium: boolean) =>
   ctx.db.selectFrom('premium_features').selectAll().where('user_id', '=', userId).execute()
 )
 
 const getFeatures = conditional(
-  (ctx, userId: number, isPremium: boolean) => isPremium,
+  (_ctx, _userId: number, isPremium: boolean) => isPremium,
   getPremiumFeatures,
-  [] // Return empty array for non-premium users
+  []
 )
 ```
 
@@ -1462,154 +1470,54 @@ Both approaches ensure consistent plugin behavior across Repository and DAL:
 
 ## Complete Example {#complete-example}
 
-Here's a complete example showing DAL with plugins in a real-world scenario:
+Pass an existing Kysely instance to `createDashboard` once at startup. For each request, supply the numeric user and tenant IDs from your authentication layer. Both queries use the same transaction and exclude deleted rows. If the user is missing or outside the tenant, the second query never runs. Call `close` before destroying the database pool.
 
-<!-- doc-snippet: skip -->
-```typescript
-import { Kysely, PostgresDialect } from 'kysely'
-import { Pool } from 'pg'
-import { createExecutor } from '@kysera/executor'
+```typescript example
+import type { Kysely } from 'kysely'
+import { createExecutor, destroyExecutor } from '@kysera/executor'
 import { softDeletePlugin } from '@kysera/soft-delete'
-import { rlsPlugin } from '@kysera/rls'
-import { createQuery, withTransaction, parallel, compose, type DbContext } from '@kysera/dal'
+import { allow, defineRLSSchema, filter, rlsContext, rlsPlugin } from '@kysera/rls'
+import { compose, createQuery, withTransaction, type DbContext } from '@kysera/dal'
 
-// Database schema
 interface Database {
-  users: {
-    id: number
-    email: string
-    name: string
-    tenant_id: number
-    deleted_at: Date | null
-    created_at: Date
-  }
-  posts: {
-    id: number
-    user_id: number
-    title: string
-    body: string
-    tenant_id: number
-    deleted_at: Date | null
-    created_at: Date
-  }
-  user_stats: {
-    user_id: number
-    post_count: number
-    last_post_at: Date | null
-  }
+  users: { id: number; name: string; tenant_id: number; deleted_at: Date | null }
+  posts: { id: number; user_id: number; title: string; tenant_id: number; deleted_at: Date | null }
 }
 
-// Initialize database
-const db = new Kysely<Database>({
-  dialect: new PostgresDialect({
-    pool: new Pool({ connectionString: process.env.DATABASE_URL })
-  })
+const tenantReads = () => ({
+  defaultDeny: true,
+  policies: [
+    allow('read', ctx => typeof ctx.auth.tenantId === 'number'),
+    filter('read', ctx => {
+      if (typeof ctx.auth.tenantId !== 'number') throw new Error('Missing tenant')
+      return { tenant_id: ctx.auth.tenantId }
+    })
+  ]
 })
 
-// Create executor with plugins
-const executor = await createExecutor(db, [
-  softDeletePlugin(), // Automatic soft-delete filtering
-  rlsPlugin({
-    // Row-Level Security
-    schema: {
-      users: { tenantColumn: 'tenant_id' },
-      posts: { tenantColumn: 'tenant_id' }
-    }
-  })
-])
-
-// Define query functions
-const getUserById = createQuery((ctx: DbContext<Database>, id: number) =>
-  ctx.db.selectFrom('users').selectAll().where('id', '=', id).executeTakeFirst()
+const schema = defineRLSSchema<Database>({ users: tenantReads(), posts: tenantReads() })
+const getUser = createQuery((ctx: DbContext<Database>, id: number) =>
+  ctx.db.selectFrom('users').select(['id', 'name']).where('id', '=', id).executeTakeFirstOrThrow()
 )
-
-const getPostsByUserId = createQuery((ctx: DbContext<Database>, userId: number) =>
-  ctx.db.selectFrom('posts').selectAll().where('user_id', '=', userId).execute()
-)
-
-const getUserStats = createQuery((ctx: DbContext<Database>, userId: number) =>
-  ctx.db.selectFrom('user_stats').selectAll().where('user_id', '=', userId).executeTakeFirst()
-)
-
-const createUser = createQuery((ctx: DbContext<Database>, data: { email: string; name: string; tenant_id: number }) =>
-  ctx.db
-    .insertInto('users')
-    .values({
-      ...data,
-      created_at: new Date()
-    })
-    .returningAll()
-    .executeTakeFirstOrThrow()
-)
-
-const createPost = createQuery(
-  (ctx: DbContext<Database>, data: { user_id: number; title: string; body: string; tenant_id: number }) =>
-    ctx.db
-      .insertInto('posts')
-      .values({
-        ...data,
-        created_at: new Date()
-      })
-      .returningAll()
-      .executeTakeFirstOrThrow()
-)
-
-// Compose query for user with posts
-const getUserWithPosts = compose(getUserById, async (ctx, user) => ({
-  ...user,
-  posts: await getPostsByUserId(ctx, user.id)
-}))
-
-// Parallel query for dashboard data
-const getUserDashboard = parallel({
-  user: getUserById,
-  posts: getPostsByUserId,
-  stats: getUserStats
+const getDashboard = compose(getUser, async (ctx, user) => {
+  const posts = await ctx.db.selectFrom('posts')
+    .select(['id', 'title'])
+    .where('user_id', '=', user.id)
+    .orderBy('id')
+    .execute()
+  return { user, posts }
 })
 
-// Usage examples
-async function examples() {
-  const currentTenantId = 1
-
-  // 1. Simple query with plugins applied
-  const user = await getUserById(executor, 1)
-  // - Only returns if deleted_at IS NULL (soft-delete)
-  // - Only returns if tenant_id = currentTenantId (RLS)
-
-  // 2. Composed query
-  const userWithPosts = await getUserWithPosts(executor, 1)
-  // - Both user and posts have plugins applied
-  // { id: 1, email: '...', posts: [...] }
-
-  // 3. Parallel queries
-  const dashboard = await getUserDashboard(executor, 1)
-  // - All queries run concurrently with plugins applied
-  // { user: {...}, posts: [...], stats: {...} }
-
-  // 4. Transaction with plugins
-  const result = await withTransaction(executor, async ctx => {
-    // Create new user
-    const newUser = await createUser(ctx, {
-      email: 'test@example.com',
-      name: 'Test User',
-      tenant_id: currentTenantId
-    })
-
-    // Create post for new user
-    const newPost = await createPost(ctx, {
-      user_id: newUser.id,
-      title: 'First Post',
-      body: 'Hello World',
-      tenant_id: currentTenantId
-    })
-
-    // Get user with posts (plugins still applied in transaction)
-    const userWithPosts = await getUserWithPosts(ctx, newUser.id)
-
-    return { user: newUser, post: newPost, fullUser: userWithPosts }
-  })
-
-  return result
+async function createDashboard(db: Kysely<Database>) {
+  const executor = await createExecutor(db, [rlsPlugin({ schema }), softDeletePlugin()])
+  return {
+    read(userId: number, tenantId: number) {
+      return rlsContext.runAsync({ auth: { userId, tenantId, roles: ['user'] } }, () =>
+        withTransaction(executor, ctx => getDashboard(ctx, userId))
+      )
+    },
+    close: () => destroyExecutor(executor)
+  }
 }
 ```
 

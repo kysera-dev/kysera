@@ -186,47 +186,34 @@ it('should rollback on error', async () => {
 
 Test plugin behavior with soft delete:
 
-<!-- doc-snippet: skip -->
 ```typescript
-import { createORM, createRepositoryFactory, nativeAdapter } from '@kysera/repository'
-import { softDeletePlugin } from '@kysera/soft-delete'
+import { it, expect } from 'vitest'
+import { testInTransaction } from '@kysera/testing'
+import { createORM, createSimpleRepository } from '@kysera/repository'
+import { softDeletePlugin, type SoftDeleteMethods } from '@kysera/soft-delete'
+import type { Kysely } from 'kysely'
 
-describe('Soft Delete Plugin', () => {
-  it('should soft delete user', async () => {
-    await testInTransaction(db, async trx => {
-      // Create executor with soft delete plugin using createORM
-      const orm = await createORM(trx, [softDeletePlugin()])
+interface Database {
+  users: { id: number; email: string; name: string; deleted_at: Date | null }
+}
 
-      // Create repository using orm's createRepository
-      const userRepo = orm.createRepository(executor => {
-        const factory = createRepositoryFactory(executor)
-        return factory.create({
-          tableName: 'users',
-          mapRow: row => row,
-          schemas: {
-            create: nativeAdapter()
-          }
-        })
-      })
+type User = Database['users']
 
-      // Create and soft delete user
-      const user = await userRepo.create({
-        email: 'test@example.com',
-        name: 'Test User'
-      })
-      await userRepo.softDelete(user.id)
-
-      // Should not find with regular query
-      const found = await userRepo.findById(user.id)
-      expect(found).toBeNull()
-
-      // Should find with findWithDeleted
-      const foundDeleted = await userRepo.findWithDeleted(user.id)
-      expect(foundDeleted).toBeDefined()
-      expect(foundDeleted?.deleted_at).toBeDefined()
+function registerSoftDeleteTest(db: Kysely<Database>) {
+  it('hides a row until restored', async () => {
+    await testInTransaction<Database, void>(db, async trx => {
+      const orm = await createORM<Database>(trx, [softDeletePlugin()])
+      const base = orm.createRepository(exec => createSimpleRepository(exec, 'users', row => row))
+      const users = base as typeof base & SoftDeleteMethods<User>
+      const created = await users.create({ email: 'test@example.com', name: 'Test User' })
+      await users.softDelete(created.id)
+      expect(await users.findById(created.id)).toBeNull()
+      expect((await users.findWithDeleted(created.id))?.deleted_at).toBeTruthy()
+      await users.restore(created.id)
+      expect((await users.findById(created.id))?.email).toBe(created.email)
     })
   })
-})
+}
 ```
 
 ## Plugin Testing Utilities {#plugin-testing-utilities}

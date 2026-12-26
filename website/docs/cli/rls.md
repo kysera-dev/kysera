@@ -105,7 +105,9 @@ CREATE POLICY "rls_posts_allow_1"
 
 Policy names follow `<prefix>_<table>_<type>_<index>` unless a policy sets its own `name`.
 
-Rolling back is symmetric — `--drop` emits a `DO $$` block that drops every policy matching the prefix on each table, then disables row security:
+For multiple commands, the first policy keeps its base name. Later commands add a suffix such as `_update`. All four distinct commands produce one `FOR ALL` policy.
+
+Use the same schema and options for rollback. The `--drop` command targets only policy names generated from that schema, including explicit names. Row security stays enabled if any other policy remains on the table.
 
 ```bash
 kysera rls generate ./rls/schema.ts --drop -o drop-rls.sql

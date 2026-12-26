@@ -41,35 +41,55 @@ interface Database {
 - `deny(operation, condition?, options?)` — blocks access when the condition is true; runs before allows (default priority 100). With no condition, always denies.
 - `validate('create' | 'update' | 'all', condition, options?)` — checks mutation data before execution.
 
-<!-- doc-snippet: skip -->
 ```typescript
 import { defineRLSSchema, filter, allow, deny, validate } from '@kysera/rls'
+
+interface Database {
+  tenants: { id: string; name: string }
+  users: { id: string; tenant_id: string; email: string }
+  orders: {
+    id: string
+    tenant_id: string
+    owner_id: string
+    status: string
+  }
+}
 
 const rlsSchema = defineRLSSchema<Database>({
   orders: {
     policies: [
       // Every read is scoped to the caller's tenant
-      filter('read', ctx => ({ tenant_id: ctx.auth.tenantId })),
+      filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] })),
 
       // New orders must belong to the caller's tenant
-      validate('create', ctx => ctx.data?.tenant_id === ctx.auth.tenantId),
+      allow('create', ({ auth, data }) => auth.roles.includes('buyer') &&
+        typeof data === 'object' && data !== null && 'owner_id' in data && data.owner_id === auth.userId),
+      validate('create', ({ data, auth }) =>
+        auth.tenantId !== undefined && typeof data === 'object' && data !== null &&
+        'tenant_id' in data && data.tenant_id === auth.tenantId),
 
       // Only the owner may update or delete
-      allow(['update', 'delete'], ctx => ctx.row?.owner_id === ctx.auth.userId),
+      allow(['update', 'delete'], ({ row, auth }) =>
+        typeof row === 'object' && row !== null && 'owner_id' in row && row.owner_id === auth.userId),
+
+      // Keep tenant and owner immutable during updates.
+      validate('update', ({ data }) => typeof data === 'object' && data !== null &&
+        !('tenant_id' in data) && !('owner_id' in data)),
 
       // Nobody deletes archived orders
-      deny('delete', ctx => ctx.row?.status === 'archived')
+      deny('delete', ({ row }) =>
+        typeof row === 'object' && row !== null && 'status' in row && row.status === 'archived')
     ],
     // Roles listed here bypass RLS for this table only
     skipFor: ['support']
   },
   users: {
-    policies: [filter('read', ctx => ({ tenant_id: ctx.auth.tenantId }))]
+    policies: [filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] }))]
   }
 })
 ```
 
-Per-table config also accepts `defaultDeny: true`, which flips the fallback: an operation is rejected unless an `allow` policy explicitly matches, instead of being permitted when no policy matches.
+Repository mutations default to `defaultDeny: true`. A validator can reject a write, but a matching `allow` is still required. An absent `tenantId` must never remove the tenant condition. The empty array above matches no rows.
 
 ### 2. Create the Executor {#2-create-the-executor}
 
@@ -254,25 +274,26 @@ generator.generateStatements(nativeSchema, {
 generator.generateDropStatements(nativeSchema) // teardown
 ```
 
-At runtime, mirror the application context into PostgreSQL session settings. `syncContextToPostgres` uses `set_config(..., true)`, which is **transaction-scoped** — call it at the start of each transaction (or request, when using a dedicated connection):
+At runtime, mirror the application context into PostgreSQL session settings. `syncContextToPostgres` uses `set_config(..., true)`, which is **transaction-scoped** — call it inside the transaction that runs the protected queries. PostgreSQL clears these local settings on commit or rollback.
 
-<!-- doc-snippet: skip -->
 ```typescript
-import { clearPostgresContext } from '@kysera/rls/native'
+import type { Kysely } from 'kysely'
+import { syncContextToPostgres } from '@kysera/rls/native'
 
-await db.transaction().execute(async trx => {
-  await syncContextToPostgres(trx, {
-    userId: ctx.auth.userId,
-    tenantId: ctx.auth.tenantId,
-    roles: ctx.auth.roles
+interface Database {
+  orders: { id: number; tenant_id: string }
+}
+
+function readOrders(
+  db: Kysely<Database>,
+  auth: { userId: string; tenantId: string; roles: string[] }
+) {
+  if (!auth.tenantId) throw new Error('Missing tenant')
+  return db.transaction().execute(async trx => {
+    await syncContextToPostgres<Database>(trx, auth)
+    return trx.selectFrom('orders').selectAll().execute()
   })
-
-  // Statements in this transaction are constrained by the native policies
-  await trx.selectFrom('orders').selectAll().execute()
-})
-
-// For long-lived sessions outside transactions:
-await clearPostgresContext(db)
+}
 ```
 
 ## Pitfalls {#pitfalls}

@@ -419,25 +419,25 @@ The plugin works seamlessly with `@kysera/dal` through the unified executor laye
 
 ### Setup with DAL {#setup-with-dal}
 
-<!-- doc-snippet: skip -->
 ```typescript
-import { createQuery, createContext, withTransaction } from '@kysera/dal'
+import { createQuery, createContext, type DbContext } from '@kysera/dal'
 import { createExecutor } from '@kysera/executor'
 import { softDeletePlugin } from '@kysera/soft-delete'
+import type { Kysely } from 'kysely'
 
-// Create executor with plugins
-const executor = await createExecutor(db, [softDeletePlugin({ deletedAtColumn: 'deleted_at' })])
+interface Database {
+  users: { id: number; email: string; deleted_at: Date | null }
+}
 
-// DAL queries automatically get soft-delete filters
-const getUser = createQuery((ctx: DbContext<Database>, id: string) =>
-  ctx.db.selectFrom('users').where('id', '=', id).selectAll().executeTakeFirst()
+const getUser = createQuery((ctx: DbContext<Database>, id: number) =>
+  ctx.db.selectFrom('users').selectAll().where('id', '=', id).executeTakeFirst()
 )
 
-// Create context from executor
-const ctx = createContext(executor)
-
-// Query automatically excludes soft-deleted records
-const user = await getUser(ctx, '1')
+async function createReader(db: Kysely<Database>) {
+  const executor = await createExecutor(db, [softDeletePlugin()])
+  const ctx = createContext<Database>(executor)
+  return (id: number) => getUser(ctx, id)
+}
 ```
 
 ### Transaction Support (DAL) {#transaction-support-dal}
@@ -460,7 +460,6 @@ To include soft-deleted rows in DAL queries, derive a metadata-scoped executor
 with `withPluginMetadata()` — only the soft-delete filter is switched off, and
 every other plugin (RLS, timestamps, ...) stays active:
 
-<!-- doc-snippet: skip -->
 ```typescript
 import { withPluginMetadata } from '@kysera/executor'
 
@@ -598,17 +597,26 @@ Soft delete operations respect ACID properties and work correctly with transacti
 
 ### Repository Pattern Transactions {#repository-pattern-transactions}
 
-<!-- doc-snippet: skip -->
 ```typescript
-await db.transaction().execute(async trx => {
-  const txORM = await createORM(trx, [softDeletePlugin()])
-  const txRepo = txORM.createRepository(createUserRepository)
+import { createORM, createSimpleRepository } from '@kysera/repository'
+import { softDeletePlugin, type SoftDeleteMethods } from '@kysera/soft-delete'
+import type { Kysely } from 'kysely'
 
-  await txRepo.softDelete(1)
-  await txRepo.softDeleteMany([2, 3, 4])
+interface Database {
+  users: { id: number; email: string; deleted_at: Date | null }
+}
 
-  // Both operations commit or roll back together
-})
+type User = Database['users']
+
+function archiveUsers(db: Kysely<Database>) {
+  return db.transaction().execute(async trx => {
+    const orm = await createORM<Database>(trx, [softDeletePlugin()])
+    const base = orm.createRepository(exec => createSimpleRepository(exec, 'users', row => row))
+    const users = base as typeof base & SoftDeleteMethods<User>
+    await users.softDelete(1)
+    await users.softDeleteMany([2, 3, 4])
+  })
+}
 ```
 
 ### DAL Pattern Transactions {#dal-pattern-transactions}
@@ -884,7 +892,6 @@ const allUsers = await userRepo.findAllWithDeleted()
 
 ### DAL Pattern Example {#dal-pattern-example}
 
-<!-- doc-snippet: skip -->
 ```typescript
 import { createQuery, createContext, withTransaction } from '@kysera/dal'
 import { createExecutor, withPluginMetadata } from '@kysera/executor'

@@ -328,9 +328,8 @@ console.log(adapter.defaultSchema)      // 'public'
 
 Create a new adapter instance with custom options.
 
-<!-- doc-snippet: skip -->
 ```typescript
-function createDialectAdapter(dialect: Dialect, options?: DialectAdapterOptions): DialectAdapter
+import { createDialectAdapter } from '@kysera/dialects'
 
 // Example - custom default schema
 const adapter = createDialectAdapter('postgres', { defaultSchema: 'auth' })
@@ -372,25 +371,23 @@ const adapter = createDialectAdapter(config.dialect, config.options)
 
 Parse database connection URL into configuration object.
 
-<!-- doc-snippet: skip -->
 ```typescript
-function parseConnectionUrl(url: string): ConnectionConfig
+import { parseConnectionUrl } from '@kysera/dialects'
 
 // Examples
 const config1 = parseConnectionUrl('postgresql://user:pass@localhost:5432/mydb?ssl=true')
 // { host: 'localhost', port: 5432, database: 'mydb', user: 'user', password: 'pass', ssl: true }
 
 const config2 = parseConnectionUrl('mysql://localhost/testdb')
-// { host: 'localhost', database: 'testdb' }
+// host: 'localhost', database: 'testdb', ssl: false. No port or credentials.
 ```
 
 #### `buildConnectionUrl(dialect, config)` {#buildconnectionurldialect-config}
 
 Build connection URL from configuration object.
 
-<!-- doc-snippet: skip -->
 ```typescript
-function buildConnectionUrl(dialect: Dialect, config: ConnectionConfig): string
+import { buildConnectionUrl } from '@kysera/dialects'
 
 // Examples
 const url = buildConnectionUrl('postgres', {
@@ -424,9 +421,8 @@ Utilities for managing schema-per-tenant multi-tenancy patterns.
 
 Generates a tenant schema name from a tenant ID.
 
-<!-- doc-snippet: skip -->
 ```typescript
-function getTenantSchemaName(tenantId: string, config?: TenantSchemaConfig): string
+import { getTenantSchemaName } from '@kysera/dialects'
 
 // Examples
 getTenantSchemaName('123')                        // 'tenant_123'
@@ -440,9 +436,8 @@ getTenantSchemaName('corp', { prefix: 'org_' })   // 'org_corp'
 
 Extracts tenant ID from a tenant schema name.
 
-<!-- doc-snippet: skip -->
 ```typescript
-function parseTenantSchemaName(schemaName: string, config?: TenantSchemaConfig): string | null
+import { parseTenantSchemaName } from '@kysera/dialects'
 
 // Examples
 parseTenantSchemaName('tenant_123')                       // '123'
@@ -455,9 +450,8 @@ parseTenantSchemaName('org_corp', { prefix: 'org_' })     // 'corp'
 
 Checks if a schema name matches the tenant schema pattern.
 
-<!-- doc-snippet: skip -->
 ```typescript
-function isTenantSchema(schemaName: string, config?: TenantSchemaConfig): boolean
+import { isTenantSchema } from '@kysera/dialects'
 
 // Examples
 isTenantSchema('tenant_123')                       // true
@@ -510,20 +504,15 @@ Utilities for detecting and handling database constraint errors.
 
 Extracts and normalizes error information from a database error.
 
-<!-- doc-snippet: skip -->
 ```typescript
-function extractErrorInfo(error: unknown): ExtractedErrorInfo
+import { extractErrorInfo } from '@kysera/dialects'
 
-// Example
-try {
-  await db.insertInto('users').values(data).execute()
-} catch (error) {
-  const info = extractErrorInfo(error)
-  console.log(info.code)            // '23505'
-  console.log(info.message)         // 'unique constraint violation' (lowercase)
-  console.log(info.originalMessage) // 'Unique constraint violation'
-  console.log(info.number)          // undefined (or MSSQL error number)
-}
+const error = Object.assign(new Error('Unique constraint violation'), { code: '23505' })
+const info = extractErrorInfo(error)
+console.log(info.code)            // '23505'
+console.log(info.message)         // 'unique constraint violation' (lowercase)
+console.log(info.originalMessage) // 'Unique constraint violation'
+console.log(info.number)          // undefined (an MSSQL error can have a number)
 ```
 
 ### `ExtractedErrorInfo` Interface {#extractederrorinfo-interface}
@@ -541,9 +530,8 @@ interface ExtractedErrorInfo {
 
 Creates a custom error matcher function.
 
-<!-- doc-snippet: skip -->
 ```typescript
-function createErrorMatcher(config: ErrorMatcherConfig): (error: unknown) => boolean
+import { createErrorMatcher } from '@kysera/dialects'
 
 // Example - create a unique constraint matcher
 const isUniqueConstraint = createErrorMatcher({
@@ -551,6 +539,7 @@ const isUniqueConstraint = createErrorMatcher({
   messages: ['unique constraint']
 })
 
+const error = Object.assign(new Error('Duplicate email'), { code: '23505' })
 if (isUniqueConstraint(error)) {
   console.log('Duplicate value!')
 }
@@ -570,30 +559,25 @@ interface ErrorMatcherConfig {
 
 Pre-built error matchers for all dialects:
 
-<!-- doc-snippet: skip -->
 ```typescript
-const errorMatchers = {
-  postgres: {
-    uniqueConstraint: (error) => boolean,  // code '23505'
-    foreignKey: (error) => boolean,        // code '23503'
-    notNull: (error) => boolean            // code '23502'
-  },
-  mysql: {
-    uniqueConstraint: (error) => boolean,  // code 'ER_DUP_ENTRY' or '1062'
-    foreignKey: (error) => boolean,        // code 'ER_NO_REFERENCED_ROW_2', 'ER_ROW_IS_REFERENCED_2', 'ER_ROW_IS_REFERENCED', 'ER_NO_REFERENCED_ROW', '1451', '1452'
-    notNull: (error) => boolean            // code 'ER_BAD_NULL_ERROR' or '1048'
-  },
-  sqlite: {
-    uniqueConstraint: (error) => boolean,  // message 'unique constraint failed'
-    foreignKey: (error) => boolean,        // message 'foreign key constraint failed'
-    notNull: (error) => boolean            // message 'not null constraint failed'
-  },
-  mssql: {
-    uniqueConstraint: (error) => boolean,  // number 2627, 2601
-    foreignKey: (error) => boolean,        // number 547
-    notNull: (error) => boolean            // number 515
-  }
+import { errorMatchers } from '@kysera/dialects'
+
+function classify(dialect: keyof typeof errorMatchers, error: unknown) {
+  const match = errorMatchers[dialect]
+  if (match.uniqueConstraint(error)) return 'duplicate'
+  if (match.foreignKey(error)) return 'foreign-key'
+  if (match.notNull(error)) return 'missing-value'
+  return 'unknown'
 }
+
+// PostgreSQL codes 23505, 23503, 23502
+classify('postgres', { code: '23505' }) // 'duplicate'
+// MySQL codes ER_DUP_ENTRY, ER_NO_REFERENCED_ROW_2, ER_BAD_NULL_ERROR
+classify('mysql', { code: 'ER_NO_REFERENCED_ROW_2' }) // 'foreign-key'
+// SQLite reports UNIQUE, FOREIGN KEY and NOT NULL constraint failures in messages.
+classify('sqlite', new Error('NOT NULL constraint failed: users.name')) // 'missing-value'
+// SQL Server numbers 2627/2601, 547, 515
+classify('mssql', { number: 2601 }) // 'duplicate'
 ```
 
 **Example:**
@@ -619,9 +603,8 @@ try {
 
 Resolves schema name with validation.
 
-<!-- doc-snippet: skip -->
 ```typescript
-function resolveSchema(defaultSchema: string, options?: SchemaOptions): string
+import { resolveSchema } from '@kysera/dialects'
 
 // Examples
 resolveSchema('public', { schema: 'auth' })  // 'auth'
@@ -635,19 +618,13 @@ resolveSchema('public')                      // 'public'
 
 Creates a qualified table name with schema prefix.
 
-<!-- doc-snippet: skip -->
 ```typescript
-function qualifyTableName(
-  schema: string,
-  tableName: string,
-  escapeIdentifierFn: (id: string) => string
-): string
+import { qualifyTableName, escapeIdentifier } from '@kysera/dialects'
 
-// Examples
-qualifyTableName('auth', 'users', (id) => `"${id}"`)
+qualifyTableName('auth', 'users', id => escapeIdentifier(id, 'postgres'))
 // PostgreSQL: "auth"."users"
 
-qualifyTableName('app', 'users', (id) => `\`${id}\``)
+qualifyTableName('app', 'users', id => escapeIdentifier(id, 'mysql'))
 // MySQL: `app`.`users`
 ```
 
@@ -655,9 +632,8 @@ qualifyTableName('app', 'users', (id) => `\`${id}\``)
 
 Validates a SQL identifier (table name, column name, schema name).
 
-<!-- doc-snippet: skip -->
 ```typescript
-function validateIdentifier(name: string): boolean
+import { validateIdentifier } from '@kysera/dialects'
 
 // Examples
 validateIdentifier('users')           // true
@@ -700,8 +676,8 @@ interface PostgresAdapterOptions extends DialectAdapterOptions {
 
 ### Creating an Adapter {#creating-an-adapter}
 
-<!-- doc-snippet: skip -->
 ```typescript
+import { consoleLogger } from '@kysera/core'
 import { createPostgresAdapter } from '@kysera/dialects'
 
 // Default (public schema)
@@ -711,9 +687,9 @@ const adapter = createPostgresAdapter()
 const authAdapter = createPostgresAdapter({ defaultSchema: 'auth' })
 
 // With logger
-const adapter = createPostgresAdapter({
+const customAdapter = createPostgresAdapter({
   defaultSchema: 'app',
-  logger: myLogger
+  logger: consoleLogger
 })
 ```
 
@@ -921,7 +897,6 @@ In MySQL, "schema" and "database" are synonymous. The `schema` option maps to th
 
 ### Creating an Adapter {#creating-an-adapter-1}
 
-<!-- doc-snippet: skip -->
 ```typescript
 import { createMySQLAdapter } from '@kysera/dialects'
 
@@ -929,7 +904,7 @@ import { createMySQLAdapter } from '@kysera/dialects'
 const adapter = createMySQLAdapter()
 
 // Specific database as default
-const adapter = createMySQLAdapter({ defaultSchema: 'my_database' })
+const customAdapter = createMySQLAdapter({ defaultSchema: 'my_database' })
 ```
 
 ### Dialect-Specific Behavior {#dialect-specific-behavior}
@@ -1000,7 +975,6 @@ Supports SQL Server 2017+, Azure SQL Database, and Azure SQL Edge.
 
 ### Creating an Adapter {#creating-an-adapter-3}
 
-<!-- doc-snippet: skip -->
 ```typescript
 import { createMSSQLAdapter } from '@kysera/dialects'
 
@@ -1008,7 +982,7 @@ import { createMSSQLAdapter } from '@kysera/dialects'
 const adapter = createMSSQLAdapter()
 
 // Custom default schema
-const adapter = createMSSQLAdapter({ defaultSchema: 'app' })
+const customAdapter = createMSSQLAdapter({ defaultSchema: 'app' })
 ```
 
 ### Schema Management Methods (MSSQL) {#schema-management-methods-mssql}
@@ -1342,20 +1316,20 @@ async function monitorDatabase(db: Kysely<any>) {
 
 Works on Node.js >=22, Bun >=1.0, and Deno (experimental):
 
-<!-- doc-snippet: skip -->
 ```typescript
-// Node.js with pg
-import pg from 'pg'
-const { Pool } = pg
-
-// Bun with pg
+import { getAdapter } from '@kysera/dialects'
 import { Pool } from 'pg'
-
-// Node.js with better-sqlite3
 import Database from 'better-sqlite3'
 
-// All work the same way
-const adapter = getAdapter('postgres')
+// Node.js and Bun can both use pg. Match the adapter to the actual driver.
+function openPostgres(connectionString: string) {
+  return { pool: new Pool({ connectionString }), adapter: getAdapter('postgres') }
+}
+
+// The native SQLite driver below is for Node.js.
+function openSqlite(filename: string) {
+  return { connection: new Database(filename), adapter: getAdapter('sqlite') }
+}
 ```
 
 ---

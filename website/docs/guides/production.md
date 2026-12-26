@@ -339,26 +339,23 @@ stop pulling jobs), **await your in-flight work**, and only then call
 
 `getMetrics` from `@kysera/infra/health` aggregates real query statistics — but only from a database wrapped with `withDebug` from [`@kysera/debug`](/docs/api/debug), which is what collects per-query timings.
 
-<!-- doc-snippet: skip -->
 ```typescript
 import { withDebug } from '@kysera/debug'
-import { getMetrics, hasDatabaseMetrics } from '@kysera/infra/health'
+import { getMetrics, hasDatabaseMetrics, type MetricsPool } from '@kysera/infra'
+import type { Kysely } from 'kysely'
 
-const debugDb = withDebug(db, { maxMetrics: 1000, logQuery: false })
+interface Database {
+  users: { id: number; email: string; name: string }
+}
 
-// Run traffic through debugDb...
-await debugDb.selectFrom('users').selectAll().execute()
-
-// Synchronous — no await
-const metrics = getMetrics(debugDb, {
-  slowQueryThreshold: 100, // ms, default: 100
-  pool: metricsPool        // optional: adds connection stats
-})
-
-console.log(metrics.queries)
-// { total, avgDuration, minDuration, maxDuration, p95Duration, p99Duration, slowCount }
-console.log(metrics.recommendations)
-// e.g. ['High number of slow queries detected (12/100). ...']
+async function sample(db: Kysely<Database>, pool?: MetricsPool) {
+  const traced = withDebug(db, { maxMetrics: 1000, logQuery: false })
+  await traced.selectFrom('users').select('id').limit(10).execute()
+  if (!hasDatabaseMetrics<Database>(traced)) throw new Error('Missing metrics')
+  // getMetrics is synchronous. Supply a metrics pool to include connection stats.
+  const metrics = getMetrics<Database>(traced, { slowQueryThreshold: 100, pool })
+  return { queries: metrics.queries, recommendations: metrics.recommendations }
+}
 ```
 
 :::warning
