@@ -13,6 +13,7 @@ describe('M-8: Audit table creation race condition', () => {
 
     // Mock database that tracks table creation attempts
     const mockDb = {
+      getExecutor: () => ({ adapter: { constructor: { name: 'SqliteAdapter' } } }),
       schema: {
         createTable: vi.fn(() => ({
           addColumn: vi.fn(() => ({
@@ -47,7 +48,7 @@ describe('M-8: Audit table creation race condition', () => {
               // First check throws (table doesn't exist)
               // After table creation, succeed
               if (tableCreationCount === 0) {
-                throw new Error('Table does not exist')
+                throw new Error('no such table: audit_logs')
               }
               return []
             })
@@ -83,6 +84,7 @@ describe('M-8: Audit table creation race condition', () => {
     let creationAttempts = 0
 
     const mockDb = {
+      getExecutor: () => ({ adapter: { constructor: { name: 'SqliteAdapter' } } }),
       schema: {
         createTable: vi.fn(() => ({
           addColumn: vi.fn(() => ({
@@ -113,7 +115,7 @@ describe('M-8: Audit table creation race condition', () => {
           limit: vi.fn(() => ({
             execute: vi.fn(async () => {
               if (creationAttempts === 0) {
-                throw new Error('Table does not exist')
+                throw new Error('no such table: audit_logs')
               }
               return []
             })
@@ -143,6 +145,7 @@ describe('M-8: Audit table creation race condition', () => {
 
   it('should allow proper cleanup with onDestroy', async () => {
     const mockDb = {
+      getExecutor: () => ({ adapter: { constructor: { name: 'SqliteAdapter' } } }),
       schema: {
         createTable: vi.fn(() => ({
           addColumn: vi.fn(() => ({
@@ -170,7 +173,7 @@ describe('M-8: Audit table creation race condition', () => {
         select: vi.fn(() => ({
           limit: vi.fn(() => ({
             execute: vi.fn(async () => {
-              throw new Error('Table does not exist')
+              throw new Error('no such table: audit_logs')
             })
           }))
         }))
@@ -215,12 +218,13 @@ describe('M-8: Audit table creation race condition', () => {
     }
 
     const mockDb = {
+      getExecutor: () => ({ adapter: { constructor: { name: 'SqliteAdapter' } } }),
       schema: { createTable: () => tableBuilder },
       selectFrom: () => ({
         select: () => ({
           limit: () => ({
             execute: async () => {
-              throw new Error('Table does not exist')
+              throw new Error('no such table: audit_logs')
             }
           })
         })
@@ -250,12 +254,13 @@ describe('M-8: Audit table creation race condition', () => {
     }
 
     const mockDb = {
+      getExecutor: () => ({ adapter: { constructor: { name: 'SqliteAdapter' } } }),
       schema: { createTable: () => tableBuilder },
       selectFrom: () => ({
         select: () => ({
           limit: () => ({
             execute: async () => {
-              throw new Error('Table does not exist')
+              throw new Error('no such table: audit_logs')
             }
           })
         })
@@ -277,5 +282,17 @@ describe('M-8: Audit table creation race condition', () => {
     // After the shared failure settles, a fresh call starts a new attempt
     await expect(plugin.onInit!(mockDb as any)).rejects.toThrow('always failing DDL')
     expect(createAttempts).toBe(2)
+  })
+
+  it('does not attempt DDL on a permission failure', async () => {
+    const denied = Object.assign(new Error('Access denied'), { code: 'ER_TABLEACCESS_DENIED_ERROR' })
+    const createTable = vi.fn()
+    const db = {
+      getExecutor: () => ({ adapter: { constructor: { name: 'MysqlAdapter' } } }),
+      schema: { createTable },
+      selectFrom: () => { throw denied }
+    }
+    await expect(auditPlugin().onInit!(db as any)).rejects.toBe(denied)
+    expect(createTable).not.toHaveBeenCalled()
   })
 })

@@ -60,8 +60,8 @@ Database
   [WARN] migrations: 12 executed, 2 pending (directory: migrations) - run 'kysera migrate up'
 
 Versions
-  [OK] cli: @kysera/cli v0.10.6
-  [OK] packages: 4 package(s) at v0.10.6: core@0.10.6, dal@0.10.6, executor@0.10.6, repository@0.10.6
+  [OK] cli: @kysera/cli v0.10.7
+  [OK] packages: 4 package(s) at v0.10.7: core@0.10.7, dal@0.10.7, executor@0.10.7, repository@0.10.7
 
 Summary: 9 pass, 1 warn, 0 fail
 ```

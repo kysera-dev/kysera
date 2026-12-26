@@ -595,10 +595,10 @@ declare module 'npm:pg@^8.23.1' {
 declare module 'npm:kysely@^0.29.10' {
   export * from 'kysely'
 }
-declare module 'npm:@kysera/core@0.10.6' {
+declare module 'npm:@kysera/core@0.10.7' {
   export * from '@kysera/core'
 }
-declare module 'npm:@kysera/executor@0.10.6' {
+declare module 'npm:@kysera/executor@0.10.7' {
   export * from '@kysera/executor'
 }
 `

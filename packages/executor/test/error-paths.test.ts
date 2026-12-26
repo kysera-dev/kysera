@@ -24,6 +24,53 @@ describe('destroyExecutor failure handling', () => {
     await db.destroy()
   })
 
+  it('unwinds only the initialized prefix and preserves the initialization error if cleanup fails', async () => {
+    const order: string[] = []
+    const initFailure = new Error('startup failed')
+    const start = (name: string): Plugin => ({
+      name,
+      version: '1.0.0',
+      onInit() {
+        order.push('start ' + name)
+      },
+      async onDestroy() {
+        await Promise.resolve()
+        order.push('stop ' + name)
+        if (name === 'second') throw new Error('cleanup failed')
+      }
+    })
+    const pending = createExecutor(db, [
+      { ...start('unstarted'), dependencies: ['broken'] },
+      { ...start('broken'), dependencies: ['second'], onInit: () => Promise.reject(initFailure) },
+      { ...start('second'), dependencies: ['first'] },
+      start('first')
+    ])
+
+    await expect(pending).rejects.toMatchObject({
+      type: 'INITIALIZATION_FAILED',
+      details: { pluginName: 'broken' },
+      cause: expect.any(AggregateError)
+    })
+    expect(order).toEqual(['start first', 'start second', 'stop second', 'stop first'])
+    await expect(db.selectNoFrom(eb => eb.val(1).as('n')).executeTakeFirst()).resolves.toEqual({ n: 1 })
+  })
+
+  it('releases earlier hooks on a synchronous failure', async () => {
+    const onDestroy = vi.fn()
+    const pending = createExecutor(db, [
+      { name: 'first', version: '1.0.0', onInit: vi.fn(), onDestroy },
+      {
+        name: 'last',
+        version: '1.0.0',
+        onInit() {
+          throw new Error('failed')
+        }
+      }
+    ])
+    await expect(pending).rejects.toThrow(/Plugin "last" failed to initialize/)
+    expect(onDestroy).toHaveBeenCalledTimes(1)
+  })
+
   it('continues destroying remaining plugins when one throws, then aggregates', async () => {
     const order: string[] = []
     const bad: Plugin = {

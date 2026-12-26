@@ -1,4 +1,4 @@
-import type { Kysely } from 'kysely'
+import { sql, type Kysely } from 'kysely'
 import type { Plugin, BaseRepositoryLike } from '@kysera/executor'
 import { isRepositoryLike, isKyseraExecutor, getPlugins, getRawDb, withPluginMetadata } from '@kysera/executor'
 import { NotFoundError, AuditError, AuditRestoreError, AuditMissingValuesError, shouldApplyToTable, type KyseraLogger, silentLogger, formatTimestampForDb, detectDialect, fetchRowShared, fetchRowsSharedByIds, withRowCacheScope, ROW_VISIBILITY_RAW, ROW_VISIBILITY_WITH_DELETED } from '@kysera/core'
@@ -16,7 +16,6 @@ import { VERSION } from './version.js'
 interface DynamicQueryBuilder {
   selectFrom: (table: string) => DynamicSelectQueryBuilder
   insertInto: (table: string) => DynamicInsertQueryBuilder
-  schema: DynamicSchemaBuilder
 }
 
 /**
@@ -39,34 +38,6 @@ interface DynamicSelectQueryBuilder {
 interface DynamicInsertQueryBuilder {
   values: (values: Record<string, unknown> | Record<string, unknown>[]) => DynamicInsertQueryBuilder
   execute: () => Promise<unknown>
-}
-
-/**
- * Interface for Kysely schema builder with dynamic operations
- */
-interface DynamicSchemaBuilder {
-  createTable: (tableName: string) => DynamicCreateTableBuilder
-}
-
-/**
- * Interface for Kysely create table builder with dynamic operations
- */
-interface DynamicCreateTableBuilder {
-  addColumn: (
-    name: string,
-    type: string,
-    callback?: (col: DynamicColumnBuilder) => DynamicColumnBuilder
-  ) => DynamicCreateTableBuilder
-  execute: () => Promise<void>
-}
-
-/**
- * Interface for Kysely column builder with dynamic operations
- */
-interface DynamicColumnBuilder {
-  primaryKey: () => DynamicColumnBuilder
-  autoIncrement: () => DynamicColumnBuilder
-  notNull: () => DynamicColumnBuilder
 }
 
 /**
@@ -330,45 +301,57 @@ const AUDIT_EXTENDED = Symbol.for('kysera.audit.extended')
 const auditTableCreationLocks = new WeakMap<object, Map<string, Promise<void>>>()
 
 /**
- * Check if audit table exists
+ * A failed SELECT aborts a PostgreSQL transaction. Resolve the relation via
+ * the catalog instead, respecting withSchema, identifier transforms and search_path.
+ * An existing table never requires DDL permission.
  */
 async function checkAuditTableExists<DB>(
   executor: Kysely<DB>,
-  auditTable: string
+  auditTable: string,
+  dialect: Dialect
 ): Promise<boolean> {
+  if (dialect === 'postgres') {
+    const { schema, identifier } = executor.schema.createTable(auditTable).toOperationNode().table.table
+    const relation = (schema ? [schema, identifier] : [identifier])
+      .map(node => '"' + node.name.replaceAll('"', '""') + '"')
+      .join('.')
+    const result = await sql<{ present: boolean }>`select pg_catalog.to_regclass(${relation}) is not null as present`.execute(executor)
+    return result.rows[0]!.present
+  }
+
   try {
-    // Try to query the table structure
-    // Cast to DynamicQueryBuilder for runtime table access
     const dynamicExecutor = executor as unknown as DynamicQueryBuilder
     await dynamicExecutor.selectFrom(auditTable).select('id').limit(0).execute()
-    // If we get here, table exists
     return true
   } catch (error) {
-    // Table doesn't exist or query failed - expected behavior for table existence check
-    silentLogger.debug('Audit table check failed', {
-      auditTable,
-      error: error instanceof Error ? error.message : String(error)
-    })
-    return false
+    const failure = error as { code?: string; number?: number; message?: string } | null
+    if (dialect === 'mysql' && failure?.code === 'ER_NO_SUCH_TABLE') return false
+    if (dialect === 'sqlite' && /no such table:/i.test(failure?.message ?? '')) return false
+    if (dialect === 'mssql' && failure?.number === 208) return false
+    throw error
   }
 }
 
-/**
- * Create audit table schema
- */
-async function createAuditTable<DB>(executor: Kysely<DB>, auditTable: string): Promise<void> {
-  // Cast to DynamicSchemaBuilder for dynamic table creation with runtime column types
-  const dynamicSchema = executor.schema as unknown as DynamicSchemaBuilder
-  await dynamicSchema
-    .createTable(auditTable)
-    .addColumn('id', 'integer', (col: DynamicColumnBuilder) => col.primaryKey().autoIncrement())
-    .addColumn('table_name', 'text', (col: DynamicColumnBuilder) => col.notNull())
-    .addColumn('entity_id', 'text', (col: DynamicColumnBuilder) => col.notNull())
-    .addColumn('operation', 'text', (col: DynamicColumnBuilder) => col.notNull())
+async function createAuditTable<DB>(executor: Kysely<DB>, auditTable: string, dialect: Dialect): Promise<void> {
+  // MySQL commits pending work before CREATE TABLE, even with IF NOT EXISTS.
+  // Existing tables take the read-only path in ensureAuditTable.
+  if (dialect === 'mysql' && executor.isTransaction) {
+    throw new AuditError('Initialize the missing MySQL audit table outside a transaction before using it')
+  }
+  const table = executor.schema.createTable(auditTable)
+  await (dialect === 'postgres' || dialect === 'mysql' ? table.ifNotExists() : table)
+    .addColumn('id', 'integer', col => {
+      if (dialect === 'postgres') return col.generatedByDefaultAsIdentity().primaryKey()
+      if (dialect === 'mssql') return col.identity().primaryKey()
+      return col.primaryKey().autoIncrement()
+    })
+    .addColumn('table_name', 'text', col => col.notNull())
+    .addColumn('entity_id', 'text', col => col.notNull())
+    .addColumn('operation', 'text', col => col.notNull())
     .addColumn('old_values', 'text')
     .addColumn('new_values', 'text')
     .addColumn('changed_by', 'text')
-    .addColumn('changed_at', 'text', (col: DynamicColumnBuilder) => col.notNull())
+    .addColumn('changed_at', 'text', col => col.notNull())
     .addColumn('metadata', 'text')
     .execute()
 }
@@ -382,7 +365,7 @@ async function createAuditTable<DB>(executor: Kysely<DB>, auditTable: string): P
  * on failure the entry is removed so a transient error (e.g. a dropped
  * connection during init) does not poison every future call.
  */
-async function ensureAuditTable<DB>(executor: Kysely<DB>, auditTable: string): Promise<void> {
+async function ensureAuditTable<DB>(executor: Kysely<DB>, auditTable: string, dialect: Dialect): Promise<void> {
   let tableLocks = auditTableCreationLocks.get(executor)
   if (!tableLocks) {
     tableLocks = new Map<string, Promise<void>>()
@@ -396,9 +379,9 @@ async function ensureAuditTable<DB>(executor: Kysely<DB>, auditTable: string): P
   }
 
   const promise = (async () => {
-    const exists = await checkAuditTableExists(executor, auditTable)
+    const exists = await checkAuditTableExists(executor, auditTable, dialect)
     if (!exists) {
-      await createAuditTable(executor, auditTable)
+      await createAuditTable(executor, auditTable, dialect)
     }
   })()
 
@@ -482,7 +465,7 @@ function auditJsonReviver(_key: string, value: unknown): unknown {
 
 /**
  * Safely parse JSON with error handling
- * @param value - The JSON string to parse
+ * @param value - JSON text or a JSON column already decoded by the driver
  * @param defaultValue - Default value to return on parse failure
  * @param logger - Logger for error messages
  * @param reviver - Optional JSON.parse reviver (used by the restore path to
@@ -490,19 +473,22 @@ function auditJsonReviver(_key: string, value: unknown): unknown {
  * @returns Parsed JSON value or default value
  */
 function safeParseJSON<T>(
-  value: string | null | undefined,
+  value: unknown,
   defaultValue: T | null = null,
   logger: KyseraLogger = silentLogger,
   reviver?: (key: string, value: unknown) => unknown
 ): T | null {
-  if (!value) return defaultValue
+  if (value == null || value === '') return defaultValue
   try {
-    return JSON.parse(value, reviver) as T
-  } catch (error) {
-    logger.warn(
-      `[Kysera Audit] Failed to parse JSON in audit log (data may be corrupted): ${value.substring(0, 100)}`,
-      error
-    )
+    if (typeof value === 'string') return JSON.parse(value, reviver) as T
+    if (typeof value !== 'object') return defaultValue
+    // PostgreSQL JSONB and MySQL JSON may arrive decoded. Only restore needs
+    // a copy with tagged values revived. Never mutate the driver's result.
+    if (!reviver) return value as T
+    return JSON.parse(JSON.stringify(value), reviver) as T
+  } catch {
+    // Neither the row nor the parser's error text is safe to include in logs.
+    logger.warn('[Kysera Audit] Failed to parse JSON in audit log (data may be corrupted)')
     return defaultValue
   }
 }
@@ -1838,7 +1824,7 @@ function createAuditQueryMethods(
 /**
  * Audit plugin for Kysera
  *
- * This plugin automatically tracks all database changes with comprehensive audit logging.
+ * This plugin tracks writes through the repository methods it extends. Direct SQL and query builder writes bypass these hooks.
  * It captures old and new values for all CRUD operations and stores them in an audit table.
  *
  * ## Features
@@ -1995,7 +1981,7 @@ export function auditPlugin(options: AuditOptions = {}): Plugin {
     async onInit<DB>(executor: Kysely<DB>): Promise<void> {
       lastExecutor = executor
       detectedDialect = detectDialect(executor)
-      await ensureAuditTable(executor, auditTable)
+      await ensureAuditTable(executor, auditTable, detectedDialect)
     },
 
     onDestroy() {

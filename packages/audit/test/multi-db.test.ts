@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
-import type { Kysely } from 'kysely'
+import { sql, type Kysely } from 'kysely'
 import {
   type DatabaseType,
   type MultiDbTestDatabase,
@@ -148,6 +148,40 @@ describe.each(databaseTypes)('Audit Plugin Multi-Database Tests (%s)', dbType =>
   beforeEach(async () => {
     await clearDatabase(db)
     currentUserId = null
+  })
+
+  it('creates an empty audit table with generated keys and leaves an existing table intact', async () => {
+    const table = 'audit_bootstrap'
+    const schema = 'audit_bootstrap_scope'
+    const postgres = dbType === 'postgres'
+    const relation = sql.table(postgres ? schema + '.' + table : table)
+    if (postgres) await db.schema.createSchema(schema).execute()
+    const target = postgres ? db.withSchema(schema) : db
+    try {
+      if (dbType === 'mysql') {
+        const email = 'audit-bootstrap-rollback@example.com'
+        await expect(
+          target.transaction().execute(async trx => {
+            await trx.insertInto('users').values({ email, name: null }).execute()
+            await auditPlugin({ auditTable: table }).onInit!<MultiDbTestDatabase>(trx)
+          })
+        ).rejects.toThrow(/initialize the missing MySQL audit table outside a transaction/i)
+        expect(await target.selectFrom('users').select('id').where('email', '=', email).execute()).toEqual([])
+        await auditPlugin({ auditTable: table }).onInit!(target)
+      }
+
+      await target.transaction().execute(async trx => {
+        await auditPlugin({ auditTable: table }).onInit!<MultiDbTestDatabase>(trx)
+        await sql`insert into ${relation} (table_name, entity_id, operation, changed_at)
+          values ('users', '1', 'INSERT', '2026-01-01')`.execute(trx)
+      })
+      await auditPlugin({ auditTable: table }).onInit!(target)
+      const result = await sql<{ id: number }>`select id from ${relation}`.execute(target)
+      expect(result.rows.map(row => Number(row.id))).toEqual([1])
+    } finally {
+      await target.schema.dropTable(table).ifExists().execute()
+      if (postgres) await db.schema.dropSchema(schema).execute()
+    }
   })
 
   describe('Audit Logging', () => {

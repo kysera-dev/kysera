@@ -885,16 +885,23 @@ export async function createExecutor<DB>(
 
   const sorted = resolvePluginOrder(plugins)
 
-  // Initialize plugins with error handling
-  for (const plugin of sorted) {
+  // No executor is returned on failure. Release only hooks already started
+  // by this attempt, in the same reverse order as a normal shutdown.
+  for (const [index, plugin] of sorted.entries()) {
     try {
       await plugin.onInit?.(db)
     } catch (error) {
-      throw new PluginValidationError(
+      const failure = new PluginValidationError(
         `Plugin "${plugin.name}" failed to initialize: ${error instanceof Error ? error.message : String(error)}`,
         'INITIALIZATION_FAILED',
         { pluginName: plugin.name }
       )
+      try {
+        await destroyPlugins(sorted.slice(0, index))
+      } catch (cleanup) {
+        failure.cause = new AggregateError([error, cleanup], 'Plugin initialization and cleanup failed')
+      }
+      throw failure
     }
   }
 
@@ -1126,7 +1133,10 @@ export function getRawDb<DB>(executor: Kysely<DB>): Kysely<DB> {
  * ```
  */
 export async function destroyExecutor<DB>(executor: KyseraExecutor<DB>): Promise<void> {
-  const plugins = executor.__plugins
+  await destroyPlugins(executor.__plugins)
+}
+
+async function destroyPlugins(plugins: readonly Plugin[]): Promise<void> {
   const errors: { plugin: string; error: unknown }[] = []
 
   // Call onDestroy in reverse order (cleanup in reverse of initialization)

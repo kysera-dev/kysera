@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { Kysely, SqliteDialect, type Generated, type Selectable } from 'kysely'
+import { Kysely, ParseJSONResultsPlugin, SqliteDialect, type Generated, type Selectable } from 'kysely'
 import betterSqlite3 from 'better-sqlite3'
-import { auditPlugin } from '../src/index.js'
+import { auditPlugin, type AuditRepositoryExtensions } from '../src/index.js'
 import { createRepositoryFactory, createORM, zodAdapter } from '@kysera/repository'
 import { z } from 'zod'
 
@@ -163,6 +163,34 @@ describe('Audit JSON serialization (tagged round-trip)', () => {
       when: { $kysera: 'date', value: '2024-01-15T10:30:00.000Z' },
       plain: 'text'
     }
+
+    it('reads decoded JSON columns and revives their tagged values only on restore', async () => {
+      const audit = auditPlugin({ captureOldValues: false, tables: ['users'] })
+      await audit.onInit!(db)
+      const { repo, captured } = createCapturingRepo()
+      // Exercise the object result shape of native JSON columns on SQLite.
+      repo.executor = db.withPlugin(new ParseJSONResultsPlugin())
+      const extended = audit.extendRepository!(repo) as typeof repo & AuditRepositoryExtensions
+      const auditId = await insertAuditRow('UPDATE', taggedOldValues)
+      await db.updateTable('audit_logs')
+        .set({ new_values: '{"id":7}', metadata: '{"source":"native"}' })
+        .where('id', '=', auditId)
+        .execute()
+
+      const raw = await repo.executor.selectFrom('audit_logs').select('old_values').executeTakeFirstOrThrow()
+      expect(raw.old_values).toEqual(taggedOldValues)
+      const history = await extended.getAuditHistory(7)
+      expect(history[0]).toMatchObject({
+        old_values: taggedOldValues,
+        new_values: { id: 7 },
+        metadata: { source: 'native' }
+      })
+      await extended.restoreFromAudit(auditId)
+      expect(captured.op).toBe('update')
+      expect(captured.id).toBe(7)
+      expect(captured.input.big).toBe(123n)
+      expect(captured.input.when).toEqual(new Date(taggedOldValues.when.value))
+    })
 
     it('should revive tagged BigInt and Date values when restoring an UPDATE', async () => {
       const audit = auditPlugin({ captureOldValues: false, tables: ['users'] })
