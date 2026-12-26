@@ -27,7 +27,7 @@ function returningInsertedRow<DB, Table extends keyof DB & string>(
  *
  * **Dialect Support:**
  * - PostgreSQL: Full support via `ON CONFLICT DO UPDATE`
- * - MySQL 8.0+: Full support via `ON DUPLICATE KEY UPDATE` (handled by Kysely)
+ * - MySQL requires `onDuplicateKeyUpdate` directly. It cannot target specific conflict columns.
  * - SQLite: Full support via `ON CONFLICT DO UPDATE`
  * - **MSSQL: NOT SUPPORTED** - Use raw SQL with MERGE statement instead
  *
@@ -214,7 +214,7 @@ export interface StatusTransitionOptions<T, S> {
   toStatus: S
   /** Additional data to update along with status */
   additionalUpdates?: Partial<T>
-  /** Whether to return the updated entity (default: true) */
+  /** Use UPDATE RETURNING (default: true). False re-reads after a successful update. */
   returning?: boolean
 }
 
@@ -238,7 +238,7 @@ export interface StatusTransitionOptions<T, S> {
  *
  * @param db - The database executor (Kysely or Transaction)
  * @param table - The table name
- * @param where - Conditions to identify the record (e.g., { id: 1 })
+ * @param where - A stable unique key (e.g., { id: 1 }). A non-unique condition can update multiple rows.
  * @param options - Status transition options
  * @returns The updated record if successful, null if status didn't match
  *
@@ -325,8 +325,8 @@ export async function atomicStatusTransition<DB, Table extends keyof DB & string
 
   // Build the update data
   const updateData = {
-    [statusColumn]: toStatus,
-    ...additionalUpdates
+    ...additionalUpdates,
+    [statusColumn]: toStatus
   }
 
   /**
@@ -344,7 +344,7 @@ export async function atomicStatusTransition<DB, Table extends keyof DB & string
    * Safety guarantees:
    * - ✓ updateData is constructed from validated inputs (statusColumn + additionalUpdates)
    * - ✓ where conditions are typed as Partial<Selectable<DB[Table]>>
-   * - ✓ Kysely validates all column names and types at runtime during query execution
+   * - ✓ Column names come from the caller and must match the deployed schema
    * - ✓ Atomic WHERE clause ensures race-condition safety (critical for financial operations)
    * - ✓ Return type is properly typed as Selectable<DB[Table]> | null
    * - ✓ numUpdatedRows check provides accurate success/failure detection
@@ -358,7 +358,7 @@ export async function atomicStatusTransition<DB, Table extends keyof DB & string
   type AtomicUpdateQueryBuilder = {
     where: (column: string, op: string, value: unknown) => AtomicUpdateQueryBuilder
     returningAll: () => { executeTakeFirst: () => Promise<unknown> }
-    execute: () => Promise<{ numUpdatedRows: number | bigint }>
+    executeTakeFirst: () => Promise<{ numUpdatedRows: number | bigint } | undefined>
   }
 
   type AtomicUpdateQuery = {
@@ -380,8 +380,10 @@ export async function atomicStatusTransition<DB, Table extends keyof DB & string
     return (result as Selectable<DB[Table]>) ?? null
   }
 
-  const result = await query.execute()
-  if (result.numUpdatedRows <= 0) return null
+  // Only the winning UPDATE may re-read the row. A retry can find it
+  // in the requested state even though this operation changed nothing.
+  const result = await query.executeTakeFirst()
+  if (!result || !(result.numUpdatedRows > 0)) return null
 
   // Re-fetch the updated record since RETURNING was not requested but we need to return it
   type RefetchQueryBuilder = {

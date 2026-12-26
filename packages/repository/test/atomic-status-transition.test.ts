@@ -191,8 +191,14 @@ describe('atomicStatusTransition', () => {
         }
       )
 
-      // When returning: false, function returns void
-      // Verify the update actually happened
+      // A repeated claim must not report the row already claimed by the first call.
+      const repeated = await atomicStatusTransition(
+        db,
+        'tasks',
+        { id: task.id },
+        { fromStatus: TaskStatus.Pending, toStatus: TaskStatus.InProgress, returning: false }
+      )
+      expect(repeated).toBeNull()
       const updated = await db
         .selectFrom('tasks')
         .where('id', '=', task.id)
