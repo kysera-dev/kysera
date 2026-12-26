@@ -10,6 +10,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Kysely, PostgresDialect, MysqlDialect, sql } from 'kysely'
 import { createPostgresAdapter, createMySQLAdapter, errorMatchers } from '../src/index.js'
 import {
+  mysqlTestConnection,
   resolveTestDatabases,
   acquireMultiDbLock,
   explainAvailability,
@@ -128,11 +129,7 @@ describe.skipIf(!MYSQL)(
     db = new Kysely<AnyDB>({
       dialect: new MysqlDialect({
         pool: createPool({
-          host: process.env['MYSQL_HOST'] ?? 'localhost',
-          port: Number(process.env['MYSQL_PORT'] ?? 3306),
-          user: process.env['MYSQL_USER'] ?? 'test',
-          password: process.env['MYSQL_PASSWORD'] ?? 'test',
-          database: process.env['MYSQL_DB'] ?? 'kysera_test',
+          ...mysqlTestConnection(),
           connectionLimit: 5
         })
       })

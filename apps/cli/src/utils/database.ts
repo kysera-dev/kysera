@@ -7,6 +7,7 @@ import type {
   UnknownRow
 } from 'kysely'
 import type { DatabaseConfig } from '../config/schema.js'
+import { parseMysqlConnection } from '../config/mysql.js'
 import { CLIDatabaseError, ValidationError } from './errors.js'
 import { logger } from './logger.js'
 
@@ -52,6 +53,8 @@ export interface MysqlConnectionConfig {
   database?: string
   user?: string
   password?: string
+  ssl?: boolean | Record<string, unknown>
+  serverPublicKey?: string
 }
 
 export interface PoolConfig {
@@ -118,19 +121,8 @@ export async function createDatabaseConnection(
       }
 
       case 'mysql': {
-        const mysqlConfig = connection
-          ? typeof connection === 'string'
-            ? parseMysqlConnection(connection)
-            : connection
-          : {
-              host: config.host,
-              port: config.port,
-              database: config.database,
-              user: config.user,
-              password: config.password
-            }
         const { createPool } = await import('mysql2')
-        const mysqlPool = createPool({ ...mysqlConfig, ...config.pool })
+        const mysqlPool = createPool(parseMysqlConnection({ ...config, connection }))
         db = new Kysely<Database>({
           dialect: new MysqlDialect({ pool: mysqlPool })
         })
@@ -305,30 +297,12 @@ async function createMysqlConnection(
   config: DatabaseConfig,
   _readonly: boolean
 ): Promise<{ db: Kysely<Database>; close: () => Promise<void> }> {
-  // `connection` (string or object) takes precedence; otherwise fall back to
-  // the structured top-level fields (host/port/database/user/password)
-  const connectionConfig: MysqlConnectionConfig = config.connection
-    ? parseMysqlConnection(config.connection)
-    : {
-        host: config.host ?? 'localhost',
-        port: config.port ?? 3306,
-        database: config.database,
-        user: config.user,
-        password: config.password
-      }
-
   const [{ Kysely, MysqlDialect }, { createPool }] = await Promise.all([
     import('kysely'),
     import('mysql2')
   ])
 
-  const pool = createPool({
-    ...connectionConfig,
-    ...config.pool,
-    waitForConnections: true,
-    connectionLimit: config.pool?.max ?? 10,
-    queueLimit: 0
-  })
+  const pool = createPool(parseMysqlConnection(config))
 
   const dialect = new MysqlDialect({ pool })
   const db = new Kysely<Database>({ dialect })
@@ -404,38 +378,6 @@ function parsePostgresConnection(
     user: connection.user as string,
     password: connection.password as string,
     ssl: connection.ssl as boolean | Record<string, unknown>
-  }
-}
-
-/**
- * Parse MySQL connection
- */
-function parseMysqlConnection(
-  connection: string | Record<string, unknown> | undefined
-): MysqlConnectionConfig {
-  if (typeof connection === 'string') {
-    // Parse connection string
-    const url = new URL(connection)
-    return {
-      host: url.hostname || 'localhost',
-      port: parseInt(url.port) || 3306,
-      database: url.pathname.slice(1),
-      user: url.username,
-      password: url.password
-    }
-  }
-
-  if (!connection) {
-    return {}
-  }
-
-  // Connection object
-  return {
-    host: (connection.host as string) || 'localhost',
-    port: (connection.port as number) || 3306,
-    database: connection.database as string,
-    user: connection.user as string,
-    password: connection.password as string
   }
 }
 

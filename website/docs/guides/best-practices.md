@@ -76,17 +76,33 @@ const user = await userRepo.findByIdWithValidationAndNotifications(userId)
 
 ### Use Factory Pattern {#use-factory-pattern}
 
-<!-- doc-snippet: skip -->
-```typescript
-// Good: Factory pattern with DI
-const createRepos = createRepositoriesFactory({
-  users: executor => createUserRepository(executor),
-  posts: executor => createPostRepository(executor)
+```typescript standalone
+import type { RepositoriesFromFactory } from '@kysera/repository'
+import { createSimpleRepository, createRepositoriesFactory, type Repository } from '@kysera/repository'
+import type { Kysely } from 'kysely'
+
+interface Database {
+  users: { id: number; name: string; email: string }
+  posts: { id: number; user_id: number; title: string }
+  comments: { id: number; post_id: number; text: string }
+}
+
+type Repos = { [K in keyof Database]: Repository<Database[K], Database> }
+const createRepos = createRepositoriesFactory<Database, Repos>({
+  users: db => createSimpleRepository<Database, 'users', Database['users']>(db, 'users', row => row),
+  posts: db => createSimpleRepository<Database, 'posts', Database['posts']>(db, 'posts', row => row),
+  comments: db => createSimpleRepository<Database, 'comments', Database['comments']>(db, 'comments', row => row)
 })
 
-// Use in services
+type Repositories = RepositoriesFromFactory<typeof createRepos>
+
 class UserService {
-  constructor(private repos = createRepos(db)) {}
+  constructor(private readonly repos: Repositories) {}
+  load(id: number) { return this.repos.users.findById(id) }
+}
+
+function userService(db: Kysely<Database>) {
+  return new UserService(createRepos(db))
 }
 ```
 
@@ -439,7 +455,7 @@ const names = users.map(u => u.name)
 
 ### Sanitize User Input {#sanitize-user-input}
 
-```typescript
+```typescript standalone
 import { z } from 'zod'
 
 const createUserSchema = z.object({
@@ -552,7 +568,7 @@ it('creates user', async () => {
 
 ### Use Factories for Test Data {#use-factories-for-test-data}
 
-```typescript
+```typescript standalone
 import { createSequenceFactory } from '@kysera/testing'
 
 // Sequence factories receive an auto-incrementing counter

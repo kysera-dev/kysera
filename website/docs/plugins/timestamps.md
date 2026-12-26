@@ -17,29 +17,26 @@ npm install @kysera/timestamps
 
 ### With Repository Pattern {#with-repository-pattern}
 
-<!-- doc-snippet: skip -->
-```typescript
-import { createORM } from '@kysera/repository'
+```typescript standalone
+import type { Kysely } from 'kysely'
+import { createORM, createSimpleRepository } from '@kysera/repository'
 import { timestampsPlugin } from '@kysera/timestamps'
+import { z } from 'zod'
 
-const orm = await createORM(db, [
-  timestampsPlugin() // Zero config!
-])
+interface Database {
+  posts: { id: number; title: string; content: string; created_at: Date; updated_at: Date | null }
+}
 
-const postRepo = orm.createRepository(executor => {
-  const factory = createRepositoryFactory(executor)
-  return factory.create({ tableName: 'posts' /* ... */ })
-})
+const input = z.object({ title: z.string().min(1), content: z.string() })
 
-// created_at is set automatically
-const post = await postRepo.create({
-  title: 'Hello World',
-  content: 'My first post'
-})
-console.log(post.created_at) // 2024-01-15T10:30:00.000Z
-
-// updated_at is set automatically on update
-await postRepo.update(post.id, { title: 'Updated Title' })
+async function publish(db: Kysely<Database>, data: unknown) {
+  const orm = await createORM(db, [timestampsPlugin()])
+  const posts = orm.createRepository(exec => createSimpleRepository(exec, 'posts', row => row))
+  // Parse client fields before the plugin adds its own timestamp columns.
+  const post = await posts.create(input.parse(data))
+  const updated = await posts.update(post.id, { title: 'Updated title' })
+  return { createdAt: post.created_at, updatedAt: updated.updated_at }
+}
 ```
 
 ### Executor and DAL Writes Are NOT Timestamped {#executor-and-dal-writes-are-not-timestamped}
@@ -331,7 +328,7 @@ The timestamps plugin adds minimal overhead:
 
 The plugin's configuration can be validated with Zod via the `/schema` subpath:
 
-```typescript
+```typescript standalone
 import { TimestampsOptionsSchema } from '@kysera/timestamps/schema'
 
 const result = TimestampsOptionsSchema.safeParse({

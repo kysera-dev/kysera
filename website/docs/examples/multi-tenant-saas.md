@@ -392,7 +392,7 @@ export function createUserRepository(executor: Executor<Database>, tenantContext
 
 ### With ORM Pattern (Alternative to Current Implementation) {#with-orm-pattern-alternative-to-current-implementation}
 
-```typescript
+```typescript standalone
 import { createORM, createSimpleRepository } from '@kysera/repository'
 import type { Generated, Kysely } from 'kysely'
 import { defineRLSSchema, filter, rlsContext, rlsPlugin } from '@kysera/rls'
@@ -422,7 +422,7 @@ async function createUserReader(db: Kysely<Database>) {
 
 ### With DAL Pattern {#with-dal-pattern}
 
-```typescript
+```typescript standalone
 import { createExecutor } from '@kysera/executor'
 import { createQuery, type DbContext } from '@kysera/dal'
 import type { Generated, Kysely } from 'kysely'

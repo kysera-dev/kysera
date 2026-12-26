@@ -502,7 +502,7 @@ interface ParsedAuditLogEntry {
 }
 ```
 
-```typescript
+```typescript standalone
 import type { AuditRepositoryExtensions } from '@kysera/audit'
 
 async function compareValues(repo: AuditRepositoryExtensions, userId: number) {
@@ -599,7 +599,7 @@ Because the plugin wraps repository methods rather than intercepting queries, mu
 
 ## Usage with Plugin Container {#usage-with-plugin-container}
 
-```typescript
+```typescript standalone
 import { createORM } from '@kysera/repository'
 import { auditPlugin, type AuditRepositoryExtensions } from '@kysera/audit'
 import { z } from 'zod'
@@ -750,7 +750,7 @@ await userRepo.bulkUpdate([
 
 The package does not export an `AuditRepository` type — compose the `AuditRepositoryExtensions<T>` interface with your repository type instead:
 
-```typescript
+```typescript standalone
 import type { AuditRepositoryExtensions } from '@kysera/audit'
 import type { Repository } from '@kysera/repository'
 import type { Kysely } from 'kysely'
@@ -904,7 +904,7 @@ Schemas are exported from `@kysera/audit/schema` to keep Zod as an optional depe
 
 Zod schema for validating `AuditOptions` configuration.
 
-```typescript
+```typescript standalone
 import { AuditOptionsSchema } from '@kysera/audit/schema'
 
 // Validate configuration
@@ -941,7 +941,7 @@ const AuditOptionsSchema = z.object({
 
 ### Type Inference {#type-inference}
 
-```typescript
+```typescript standalone
 import { AuditOptionsSchema, type AuditOptionsSchemaType } from '@kysera/audit/schema'
 
 // Type inferred from schema

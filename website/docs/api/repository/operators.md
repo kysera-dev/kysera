@@ -718,8 +718,11 @@ validateOperators({ age: { $gte: 18, $invalid: 5 } })  // throws InvalidOperator
 
 ### 1. Use Type-Safe Operators {#1-use-type-safe-operators}
 
-<!-- doc-snippet: skip -->
-```typescript
+```typescript standalone
+import type { WhereClause } from '@kysera/repository'
+
+interface User { age: number; status: 'active' | 'pending' | 'disabled' }
+
 // Type-safe where clause
 const where: WhereClause<User> = {
   age: { $gte: 18 },  // TypeScript knows 'age' exists on User

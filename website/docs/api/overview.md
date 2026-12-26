@@ -349,7 +349,7 @@ const orm = await createORM(db, [
 
 Row-Level Security for multi-tenant applications.
 
-```typescript
+```typescript standalone
 import type { Kysely } from 'kysely'
 import { createORM, createSimpleRepository } from '@kysera/repository'
 import { rlsPlugin, defineRLSSchema, filter, allow, rlsContext } from '@kysera/rls'
@@ -417,36 +417,38 @@ Raw Zod schemas do not satisfy the `ValidationSchema` interface expected by `sch
 
 With the Unified Execution Layer, create an executor with plugins that work across both Repository and DAL:
 
-<!-- doc-snippet: skip -->
-```typescript
+```typescript standalone
+import type { Kysely } from 'kysely'
 import { createExecutor } from '@kysera/executor'
-import { createORM } from '@kysera/repository'
+import { createORM, createSimpleRepository } from '@kysera/repository'
 import { softDeletePlugin } from '@kysera/soft-delete'
 import { timestampsPlugin } from '@kysera/timestamps'
 import { auditPlugin } from '@kysera/audit'
-import { rlsPlugin } from '@kysera/rls'
+import { defineRLSSchema, filter, rlsContext, rlsPlugin } from '@kysera/rls'
+import { createQuery, type DbContext } from '@kysera/dal'
 
-// Create executor with query interceptor plugins
-const executor = await createExecutor(db, [
-  rlsPlugin({ schema: rlsSchema }), // RLS policies (query interceptor)
-  softDeletePlugin() // Soft-delete filter (query interceptor)
-])
+interface Database {
+  users: { id: number; tenant_id: number; deleted_at: Date | null; created_at: Date; updated_at: Date | null }
+}
 
-// createORM creates a plugin container (repository manager), not a traditional ORM
-// It gets both query interceptors + extension methods
-const orm = await createORM(executor, [
-  timestampsPlugin(), // Repository extension only
-  auditPlugin({
-    // Repository extension only
-    getUserId: () => currentUser?.id
+async function createReaders(db: Kysely<Database>) {
+  const schema = defineRLSSchema<Database>({
+    users: { policies: [filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] }))] }
   })
-])
-
-// DAL pattern: Gets query interceptors only
-import { createQuery } from '@kysera/dal'
-const getUsers = createQuery((ctx: DbContext<Database>) => ctx.db.selectFrom('users').selectAll().execute())
-// RLS and soft-delete filters automatically applied!
-const users = await getUsers(executor)
+  // Register each plugin once. Only repositories have lifecycle methods for writes.
+  const executor = await createExecutor(db, [
+    rlsPlugin({ schema }), softDeletePlugin(), timestampsPlugin(),
+    auditPlugin({ getUserId: () => String(rlsContext.getUserId()) })
+  ])
+  const orm = await createORM<Database>(executor, [])
+  const users = orm.createRepository(exec => createSimpleRepository(exec, 'users', row => row))
+  const query = createQuery((ctx: DbContext<Database>) => ctx.db.selectFrom('users').selectAll().execute())
+  return (userId: number, tenantId: number) =>
+    rlsContext.runAsync({ auth: { userId, tenantId, roles: [] } }, async () => ({
+      repository: await users.findAll(),
+      dal: await query(executor)
+    }))
+}
 ```
 
 **Key Points:**
@@ -574,7 +576,7 @@ await executor.transaction().execute(async trx => {
 | Package | Kysely | Node.js | Bun |
 | --- | --- | --- | --- |
 | All 13 libraries | `>=0.29.0` peer | `>=22` | `>=1.0` |
-| `@kysera/cli` 0.10.4 | `^0.29.10` runtime dependency | `>=22.18.0` | `>=1.0` |
+| `@kysera/cli` 0.10.5 | `^0.29.10` runtime dependency | `>=22.18.0` | `>=1.0` |
 
 The workspace uses Kysely 0.29.10. Zod `^4.3.6` is required by `@kysera/migrations` and optional for `@kysera/repository`. See [Node.js, Bun, and Deno](/docs/guides/runtimes) for the driver and runtime test matrix.
 

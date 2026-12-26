@@ -122,13 +122,14 @@ await db.transaction().execute(async trx => {
 
 ### Validation Strategy {#validation-strategy}
 
-<!-- doc-snippet: skip -->
-```typescript
-// Zod schemas for validation
-const CreateUserSchema = z.object({
-  email: z.string().email(),
-  name: z.string().min(1)
-})
+```typescript standalone
+import { z } from 'zod'
+import type { Generated, Selectable } from 'kysely'
+
+const CreateUserSchema = z.object({ email: z.email(), name: z.string().min(1) })
+type Input = z.infer<typeof CreateUserSchema>
+type UsersTable = Input & { id: Generated<number>; created_at: Generated<Date> }
+type User = Input & { id: number; createdAt: Date }
 
 // Row mapper for domain types
 const mapUserRow = (row: Selectable<UsersTable>): User => ({

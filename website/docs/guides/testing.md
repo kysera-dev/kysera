@@ -85,7 +85,7 @@ it('detects write skew under serializable', async () => {
 
 Create consistent test data with factories:
 
-```typescript
+```typescript standalone
 import { createFactory, createSequenceFactory, createMany } from '@kysera/testing'
 
 // createFactory value functions take NO arguments - they're re-invoked on each build
@@ -116,48 +116,49 @@ const users = createMany(sequencedUser, 10)
 
 Test services with dependency injection:
 
-<!-- doc-snippet: skip -->
-```typescript
+```typescript standalone
+import { expect, it } from 'vitest'
+import type { Kysely } from 'kysely'
+import { testInTransaction } from '@kysera/testing'
+import { createSimpleRepository, type Executor } from '@kysera/repository'
+
+interface CreateUserInput { email: string; name: string }
+interface Database {
+  users: CreateUserInput & { id: number }
+  profiles: { id: number; user_id: number }
+}
+
+function createRepositories(db: Executor<Database>) {
+  return {
+    users: createSimpleRepository<Database, 'users', Database['users']>(db, 'users', row => row),
+    profiles: createSimpleRepository<Database, 'profiles', Database['profiles']>(db, 'profiles', row => row)
+  }
+}
+
 class UserService {
-  constructor(private repos = createRepos(db)) {}
+  constructor(private repos: ReturnType<typeof createRepositories>) {}
 
-  async createUserWithProfile(data: CreateUserInput) {
-    // Use repository's transaction method
+  createUserWithProfile(data: CreateUserInput) {
     return this.repos.users.transaction(async trx => {
-      const user = await trx
-        .insertInto('users')
-        .values(data)
-        .returningAll()
-        .executeTakeFirstOrThrow()
-
-      await trx.insertInto('profiles').values({ userId: user.id }).execute()
-
+      const repos = createRepositories(trx)
+      const user = await repos.users.create(data)
+      await repos.profiles.create({ user_id: user.id })
       return user
     })
   }
 }
 
-describe('UserService', () => {
-  it('should create user with profile', async () => {
-    await testInTransaction(db, async trx => {
-      const service = new UserService(createRepos(trx))
-
-      const user = await service.createUserWithProfile({
-        email: 'test@example.com',
-        name: 'Test'
-      })
-
-      expect(user.id).toBeDefined()
-
-      const profile = await trx
-        .selectFrom('profiles')
-        .where('user_id', '=', user.id)
-        .executeTakeFirst()
-
+function testProfile(db: Kysely<Database>) {
+  it('creates a user and a profile together', async () => {
+    await testInTransaction<Database, void>(db, async trx => {
+      const service = new UserService(createRepositories(trx))
+      const user = await service.createUserWithProfile({ email: 'test@example.com', name: 'Test' })
+      const profile = await trx.selectFrom('profiles').select('id')
+        .where('user_id', '=', user.id).executeTakeFirst()
       expect(profile).toBeDefined()
     })
   })
-})
+}
 ```
 
 ## Testing Transactions {#testing-transactions}
@@ -186,7 +187,7 @@ it('should rollback on error', async () => {
 
 Test plugin behavior with soft delete:
 
-```typescript
+```typescript standalone
 import { it, expect } from 'vitest'
 import { testInTransaction } from '@kysera/testing'
 import { createORM, createSimpleRepository } from '@kysera/repository'
@@ -318,69 +319,41 @@ For unit-testing a plugin's `interceptQuery` against a mock query builder, `asse
 
 Kysera uses parameterized queries by default. Test that user input is safely handled:
 
-<!-- doc-snippet: skip -->
-```typescript
-import { sql } from 'kysely'
+```typescript standalone
+import type { Kysely } from 'kysely'
+import { it, expect } from 'vitest'
+import { testInTransaction } from '@kysera/testing'
 
-describe('SQL Injection Prevention', () => {
-  it('should safely handle malicious input in where clause', async () => {
+interface Database {
+  users: { email: string; name: string; created_at: Date }
+}
+
+const columns = ['email', 'name', 'created_at'] as const
+
+function sortColumn(input: string) {
+  const column = columns.find(value => value === input)
+  if (!column) throw new Error('Invalid sort column')
+  return column
+}
+
+function checkQueries(db: Kysely<Database>) {
+  it('binds values and allows only known identifiers', async () => {
     await testInTransaction(db, async trx => {
-      const repos = createRepos(trx)
+      const email = 'legit@example.com'
+      await trx.insertInto('users').values({ email, name: 'Legit', created_at: new Date() }).execute()
 
-      // Create test user
-      await repos.users.create({ email: 'legit@example.com', name: 'Legit User' })
+      const lookup = trx.selectFrom('users').selectAll()
+      expect(await lookup.where('email', '=', email).execute()).toHaveLength(1)
+      expect(await lookup.where('email', '=', "o'brien@example.com").execute()).toHaveLength(0)
 
-      // Attempt SQL injection
-      const maliciousEmail = "' OR '1'='1"
-
-      // Query builder uses parameterized queries - safe by default
-      const result = await trx
-        .selectFrom('users')
-        .selectAll()
-        .where('email', '=', maliciousEmail)
-        .execute()
-
-      // Should return empty (no match), not all users
-      expect(result).toHaveLength(0)
+      const column = sortColumn('email')
+      const row = await trx.selectFrom('users').select(column)
+        .where('email', '=', email).orderBy(column).executeTakeFirstOrThrow()
+      expect(row).toHaveProperty('email', email)
+      expect(() => sortColumn('unknown_column')).toThrow('Invalid sort column')
     })
   })
-
-  it('should safely handle user input in dynamic column names', async () => {
-    await testInTransaction(db, async trx => {
-      // Use sql.ref() for dynamic column names
-      const userColumn = 'email' // Could be from user input (after validation!)
-
-      const result = await trx
-        .selectFrom('users')
-        .select([sql.ref(userColumn)])
-        .limit(1)
-        .execute()
-
-      expect(result[0]).toHaveProperty('email')
-    })
-  })
-
-  it('should validate column names against allowlist', async () => {
-    const ALLOWED_COLUMNS = ['email', 'name', 'created_at'] as const
-
-    function getSortedUsers(sortBy: string) {
-      // Validate against allowlist before using
-      if (!ALLOWED_COLUMNS.includes(sortBy as any)) {
-        throw new Error('Invalid sort column')
-      }
-
-      return db.selectFrom('users').selectAll().orderBy(sql.ref(sortBy)).execute()
-    }
-
-    await testInTransaction(db, async trx => {
-      // Valid column - should work
-      await expect(getSortedUsers('email')).resolves.toBeDefined()
-
-      // Invalid column - should throw
-      await expect(getSortedUsers('DROP TABLE users')).rejects.toThrow('Invalid sort column')
-    })
-  })
-})
+}
 ```
 
 ## Database Cleanup Strategies {#database-cleanup-strategies}
@@ -460,7 +433,7 @@ describe('Integration', () => {
 
 ## Testing with Vitest {#testing-with-vitest}
 
-```typescript example
+```typescript example standalone
 // vitest.config.ts
 import { defineConfig } from 'vitest/config'
 
@@ -548,46 +521,29 @@ it('should validate input', async () => {
 
 Kysera's `parseDatabaseError()` converts raw driver errors into typed errors. It does **not** detect the dialect — the second parameter selects the parser and defaults to `'postgres'`:
 
-<!-- doc-snippet: skip -->
-```typescript
+```typescript standalone
+import type { Kysely } from 'kysely'
+import { it, expect } from 'vitest'
+import { testInTransaction } from '@kysera/testing'
 import { parseDatabaseError, UniqueConstraintError } from '@kysera/core'
 
-describe('Database Error Parsing', () => {
-  it('should parse unique constraint error', async () => {
+interface Database { users: { email: string; name: string } }
+
+function checkDuplicateEmail(
+  db: Kysely<Database>,
+  dialect: 'postgres' | 'mysql' | 'sqlite' | 'mssql'
+) {
+  it('classifies a unique constraint failure', async () => {
     await testInTransaction(db, async trx => {
-      const repos = createRepos(trx)
-
-      // Create first user
-      await repos.users.create({ email: 'test@example.com', name: 'Test' })
-
-      try {
-        // Attempt duplicate
-        await repos.users.create({ email: 'test@example.com', name: 'Test2' })
-        expect.unreachable('Should have thrown')
-      } catch (err) {
-        // Pass your database's dialect (defaults to 'postgres' when omitted)
-        const error = parseDatabaseError(err, 'postgres') // or 'mysql', 'sqlite', 'mssql'
-
-        expect(error).toBeInstanceOf(UniqueConstraintError)
-        if (error instanceof UniqueConstraintError) {
-          expect(error.constraint).toBeDefined()
-          expect(error.columns).toContain('email')
-          expect(error.table).toBe('users')
-        }
-      }
+      const row = { email: 'test@example.com', name: 'Test' }
+      const insert = () => trx.insertInto('users').values(row).execute()
+      await insert()
+      // Transform only the expected database rejection. A successful insert must fail the test.
+      const duplicate = insert().catch((cause: unknown) => {
+        throw parseDatabaseError(cause, dialect)
+      })
+      await expect(duplicate).rejects.toBeInstanceOf(UniqueConstraintError)
     })
   })
-
-  it('should work across different databases', async () => {
-    // Test with PostgreSQL
-    const pgDb = new Kysely({ dialect: new PostgresDialect({ pool }) })
-    // Test with MySQL
-    const mysqlDb = new Kysely({ dialect: new MysqlDialect({ pool }) })
-    // Test with SQLite
-    const sqliteDb = new Kysely({ dialect: new SqliteDialect({ database }) })
-
-    // parseDatabaseError works with all dialects
-    // Just pass the correct dialect name
-  })
-})
+}
 ```

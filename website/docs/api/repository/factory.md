@@ -142,8 +142,11 @@ The `schemas` property uses the `ValidationSchema` interface, not raw Zod types.
 
 ### Row Mapping {#row-mapping}
 
-<!-- doc-snippet: skip -->
-```typescript
+```typescript standalone
+import type { Generated, Kysely } from 'kysely'
+import { z } from 'zod'
+import { createRepositoryFactory, zodAdapter } from '@kysera/repository'
+
 interface UserRow {
   id: Generated<number>
   email: string
@@ -159,16 +162,22 @@ interface User {
   createdAt: Date
 }
 
-const userRepo = factory.create({
-  tableName: 'users',
-  mapRow: (row): User => ({
-    id: row.id,
-    email: row.email,
-    fullName: `${row.first_name} ${row.last_name}`,
-    createdAt: row.created_at
-  }),
-  schemas: { create: zodAdapter(CreateUserSchema) }
-})
+interface Database { users: UserRow }
+
+const input = z.object({ email: z.email(), first_name: z.string(), last_name: z.string() })
+
+function createUsers(db: Kysely<Database>) {
+  return createRepositoryFactory(db).create({
+    tableName: 'users',
+    mapRow: (row): User => ({
+      id: row.id,
+      email: row.email,
+      fullName: `${row.first_name} ${row.last_name}`,
+      createdAt: row.created_at
+    }),
+    schemas: { create: zodAdapter(input) }
+  })
+}
 ```
 
 ### Primary Key Configuration {#primary-key-configuration}
@@ -200,18 +209,32 @@ const userRepo = factory.create({
 
 Validation is configured per repository, not via environment variables:
 
-<!-- doc-snippet: skip -->
-```typescript
-const userRepo = factory.create({
-  tableName: 'users',
-  mapRow: row => row,
-  schemas: {
-    entity: zodAdapter(UserSchema), // used only when validateDbResults is on
-    create: zodAdapter(CreateUserSchema)
-  },
-  validationStrategy: 'strict', // input validation: 'strict' (default) | 'none'
-  validateDbResults: false // output validation; default: NODE_ENV === 'development'
-})
+```typescript standalone
+import { z } from 'zod'
+import { createRepositoryFactory, zodAdapter } from '@kysera/repository'
+import type { Kysely } from 'kysely'
+
+interface Database {
+  users: { id: number; email: string; name: string }
+}
+
+const CreateUserSchema = z.object({ email: z.email(), name: z.string().min(1) })
+
+const UserSchema = CreateUserSchema.extend({ id: z.number().int() })
+
+function createUsers(db: Kysely<Database>) {
+  const factory = createRepositoryFactory(db)
+  return factory.create({
+    tableName: 'users',
+    mapRow: row => row,
+    schemas: {
+      entity: zodAdapter(UserSchema),
+      create: zodAdapter(CreateUserSchema)
+    },
+    validationStrategy: 'strict',
+    validateDbResults: true
+  })
+}
 ```
 
 - `validationStrategy: 'none'` skips input validation in `create`/`update` (and bulk variants).
@@ -259,16 +282,30 @@ export type Repositories = ReturnType<typeof createRepositories>
 
 ### 3. Use in Services {#3-use-in-services}
 
-<!-- doc-snippet: skip -->
-```typescript
-class UserService {
-  constructor(private repos = createRepositories(db)) {}
+```typescript standalone
+import { createSimpleRepository, type Executor } from '@kysera/repository'
 
-  async createUserWithProfile(data: CreateUserInput) {
+interface CreateUserInput { email: string; name: string }
+interface Database {
+  users: CreateUserInput & { id: number }
+  profiles: { id: number; user_id: number }
+}
+
+function createRepositories(db: Executor<Database>) {
+  return {
+    users: createSimpleRepository<Database, 'users', Database['users']>(db, 'users', row => row),
+    profiles: createSimpleRepository<Database, 'profiles', Database['profiles']>(db, 'profiles', row => row)
+  }
+}
+
+class UserService {
+  constructor(private repos: ReturnType<typeof createRepositories>) {}
+
+  createUserWithProfile(data: CreateUserInput) {
     return this.repos.users.transaction(async trx => {
       const repos = createRepositories(trx)
       const user = await repos.users.create(data)
-      await repos.profiles.create({ userId: user.id })
+      await repos.profiles.create({ user_id: user.id })
       return user
     })
   }

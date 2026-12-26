@@ -297,8 +297,11 @@ interface QueryBuilderContext {
 
 ### Type-Safe Repository {#type-safe-repository}
 
-<!-- doc-snippet: skip -->
-```typescript
+```typescript standalone
+import { z } from 'zod'
+import type { Generated, Kysely, Selectable } from 'kysely'
+import { createRepositoryFactory, zodAdapter, type Repository, type CreateInput, type UpdateInput } from '@kysera/repository'
+
 interface UsersTable {
   id: Generated<number>
   email: string
@@ -314,12 +317,16 @@ type User = Selectable<UsersTable>
 type CreateUser = CreateInput<UsersTable>
 type UpdateUser = UpdateInput<UsersTable>
 
-const userRepo: Repository<User, Database, number> = factory.create({
-  tableName: 'users',
-  mapRow: (row): User => row,
-  schemas: {
-    create: zodAdapter(z.object({ email: z.string().email(), name: z.string() })),
-    update: zodAdapter(z.object({ email: z.string().email(), name: z.string() }).partial())
-  }
-})
+const input = z.object({ email: z.email(), name: z.string() })
+
+function userRepository(db: Kysely<Database>): Repository<User, Database, number> {
+  return createRepositoryFactory(db).create({
+    tableName: 'users',
+    mapRow: row => row,
+    schemas: {
+      create: zodAdapter<CreateUser>(input),
+      update: zodAdapter<UpdateUser>(input.partial())
+    }
+  })
+}
 ```

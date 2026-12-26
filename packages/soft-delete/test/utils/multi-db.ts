@@ -1,4 +1,4 @@
-import { testDatabaseEndpoint } from '../../../testing/src/detection.js'
+import { mysqlTestConnection, testDatabaseEndpoint } from '../../../testing/src/detection.js'
 import { Kysely, PostgresDialect, MysqlDialect, SqliteDialect, sql, type Generated } from 'kysely'
 import type { Dialect } from '@kysera/core'
 import { Pool } from 'pg'
@@ -35,12 +35,7 @@ export const DB_CONFIGS = {
     user: process.env['POSTGRES_USER'] ?? 'test',
     password: process.env['POSTGRES_PASSWORD'] ?? 'test'
   },
-  mysql: {
-    ...testDatabaseEndpoint('mysql'),
-    database: process.env['MYSQL_DATABASE'] ?? process.env['MYSQL_DB'] ?? 'kysera_test',
-    user: process.env['MYSQL_USER'] ?? 'test',
-    password: process.env['MYSQL_PASSWORD'] ?? 'test'
-  },
+  mysql: mysqlTestConnection(),
   sqlite: {
     filename: ':memory:'
   }

@@ -267,11 +267,11 @@ describePostgres(`paginate count: estimated (${explainAvailability(dbs.postgres)
     db = new Kysely<EstimateDB>({
       dialect: new PostgresDialect({
         pool: new Pool({
-          host: 'localhost',
-          port: parseInt(process.env['DB_PORT'] || '5432'),
-          database: 'kysera_test',
-          user: 'test',
-          password: 'test'
+          host: dbs.postgres.host,
+          port: dbs.postgres.port,
+          database: process.env['POSTGRES_DATABASE'] ?? process.env['POSTGRES_DB'] ?? 'kysera_test',
+          user: process.env['POSTGRES_USER'] ?? 'test',
+          password: process.env['POSTGRES_PASSWORD'] ?? 'test'
         })
       })
     })

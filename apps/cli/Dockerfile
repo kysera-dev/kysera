@@ -5,7 +5,7 @@ FROM ${NODE_IMAGE} AS build
 WORKDIR /build
 RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY package.json pnpm-lock.yaml ./
-ADD --checksum=sha256:ca82d7edd2cf3607fff3da75ff7e6f2491ddfe184282d7c71b2e6b0c1fd277c0 https://raw.githubusercontent.com/xec-sh/xec/e35983cf7c5ac9a5758e99f61207b5c2121bbdf6/.github/actions/setup-pnpm/setup.mjs /opt/setup-pnpm.mjs
+ADD --checksum=sha256:3f45ee719faa8b3542ae6763a6761ab1a5bc85173dfb695b544d7f693cbda201 https://raw.githubusercontent.com/xec-sh/xec/531abba3e3f0a9d22ec3702f99a928bff77634c7/.github/actions/setup-pnpm/setup.mjs /opt/setup-pnpm.mjs
 RUN node /opt/setup-pnpm.mjs --docker
 ENV PATH=/opt/manager/bin:$PATH \
     PNPM_CONFIG_HOME=/opt/manager \

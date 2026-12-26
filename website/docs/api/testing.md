@@ -165,7 +165,7 @@ recommended. The `tables` list is required for the `'delete'` and
 
 Create a generic test data factory.
 
-```typescript
+```typescript standalone
 import { createFactory } from '@kysera/testing'
 
 const createUser = createFactory({
@@ -196,7 +196,7 @@ const admins = createMany(createUser, 3, i => ({
 
 Factory with built-in sequence counter.
 
-```typescript
+```typescript standalone
 import { createSequenceFactory } from '@kysera/testing'
 
 const createUser = createSequenceFactory(seq => ({
@@ -235,7 +235,7 @@ beforeAll(async () => {
 
 Combine multiple seed functions.
 
-```typescript
+```typescript standalone
 import type { Kysely } from 'kysely'
 import { composeSeeders, seedDatabase, type SeedFunction } from '@kysera/testing'
 
@@ -310,7 +310,7 @@ expect(count).toBe(5)
 
 Assert that a row exists.
 
-```typescript
+```typescript standalone
 import { assertRowExists } from '@kysera/testing'
 import { z } from 'zod'
 import type { Kysely } from 'kysely'
@@ -377,7 +377,7 @@ await cleanDatabase(db, 'truncate', ['users'])
 
 ### 2. Define Factories Once {#2-define-factories-once}
 
-```typescript example
+```typescript example standalone
 import { createFactory } from '@kysera/testing'
 
 // factories.ts
@@ -561,53 +561,50 @@ pnpm add -D better-sqlite3
 
 Creates a structured test harness for plugin integration testing with setup, execute, verify, and teardown phases.
 
-<!-- doc-snippet: skip -->
-```typescript
-import { createPluginTestHarness, createMockPlugin } from '@kysera/testing'
+```typescript standalone
+import { createPluginTestHarness } from '@kysera/testing'
 import { softDeletePlugin } from '@kysera/soft-delete'
 import { timestampsPlugin } from '@kysera/timestamps'
+import { createORM, createSimpleRepository } from '@kysera/repository'
+import type { Generated } from 'kysely'
+import assert from 'node:assert/strict'
 
-const harness = createPluginTestHarness({
-  plugins: [softDeletePlugin(), timestampsPlugin()],
-  schema: `
-    CREATE TABLE posts (
-      id INTEGER PRIMARY KEY,
-      title TEXT,
-      deleted_at TEXT,
-      created_at TEXT,
-      updated_at TEXT
-    )
-  `,
-  seedData: async (executor) => {
-    await executor.insertInto('posts')
-      .values({ title: 'Seed Post' })
-      .execute()
+interface Database {
+  posts: {
+    id: Generated<number>
+    title: string
+    deleted_at: string | null
+    created_at: string | null
+    updated_at: string | null
+  }
+}
+
+const harness = createPluginTestHarness<Database>({
+  plugins: [softDeletePlugin(), timestampsPlugin({ setUpdatedAtOnInsert: true })],
+  schema: `CREATE TABLE posts (
+    id INTEGER PRIMARY KEY, title TEXT, deleted_at TEXT, created_at TEXT, updated_at TEXT
+  )`,
+  seedData: async executor => {
+    await executor.insertInto('posts').values({ title: 'Seed Post' }).execute()
   }
 })
 
-// Setup: creates in-memory DB, applies schema, runs seeds
-await harness.setup()
-
-// Execute: run test operations
-const result = await harness.execute(async (executor) => {
-  return executor.insertInto('posts')
-    .values({ title: 'Test Post' })
-    .returningAll()
-    .executeTakeFirst()
-})
-
-// Verify: run assertions
-harness.verify(result, (r) => {
-  expect(r.title).toBe('Test Post')
-  expect(r.created_at).toBeDefined()
-  expect(r.updated_at).toBeDefined()
-})
-
-// Access raw database if needed
-const db = harness.getDb()
-
-// Teardown: clean up resources
-await harness.teardown()
+try {
+  await harness.setup()
+  const post = await harness.execute(async executor => {
+    // Timestamps are added by repository extensions, not by raw insertInto().
+    const orm = await createORM<Database>(executor, [])
+    const posts = orm.createRepository(db => createSimpleRepository(db, 'posts', row => row))
+    return posts.create({ title: 'Test Post' })
+  })
+  harness.verify(post, row => {
+    assert.equal(row.title, 'Test Post')
+    assert.ok(row.created_at)
+    assert.ok(row.updated_at)
+  })
+} finally {
+  await harness.teardown()
+}
 ```
 
 **Harness Methods:**

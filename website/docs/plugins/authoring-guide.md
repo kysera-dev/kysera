@@ -21,43 +21,29 @@ Plugins can use both interception and method override together, providing flexib
 
 ## Plugin Interface {#plugin-interface}
 
-<!-- doc-snippet: skip -->
-```typescript
-import type { Plugin } from '@kysera/executor'
+Only `name` and `version` are required. Declare `dependencies` for plugins that must load first and `conflictsWith` for incompatible plugins. `onInit` receives the raw database. `extendRepository` can wrap repository methods. This plugin counts **builder creation** in both Repository and DAL, so even a query you never execute increments the counter.
 
-interface Plugin {
-  // Identity
-  readonly name: string // Unique plugin name (e.g., '@kysera/soft-delete')
-  readonly version: string // Semantic version
+```typescript standalone
+import type { Plugin, QueryBuilderContext } from '@kysera/executor'
 
-  // Dependencies and ordering
-  readonly dependencies?: readonly string[] // Plugins that must load first
-  readonly priority?: number // Higher = runs first (default: 0)
-  readonly conflictsWith?: readonly string[] // Incompatible plugins
-
-  // Lifecycle: Initialize plugin (called once during setup)
-  // Receives the RAW Kysely instance — queries here run without interception
-  onInit?<DB>(db: Kysely<DB>): Promise<void> | void
-
-  // Query interception: Works in both Repository and DAL patterns
-  // Applied to: selectFrom, insertInto, updateTable, deleteFrom, replaceInto, mergeInto
-  interceptQuery?<QB>(qb: QB, context: QueryBuilderContext): QB
-
-  // Repository extension: Repository pattern only
-  // Add/wrap methods after repository creation
-  extendRepository?<T extends object>(repo: T): T
-
-  // Lifecycle: Cleanup plugin (called when executor is destroyed)
-  onDestroy?(): Promise<void> | void
-}
-
-interface QueryBuilderContext {
-  readonly operation: 'select' | 'insert' | 'update' | 'delete' | 'replace' | 'merge'
-  readonly table: string // Base table name (alias and schema stripped)
-  readonly alias?: string // Table alias ('users as u' → 'u')
-  readonly tableExpression?: string // Original expression as written
-  readonly schema?: string // Set when withSchema() was called
-  readonly metadata: Record<string, unknown> // Plugin communication + app-seeded opt-outs
+function countQueries() {
+  const counts = new Map<QueryBuilderContext['operation'], number>()
+  const plugin = {
+    name: 'query-counts',
+    version: '1.0.0',
+    priority: 10, // higher priorities run first
+    onInit() {
+      counts.clear()
+    },
+    interceptQuery<QB>(builder: QB, { operation }: QueryBuilderContext): QB {
+      counts.set(operation, (counts.get(operation) ?? 0) + 1)
+      return builder
+    },
+    onDestroy() {
+      counts.clear()
+    }
+  } satisfies Plugin
+  return { plugin, counts }
 }
 ```
 
@@ -87,7 +73,7 @@ const INTERCEPTED_METHODS = [
 
 ### Step 1: Define Options {#step-1-define-options}
 
-```typescript example
+```typescript example standalone
 import type { KyseraLogger } from '@kysera/core'
 
 export interface MyPluginOptions {
@@ -99,7 +85,7 @@ export interface MyPluginOptions {
 
 ### Step 2: Create Plugin Factory {#step-2-create-plugin-factory}
 
-```typescript example
+```typescript example standalone
 // src/plugin.ts
 import { isRepositoryLike, type Plugin } from '@kysera/executor'
 import { silentLogger, type KyseraLogger } from '@kysera/core'
@@ -162,7 +148,7 @@ export type { MyPluginOptions } from './plugin'
 
 Modify queries before execution. Works in **both Repository and DAL patterns**:
 
-```typescript
+```typescript standalone
 import type { Plugin } from '@kysera/executor'
 import { softDeletePlugin } from '@kysera/soft-delete'
 
@@ -197,7 +183,7 @@ function loggedFilter(): Plugin {
 
 Add or replace repository methods (Repository pattern only):
 
-```typescript
+```typescript standalone
 import { isRepositoryLike, type Plugin } from '@kysera/executor'
 
 // Wrap findAll so that the original mapping and query filters still run.
@@ -225,7 +211,7 @@ const listMetrics: Plugin = {
 
 Extension methods sometimes need to see rows their own plugin normally hides — `findWithDeleted()` must skip the soft-delete filter, for example. Do **not** bypass the executor for this. Derive a metadata-scoped executor with `withPluginMetadata` and make your interceptor honor the flag:
 
-```typescript
+```typescript standalone
 import { withPluginMetadata, type KyseraExecutor } from '@kysera/executor'
 
 interface Database {
@@ -316,7 +302,7 @@ export type SoftDeleteRepository<T, DB> = Repository<T, DB> & SoftDeleteMethods<
 
 ### Export Options Schema {#export-options-schema}
 
-```typescript example
+```typescript example standalone
 import { z } from 'zod'
 
 export const SoftDeleteOptionsSchema = z.object({
@@ -414,7 +400,7 @@ export const myPlugin = (): Plugin => ({
 
 ### 3. Handle Errors Gracefully {#3-handle-errors-gracefully}
 
-```typescript
+```typescript standalone
 import { isRepositoryLike, type Plugin } from '@kysera/executor'
 
 const descriptions: Plugin = {
@@ -429,7 +415,7 @@ const descriptions: Plugin = {
 
 ### 4. Support Configuration {#4-support-configuration}
 
-```typescript example
+```typescript example standalone
 import type { Plugin } from '@kysera/executor'
 
 interface MyPluginOptions { enabled?: boolean }
@@ -448,7 +434,7 @@ function myPlugin({ enabled = true }: MyPluginOptions = {}): Plugin {
 
 ### 5. Use Logging {#5-use-logging}
 
-```typescript example
+```typescript example standalone
 import type { Plugin } from '@kysera/executor'
 import { silentLogger, type KyseraLogger } from '@kysera/core'
 
@@ -504,7 +490,7 @@ export const myPlugin = (): Plugin => ({
 
 This plugin caches public string values by explicit key. Register the returned object with `createExecutor`, then use its `get`, `set` and `invalidate` methods around reads and writes. Keep private query results out of this shared cache. `destroyExecutor` stops the cleanup timer and clears the entries.
 
-```typescript example
+```typescript example standalone
 import type { Plugin } from '@kysera/executor'
 import { z } from 'zod'
 
@@ -570,7 +556,7 @@ function cachePlugin(options: CachePluginOptions = {}) {
 2. **interceptQuery/extendRepository**: Implement plugin functionality
 3. **onDestroy**: Clean up resources to prevent memory leaks
 
-```typescript example
+```typescript example standalone
 import type { Plugin } from '@kysera/executor'
 
 interface Resource {

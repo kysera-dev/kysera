@@ -106,7 +106,7 @@ interface QueryMetrics {
 
 Advanced profiler for detailed performance analysis.
 
-```typescript
+```typescript standalone
 import { QueryProfiler } from '@kysera/debug'
 
 const profiler = new QueryProfiler({ maxQueries: 500 })
@@ -176,7 +176,7 @@ interface ProfilerSummary {
 
 The fixed-size ring buffer backing metrics storage is exported for standalone use. When full, the oldest entry is overwritten.
 
-```typescript
+```typescript standalone
 import { CircularBuffer } from '@kysera/debug'
 
 const buffer = new CircularBuffer<number>(3)
@@ -216,7 +216,7 @@ The constructor throws if `maxSize` is not a positive integer.
 
 Format SQL with newlines before major keywords.
 
-```typescript
+```typescript standalone
 import { formatSQL } from '@kysera/debug'
 
 const sql = 'SELECT id, name FROM users WHERE active = true ORDER BY name'
@@ -231,7 +231,7 @@ console.log(formatSQL(sql))
 
 Format SQL with indentation for nested queries.
 
-```typescript
+```typescript standalone
 import { formatSQLPretty } from '@kysera/debug'
 
 const sql = 'SELECT * FROM users WHERE id IN (SELECT user_id FROM orders)'
@@ -242,7 +242,7 @@ console.log(formatSQLPretty(sql, 2)) // 2 spaces indent
 
 Remove unnecessary whitespace.
 
-```typescript
+```typescript standalone
 import { minifySQL } from '@kysera/debug'
 
 const sql = `
@@ -257,7 +257,7 @@ console.log(minifySQL(sql))
 
 Highlight SQL keywords with ANSI color codes for terminal.
 
-```typescript
+```typescript standalone
 import { highlightSQL } from '@kysera/debug'
 
 console.log(highlightSQL('SELECT * FROM users'))

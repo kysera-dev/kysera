@@ -60,7 +60,7 @@ interface Migration {
 
 ### Example {#example}
 
-```typescript
+```typescript standalone
 import { createMigration } from '@kysera/migrations'
 import { sql } from 'kysely'
 

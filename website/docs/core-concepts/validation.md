@@ -44,27 +44,22 @@ await userRepo.create({
 
 Database results can optionally be validated:
 
-<!-- doc-snippet: skip -->
-```typescript
-import { zodAdapter } from '@kysera/repository'
+```typescript standalone
+import { z } from 'zod'
+import type { Kysely } from 'kysely'
+import { createRepositoryFactory, zodAdapter } from '@kysera/repository'
 
-const UserSchema = z.object({
-  id: z.number(),
-  email: z.string().email(),
-  name: z.string(),
-  created_at: z.date(),
-  updated_at: z.date().nullable()
-})
+const create = z.object({ email: z.email(), name: z.string() })
+const entity = create.extend({ id: z.number(), created_at: z.date(), updated_at: z.date().nullable() })
+interface Database { users: z.infer<typeof entity> }
 
-const userRepo = factory.create({
-  tableName: 'users',
-  mapRow: row => row,
-  schemas: {
-    entity: zodAdapter(UserSchema), // Optional - validates DB results
-    create: zodAdapter(CreateUserSchema)
-  }
-  // Output validation controlled via validateDbResults (default: NODE_ENV === 'development')
-})
+function createUsers(db: Kysely<Database>) {
+  return createRepositoryFactory(db).create({
+    tableName: 'users',
+    mapRow: row => row,
+    schemas: { entity: zodAdapter(entity), create: zodAdapter(create) }
+  })
+}
 ```
 
 ## Validation Modes {#validation-modes}
@@ -92,7 +87,7 @@ When the variable is not set, the mode falls back to `NODE_ENV` (`development` w
 
 ### Using getValidationMode {#using-getvalidationmode}
 
-```typescript
+```typescript standalone
 import { getValidationMode, shouldValidate } from '@kysera/repository'
 
 // Get current mode

@@ -419,7 +419,7 @@ The plugin works seamlessly with `@kysera/dal` through the unified executor laye
 
 ### Setup with DAL {#setup-with-dal}
 
-```typescript
+```typescript standalone
 import { createQuery, createContext, type DbContext } from '@kysera/dal'
 import { createExecutor } from '@kysera/executor'
 import { softDeletePlugin } from '@kysera/soft-delete'
@@ -483,36 +483,35 @@ leak. Use `withPluginMetadata()` for scoped opt-outs.
 
 Combine Repository (writes) and DAL (reads) with shared plugins:
 
-<!-- doc-snippet: skip -->
-```typescript
-import { createORM } from '@kysera/repository'
-import { createQuery, createContext } from '@kysera/dal'
+```typescript standalone
+import { createORM, createSimpleRepository } from '@kysera/repository'
+import { createQuery, type DbContext } from '@kysera/dal'
 import { softDeletePlugin } from '@kysera/soft-delete'
+import type { Kysely } from 'kysely'
 
-const orm = await createORM(db, [softDeletePlugin()])
+interface Database {
+  users: { id: number; email: string; name: string; deleted_at: Date | null }
+  posts: { id: number; user_id: number; deleted_at: Date | null }
+}
 
-// Repository for writes
-const userRepo = orm.createRepository(createUserRepository)
-
-// DAL for complex reads
-const getDashboardStats = createQuery((ctx: DbContext<Database>, userId: string) =>
-  ctx.db
-    .selectFrom('users')
-    .leftJoin('posts', 'users.id', 'posts.user_id')
-    .where('users.id', '=', userId)
-    .select(['users.id', 'users.name', sql<number>`count(posts.id)`.as('post_count')])
-    .groupBy('users.id')
-    .executeTakeFirst()
+const stats = createQuery((ctx: DbContext<Database>, id: number) =>
+  ctx.db.selectFrom('users')
+    .leftJoin('posts', join => join.onRef('users.id', '=', 'posts.user_id').on('posts.deleted_at', 'is', null))
+    .where('users.id', '=', id)
+    .select(['users.id', 'users.name'])
+    .select(eb => eb.fn.count('posts.id').as('post_count'))
+    .groupBy(['users.id', 'users.name'])
+    .executeTakeFirstOrThrow()
 )
 
-// Use together in transaction (same plugins!)
-await orm.transaction(async ctx => {
-  const txUsers = userRepo.withTransaction(ctx.db as import('kysely').Transaction<Database>)
-  const user = await txUsers.create({ email: 'alice@example.com', name: 'Alice' })
-
-  // DAL read - both respect soft-delete plugin
-  const stats = await getDashboardStats(ctx, user.id)
-})
+async function register(db: Kysely<Database>, email: string, name: string) {
+  const orm = await createORM(db, [softDeletePlugin()])
+  const users = orm.createRepository(exec => createSimpleRepository(exec, 'users', row => row))
+  return users.transaction(async trx => {
+    const user = await users.withTransaction(trx).create({ email, name })
+    return { user, stats: await stats(trx, user.id) }
+  })
+}
 ```
 
 ## Automatic Query Filtering {#automatic-query-filtering}
@@ -540,7 +539,7 @@ The plugin uses `interceptQuery()` from the `@kysera/executor` Plugin interface:
 // Simplified plugin implementation
 {
   name: '@kysera/soft-delete',
-  version: '0.10.4', // injected from package.json at build time
+  version: '0.10.5', // injected from package.json at build time
 
   interceptQuery<QB>(qb: QB, context: QueryBuilderContext): QB {
     // Filter SELECT/UPDATE/DELETE when not explicitly including deleted
@@ -597,7 +596,7 @@ Soft delete operations respect ACID properties and work correctly with transacti
 
 ### Repository Pattern Transactions {#repository-pattern-transactions}
 
-```typescript
+```typescript standalone
 import { createORM, createSimpleRepository } from '@kysera/repository'
 import { softDeletePlugin, type SoftDeleteMethods } from '@kysera/soft-delete'
 import type { Kysely } from 'kysely'
@@ -635,19 +634,28 @@ await withTransaction(executor, async txCtx => {
 
 For related entities, manually implement cascade soft delete:
 
-<!-- doc-snippet: skip -->
-```typescript
-await db.transaction().execute(async trx => {
-  const repos = createRepositories(trx)
-  const userId = 123
+```typescript standalone
+import type { Kysely } from 'kysely'
+import { createORM, createSimpleRepository } from '@kysera/repository'
+import { softDeletePlugin, type SoftDeleteMethods } from '@kysera/soft-delete'
 
-  // First, soft delete child records
-  const userPosts = await repos.posts.find({ where: { user_id: userId } })
-  await repos.posts.softDeleteMany(userPosts.map(p => p.id))
+interface Database {
+  users: { id: number; deleted_at: Date | null }
+  posts: { id: number; user_id: number; deleted_at: Date | null }
+}
 
-  // Then, soft delete parent
-  await repos.users.softDelete(userId)
-})
+function archiveUser(db: Kysely<Database>, userId: number) {
+  return db.transaction().execute(async trx => {
+    const orm = await createORM<Database>(trx, [softDeletePlugin()])
+    const users = orm.createRepository(exec => createSimpleRepository(exec, 'users', row => row))
+    const posts = orm.createRepository(exec => createSimpleRepository(exec, 'posts', row => row))
+    const children = posts as typeof posts & SoftDeleteMethods<Database['posts']>
+    const parent = users as typeof users & SoftDeleteMethods<Database['users']>
+    const active = await children.find({ where: { user_id: userId } })
+    if (active.length) await children.softDeleteMany(active.map(post => post.id))
+    return parent.softDelete(userId)
+  })
+}
 ```
 
 ## withPluginMetadata() - Scoped Opt-Out {#withpluginmetadata---scoped-opt-out}
@@ -657,25 +665,26 @@ Extension methods that must reach soft-deleted rows (`restore()`,
 with `withPluginMetadata()` from `@kysera/executor`. Only the soft-delete
 filter reacts to the metadata; every other plugin stays active:
 
-<!-- doc-snippet: skip -->
-```typescript
-import { withPluginMetadata } from '@kysera/executor'
+```typescript standalone
+import { withPluginMetadata, type KyseraExecutor } from '@kysera/executor'
+import { createQuery, type DbContext } from '@kysera/dal'
 
-// In repository extension methods (actual plugin implementation)
-const withDeletedDb = withPluginMetadata(baseRepo.executor, { includeDeleted: true })
-
-const extendedRepo = {
-  async findAllWithDeleted(): Promise<T[]> {
-    return await withDeletedDb.selectFrom(baseRepo.tableName).selectAll().execute()
-  }
+interface Database {
+  users: { id: number; email: string; deleted_at: Date | null }
 }
 
-// In DAL queries
-const withDeleted = withPluginMetadata(executor, { includeDeleted: true })
-const getAllUsersIncludingDeleted = createQuery((ctx: DbContext<Database>) =>
-  ctx.db.selectFrom('users').selectAll().execute()
-)
-const allUsers = await getAllUsersIncludingDeleted(withDeleted)
+const list = createQuery((ctx: DbContext<Database>) => ctx.db.selectFrom('users').selectAll().execute())
+
+function createReaders(executor: KyseraExecutor<Database>) {
+  const withDeleted = withPluginMetadata<Database>(executor, { includeDeleted: true })
+  return {
+    active: () => list(executor),
+    // Both reads still pass through every other interceptor, including RLS.
+    includingDeleted: () => list(withDeleted),
+    findWithDeleted: (id: number) =>
+      withDeleted.selectFrom('users').where('id', '=', id).selectAll().executeTakeFirst()
+  }
+}
 ```
 
 :::warning{title="Why not getRawDb()?"}
@@ -784,18 +793,28 @@ interface UsersTable {
 
 ### 2. Handle Cascade Delete {#2-handle-cascade-delete}
 
-<!-- doc-snippet: skip -->
-```typescript
-await db.transaction().execute(async trx => {
-  const repos = createRepos(trx)
+```typescript standalone
+import type { Kysely } from 'kysely'
+import { createORM, createSimpleRepository } from '@kysera/repository'
+import { softDeletePlugin, type SoftDeleteMethods } from '@kysera/soft-delete'
 
-  // Soft delete children first
-  const posts = await repos.posts.find({ where: { user_id: userId } })
-  await repos.posts.softDeleteMany(posts.map(p => p.id))
+interface Database {
+  users: { id: number; deleted_at: Date | null }
+  posts: { id: number; user_id: number; deleted_at: Date | null }
+}
 
-  // Then soft delete parent
-  await repos.users.softDelete(userId)
-})
+function archiveUser(db: Kysely<Database>, userId: number) {
+  return db.transaction().execute(async trx => {
+    const orm = await createORM<Database>(trx, [softDeletePlugin()])
+    const users = orm.createRepository(exec => createSimpleRepository(exec, 'users', row => row))
+    const posts = orm.createRepository(exec => createSimpleRepository(exec, 'posts', row => row))
+    const children = posts as typeof posts & SoftDeleteMethods<Database['posts']>
+    const parent = users as typeof users & SoftDeleteMethods<Database['users']>
+    const active = await children.find({ where: { user_id: userId } })
+    if (active.length) await children.softDeleteMany(active.map(post => post.id))
+    return parent.softDelete(userId)
+  })
+}
 ```
 
 ### 3. Clean Up Old Records {#3-clean-up-old-records}
@@ -850,44 +869,40 @@ try {
 
 ### Repository Pattern Example {#repository-pattern-example}
 
-<!-- doc-snippet: skip -->
-```typescript
-import { createORM, createRepositoryFactory } from '@kysera/repository'
-import { softDeletePlugin } from '@kysera/soft-delete'
+```typescript standalone
+import { createORM } from '@kysera/repository'
+import { softDeletePlugin, type SoftDeleteMethods } from '@kysera/soft-delete'
 import { z } from 'zod'
+import { createRepositoryFactory, zodAdapter } from '@kysera/repository'
+import type { Kysely } from 'kysely'
 
-const orm = await createORM(db, [softDeletePlugin({ deletedAtColumn: 'deleted_at' })])
+interface Database {
+  users: { id: number; email: string; name: string; deleted_at: Date | null }
+}
 
-const userRepo = orm.createRepository(executor => {
-  const factory = createRepositoryFactory(executor)
-  return factory.create({
+const CreateUserSchema = z.object({ email: z.email(), name: z.string().min(1) })
+
+async function userRepository(db: Kysely<Database>) {
+  const orm = await createORM(db, [softDeletePlugin()])
+  const base = orm.createRepository(exec => createRepositoryFactory(exec).create({
     tableName: 'users',
-    mapRow: row => ({
-      id: row.id,
-      email: row.email,
-      name: row.name,
-      deletedAt: row.deleted_at
-    }),
+    mapRow: row => row,
     schemas: {
-      create: z.object({
-        email: z.string().email(),
-        name: z.string()
-      })
+      create: zodAdapter(CreateUserSchema),
+      update: zodAdapter(CreateUserSchema.partial())
     }
-  })
-})
+  }))
+  return base as typeof base & SoftDeleteMethods<Database['users']>
+}
 
-// Soft delete
-await userRepo.softDelete(userId)
-
-// Restore
-await userRepo.restore(userId)
-
-// Find all (excludes deleted)
-const activeUsers = await userRepo.findAll()
-
-// Find all including deleted
-const allUsers = await userRepo.findAllWithDeleted()
+async function compare(db: Kysely<Database>, id: number) {
+  const users = await userRepository(db)
+  await users.softDelete(id)
+  const active = await users.findAll()
+  const includingDeleted = await users.findAllWithDeleted()
+  await users.restore(id)
+  return { active, includingDeleted }
+}
 ```
 
 ### DAL Pattern Example {#dal-pattern-example}
@@ -915,32 +930,35 @@ const allUsers = await getAllUsers(withDeleted) // Includes soft-deleted
 
 ### CQRS-lite Example {#cqrs-lite-example}
 
-<!-- doc-snippet: skip -->
-```typescript
-import { createORM } from '@kysera/repository'
-import { createQuery } from '@kysera/dal'
+```typescript standalone
+import { createORM, createSimpleRepository } from '@kysera/repository'
+import { createQuery, type DbContext } from '@kysera/dal'
 import { softDeletePlugin } from '@kysera/soft-delete'
+import type { Kysely } from 'kysely'
 
-const orm = await createORM(db, [softDeletePlugin()])
+interface Database {
+  users: { id: number; email: string; name: string; deleted_at: Date | null }
+  posts: { id: number; user_id: number; deleted_at: Date | null }
+}
 
-const getDashboardStats = createQuery((ctx: DbContext<Database>, userId: string) =>
-  ctx.db
-    .selectFrom('users')
-    .leftJoin('posts', 'users.id', 'posts.user_id')
-    .where('users.id', '=', userId)
-    .select(['users.id', 'users.name', sql<number>`count(posts.id)`.as('post_count')])
-    .groupBy('users.id')
-    .executeTakeFirst()
+const stats = createQuery((ctx: DbContext<Database>, id: number) =>
+  ctx.db.selectFrom('users')
+    .leftJoin('posts', join => join.onRef('users.id', '=', 'posts.user_id').on('posts.deleted_at', 'is', null))
+    .where('users.id', '=', id)
+    .select(['users.id', 'users.name'])
+    .select(eb => eb.fn.count('posts.id').as('post_count'))
+    .groupBy(['users.id', 'users.name'])
+    .executeTakeFirstOrThrow()
 )
 
-await orm.transaction(async ctx => {
-  const userRepo = orm.createRepository(createUserRepository)
-    .withTransaction(ctx.db as import('kysely').Transaction<Database>)
-  const user = await userRepo.create({ name: 'Alice' })
-
-  // DAL for complex reads (same transaction, same plugins)
-  const stats = await getDashboardStats(ctx, user.id)
-})
+async function rename(db: Kysely<Database>, id: number, name: string) {
+  const orm = await createORM(db, [softDeletePlugin()])
+  const users = orm.createRepository(exec => createSimpleRepository(exec, 'users', row => row))
+  return users.transaction(async trx => {
+    const user = await users.withTransaction(trx).update(id, { name })
+    return { user, stats: await stats(trx, user.id) }
+  })
+}
 ```
 
 ## See Also {#see-also}

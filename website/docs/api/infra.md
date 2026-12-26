@@ -164,7 +164,7 @@ monitor.destroy() // Alias for stop() with explicit destruction semantics
 
 `getMetrics` aggregates real query statistics from a database wrapped with `withDebug()` from `@kysera/debug`:
 
-```typescript
+```typescript standalone
 import { withDebug } from '@kysera/debug'
 import { getMetrics, hasDatabaseMetrics, type MetricsPool } from '@kysera/infra'
 import type { Kysely } from 'kysely'
@@ -263,7 +263,7 @@ transactions deadlock — the database aborts one of them and expects the
 callback in a **fresh transaction** per attempt, so aborted attempts leave no
 partial writes and retries see current data:
 
-```typescript
+```typescript standalone
 import type { Kysely, Transaction } from 'kysely'
 import { withTransactionRetry } from '@kysera/infra'
 
@@ -478,7 +478,7 @@ therefore comes from the **driver's** destroy, not from Kysera:
 The pattern for a clean drain is: **stop intake → await in-flight work →
 shut down the pool**:
 
-```typescript
+```typescript standalone
 import { gracefulShutdown } from '@kysera/infra'
 import type { Kysely } from 'kysely'
 import type { Server } from 'node:http'

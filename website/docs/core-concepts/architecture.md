@@ -174,10 +174,19 @@ Two edges deserve a note: `@kysera/core` lists `@kysera/executor` as a dependenc
 
 The factory pattern enables clean dependency injection:
 
-<!-- doc-snippet: skip -->
-```typescript example
+```typescript standalone
+import { createSimpleRepository, type Executor } from '@kysera/repository'
+import type { Generated, Selectable } from 'kysely'
+
+interface CreateUserInput { email: string; name: string }
+interface Database {
+  users: CreateUserInput & { id: Generated<number> }
+  posts: { id: number; user_id: number; title: string }
+}
+type User = Selectable<Database['users']>
+
 // Factory function - creates repository with injected executor
-export function createUserRepository(executor: Executor<Database>) {
+function createUserRepository(executor: Executor<Database>) {
   return {
     async findById(id: number): Promise<User | null> {
       const row = await executor
@@ -194,10 +203,10 @@ export function createUserRepository(executor: Executor<Database>) {
 }
 
 // Factory of factories - creates all repositories
-export function createRepositories(executor: Executor<Database>) {
+function createRepositories(executor: Executor<Database>) {
   return {
     users: createUserRepository(executor),
-    posts: createPostRepository(executor)
+    posts: createSimpleRepository<Database, 'posts', Database['posts']>(executor, 'posts', row => row)
   } as const
 }
 ```

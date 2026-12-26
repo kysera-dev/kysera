@@ -328,7 +328,7 @@ console.log(adapter.defaultSchema)      // 'public'
 
 Create a new adapter instance with custom options.
 
-```typescript
+```typescript standalone
 import { createDialectAdapter } from '@kysera/dialects'
 
 // Example - custom default schema
@@ -371,7 +371,7 @@ const adapter = createDialectAdapter(config.dialect, config.options)
 
 Parse database connection URL into configuration object.
 
-```typescript
+```typescript standalone
 import { parseConnectionUrl } from '@kysera/dialects'
 
 // Examples
@@ -386,7 +386,7 @@ const config2 = parseConnectionUrl('mysql://localhost/testdb')
 
 Build connection URL from configuration object.
 
-```typescript
+```typescript standalone
 import { buildConnectionUrl } from '@kysera/dialects'
 
 // Examples
@@ -421,7 +421,7 @@ Utilities for managing schema-per-tenant multi-tenancy patterns.
 
 Generates a tenant schema name from a tenant ID.
 
-```typescript
+```typescript standalone
 import { getTenantSchemaName } from '@kysera/dialects'
 
 // Examples
@@ -436,7 +436,7 @@ getTenantSchemaName('corp', { prefix: 'org_' })   // 'org_corp'
 
 Extracts tenant ID from a tenant schema name.
 
-```typescript
+```typescript standalone
 import { parseTenantSchemaName } from '@kysera/dialects'
 
 // Examples
@@ -450,7 +450,7 @@ parseTenantSchemaName('org_corp', { prefix: 'org_' })     // 'corp'
 
 Checks if a schema name matches the tenant schema pattern.
 
-```typescript
+```typescript standalone
 import { isTenantSchema } from '@kysera/dialects'
 
 // Examples
@@ -504,7 +504,7 @@ Utilities for detecting and handling database constraint errors.
 
 Extracts and normalizes error information from a database error.
 
-```typescript
+```typescript standalone
 import { extractErrorInfo } from '@kysera/dialects'
 
 const error = Object.assign(new Error('Unique constraint violation'), { code: '23505' })
@@ -530,7 +530,7 @@ interface ExtractedErrorInfo {
 
 Creates a custom error matcher function.
 
-```typescript
+```typescript standalone
 import { createErrorMatcher } from '@kysera/dialects'
 
 // Example - create a unique constraint matcher
@@ -559,7 +559,7 @@ interface ErrorMatcherConfig {
 
 Pre-built error matchers for all dialects:
 
-```typescript
+```typescript standalone
 import { errorMatchers } from '@kysera/dialects'
 
 function classify(dialect: keyof typeof errorMatchers, error: unknown) {
@@ -603,7 +603,7 @@ try {
 
 Resolves schema name with validation.
 
-```typescript
+```typescript standalone
 import { resolveSchema } from '@kysera/dialects'
 
 // Examples
@@ -618,7 +618,7 @@ resolveSchema('public')                      // 'public'
 
 Creates a qualified table name with schema prefix.
 
-```typescript
+```typescript standalone
 import { qualifyTableName, escapeIdentifier } from '@kysera/dialects'
 
 qualifyTableName('auth', 'users', id => escapeIdentifier(id, 'postgres'))
@@ -632,7 +632,7 @@ qualifyTableName('app', 'users', id => escapeIdentifier(id, 'mysql'))
 
 Validates a SQL identifier (table name, column name, schema name).
 
-```typescript
+```typescript standalone
 import { validateIdentifier } from '@kysera/dialects'
 
 // Examples
@@ -676,7 +676,7 @@ interface PostgresAdapterOptions extends DialectAdapterOptions {
 
 ### Creating an Adapter {#creating-an-adapter}
 
-```typescript
+```typescript standalone
 import { consoleLogger } from '@kysera/core'
 import { createPostgresAdapter } from '@kysera/dialects'
 
@@ -897,7 +897,7 @@ In MySQL, "schema" and "database" are synonymous. The `schema` option maps to th
 
 ### Creating an Adapter {#creating-an-adapter-1}
 
-```typescript
+```typescript standalone
 import { createMySQLAdapter } from '@kysera/dialects'
 
 // Default (current database)
@@ -939,7 +939,7 @@ The `defaultSchema` is `'main'`. A non-`'main'` schema passed via SchemaOptions 
 
 ### Creating an Adapter {#creating-an-adapter-2}
 
-```typescript
+```typescript standalone
 import { createSQLiteAdapter } from '@kysera/dialects'
 
 const adapter = createSQLiteAdapter()
@@ -975,7 +975,7 @@ Supports SQL Server 2017+, Azure SQL Database, and Azure SQL Edge.
 
 ### Creating an Adapter {#creating-an-adapter-3}
 
-```typescript
+```typescript standalone
 import { createMSSQLAdapter } from '@kysera/dialects'
 
 // Default (dbo schema)
@@ -1316,7 +1316,7 @@ async function monitorDatabase(db: Kysely<any>) {
 
 Works on Node.js >=22, Bun >=1.0, and Deno (experimental):
 
-```typescript
+```typescript standalone
 import { getAdapter } from '@kysera/dialects'
 import { Pool } from 'pg'
 import Database from 'better-sqlite3'

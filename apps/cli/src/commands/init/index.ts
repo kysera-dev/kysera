@@ -611,6 +611,16 @@ function generateProjectFiles(projectPath: string, config: ProjectConfig): strin
   return [...files.keys()]
 }
 
+// Use the same trust settings for CLI migrations and application queries.
+function mysqlTrust(indent: string): string {
+  return [
+    "ssl: process.env.MYSQL_TRANSPORT === 'pinned' && process.env.MYSQL_SERVER_PUBLIC_KEY && !process.env.MYSQL_SSL_CA",
+    '  ? undefined',
+    '  : { ca: process.env.MYSQL_SSL_CA, rejectUnauthorized: true, verifyIdentity: true },',
+    'serverPublicKey: process.env.MYSQL_SERVER_PUBLIC_KEY'
+  ].join('\n' + indent)
+}
+
 function generateConfigFiles(write: WriteProjectFile, config: ProjectConfig): void {
   const configFile = config.typescript ? 'kysera.config.ts' : 'kysera.config.js'
   let databaseConfig = ''
@@ -637,7 +647,8 @@ function generateConfigFiles(write: WriteProjectFile, config: ProjectConfig): vo
     port: Number(process.env.DB_PORT) || 3306,
     database: process.env.DB_NAME || '${config.name}',
     user: process.env.DB_USER || 'root',
-    password: process.env.DB_PASSWORD || ''
+    password: process.env.DB_PASSWORD || '',
+    ${mysqlTrust('    ')}
   },`
   }
 
@@ -731,7 +742,11 @@ ${
 DB_PORT=3306
 DB_NAME=${config.name}
 DB_USER=root
-DB_PASSWORD=`
+DB_PASSWORD=
+# TLS verifies the server using system trust by default. For a private CA,
+# provide its PEM contents in MYSQL_SSL_CA. On an isolated non-TLS network,
+# set MYSQL_TRANSPORT=pinned and supply MYSQL_SERVER_PUBLIC_KEY in PEM format.
+# A public key does not encrypt queries. Keep TLS for production.`
     : ''
 }
 ${config.database === 'sqlite' ? `DB_FILE=./database.sqlite` : ''}
@@ -836,7 +851,8 @@ export const db = new ${config.typescript ? 'Kysely<Database>' : 'Kysely'}({
       port: Number(process.env.DB_PORT) || 3306,
       database: process.env.DB_NAME || '${config.name}',
       user: process.env.DB_USER || 'root',
-      password: process.env.DB_PASSWORD || ''
+      password: process.env.DB_PASSWORD || '',
+      ${mysqlTrust('      ')}
     })
   })`
         : `new SqliteDialect({

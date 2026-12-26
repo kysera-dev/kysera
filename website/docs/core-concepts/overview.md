@@ -278,19 +278,29 @@ Kysera uses a smart validation strategy for optimal performance:
 - **Input validation**: Always enabled (validates user data)
 - **Output validation**: Configurable (development vs production)
 
-<!-- doc-snippet: skip -->
-```typescript
-import { zodAdapter } from '@kysera/repository'
+```typescript standalone
+import { z } from 'zod'
+import { createRepositoryFactory, zodAdapter } from '@kysera/repository'
+import type { Kysely } from 'kysely'
 
-const userRepo = factory.create({
-  tableName: 'users',
-  mapRow: row => row,
-  schemas: {
-    create: zodAdapter(CreateUserSchema), // Always validated
-    entity: zodAdapter(UserSchema) // Optional - validates DB results
-  }
-  // Output validation controlled via validateDbResults (default: NODE_ENV === 'development')
-})
+interface Database {
+  users: { id: number; email: string; name: string }
+}
+
+const CreateUserSchema = z.object({ email: z.email(), name: z.string().min(1) })
+const UserSchema = CreateUserSchema.extend({ id: z.number().int() })
+
+function createUsers(db: Kysely<Database>) {
+  return createRepositoryFactory(db).create({
+    tableName: 'users',
+    mapRow: row => row,
+    schemas: {
+      create: zodAdapter(CreateUserSchema),
+      entity: zodAdapter(UserSchema)
+    }
+    // By default, output validation runs when NODE_ENV is development at construction.
+  })
+}
 ```
 
 ### Type Mapping {#type-mapping}

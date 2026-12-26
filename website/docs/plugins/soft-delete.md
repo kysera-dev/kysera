@@ -572,7 +572,7 @@ ALTER TABLE users
 
 The soft-delete plugin optionally supports Zod schema validation for configuration:
 
-```typescript
+```typescript standalone
 import { SoftDeleteOptionsSchema } from '@kysera/soft-delete/schema'
 import { z } from 'zod'
 

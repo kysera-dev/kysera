@@ -10,7 +10,11 @@ import type { Pool as PgPool } from 'pg'
 import type { Pool as MysqlPool } from 'mysql2/promise'
 import type { Dialect } from '@kysera/core'
 import Database from 'better-sqlite3'
-import { detectTestDatabase } from '../../../testing/src/detection.js'
+import {
+  detectTestDatabase,
+  mysqlTestConnection,
+  testDatabaseEndpoint
+} from '../../../testing/src/detection.js'
 
 // For test utilities, we support all dialects but only implement postgres/mysql/sqlite
 // MSSQL tests are handled separately due to different setup requirements
@@ -79,19 +83,12 @@ export interface RLSTestDatabase {
  */
 export const DB_CONFIGS = {
   postgres: {
-    host: process.env['POSTGRES_HOST'] || 'localhost',
-    port: parseInt(process.env['POSTGRES_PORT'] || '5433', 10),
-    database: process.env['POSTGRES_DB'] || 'rls_test',
+    ...testDatabaseEndpoint('postgres', { port: 5433 }),
+    database: process.env['POSTGRES_DATABASE'] || process.env['POSTGRES_DB'] || 'rls_test',
     user: process.env['POSTGRES_USER'] || 'rls_user',
     password: process.env['POSTGRES_PASSWORD'] || 'rls_pass'
   },
-  mysql: {
-    host: process.env['MYSQL_HOST'] || 'localhost',
-    port: parseInt(process.env['MYSQL_PORT'] || '3307', 10),
-    database: process.env['MYSQL_DB'] || 'rls_test',
-    user: process.env['MYSQL_USER'] || 'rls_user',
-    password: process.env['MYSQL_PASSWORD'] || 'rls_pass'
-  },
+  mysql: mysqlTestConnection({ port: 3307, database: 'rls_test', user: 'rls_user', password: 'rls_pass' }),
   sqlite: {
     filename: ':memory:'
   }

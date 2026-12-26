@@ -24,11 +24,11 @@ The libraries declare **Node.js >= 22** and **Bun >= 1.0**. The CLI and the proj
 Being precise about guarantees:
 
 - The full test suite (unit + multi-database integration against PostgreSQL, MySQL, and SQLite) runs under **Node.js**; CI uses Node 22.x and 24.x.
-- **Bun** and **Deno** are verified by dedicated smoke tests in the repository (`test-all-bun.js`, `test-all-deno.ts`) that import all 13 packages under each runtime and exercise the runtime-sensitive features (`node:crypto` cursor signing, `node:async_hooks` RLS context):
+- **Bun** and **Deno** are verified by the same smoke test (`test/runtime-compatibility.mjs`). It imports all 13 packages under each runtime and exercises the runtime-sensitive features (`node:crypto` cursor signing, `node:async_hooks` RLS context):
 
   ```bash
-  bun test-all-bun.js
-  deno run --allow-read --allow-env test-all-deno.ts
+  pnpm exec xec run test:bun
+  pnpm exec xec run test:deno
   ```
 
 - Database **drivers** are exercised by the automated suite on Node only. On Bun and Deno the drivers listed below are expected to work per their own runtime support, but are not part of this repository's automated matrix.
@@ -37,7 +37,7 @@ Being precise about guarantees:
 
 `getEnv` from `@kysera/core` reads environment variables on any runtime — `process.env` on Node.js and Bun, `Deno.env.get()` on Deno — and returns `undefined` (rather than throwing) in browsers or when Deno runs without `--allow-env`:
 
-```typescript
+```typescript standalone
 import { getEnv } from '@kysera/core'
 
 const databaseUrl = getEnv('DATABASE_URL')
@@ -71,7 +71,7 @@ The same Kysera code runs everywhere; only the driver import and connection setu
 
 ### Node.js (PostgreSQL) {#nodejs-postgresql}
 
-```typescript
+```typescript standalone
 import { Kysely, PostgresDialect } from 'kysely'
 import { Pool } from 'pg'
 import { createExecutor } from '@kysera/executor'
@@ -93,7 +93,7 @@ const users = await executor.selectFrom('users').selectAll().execute()
 
 ### Bun (SQLite via better-sqlite3) {#bun-sqlite-via-better-sqlite3}
 
-```typescript
+```typescript standalone
 import { Kysely, SqliteDialect } from 'kysely'
 import SQLite from 'better-sqlite3'
 import { createExecutor } from '@kysera/executor'
@@ -120,8 +120,8 @@ Point your project’s `.npmrc` at the [Omnitron registry](/docs/getting-started
 // app.ts — run with: deno run --allow-env --allow-net app.ts
 import { Kysely, PostgresDialect } from 'npm:kysely@^0.29.10'
 import pg from 'npm:pg@^8.23.1'
-import { createExecutor } from 'npm:@kysera/executor@0.10.4'
-import { getEnv } from 'npm:@kysera/core@0.10.4'
+import { createExecutor } from 'npm:@kysera/executor@0.10.5'
+import { getEnv } from 'npm:@kysera/core@0.10.5'
 
 interface Database {
   users: { id: number; email: string; name: string }

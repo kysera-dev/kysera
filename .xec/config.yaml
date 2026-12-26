@@ -20,6 +20,10 @@ tasks:
   test:coverage:
     timeout: 30m
     command: pnpm exec turbo run test:coverage
+  test:bun:
+    command: bun test/runtime-compatibility.mjs
+  test:deno:
+    command: deno run --allow-read --allow-env test/runtime-compatibility.mjs
   test:multi-db:
     timeout: 30m
     command: pnpm exec turbo run test:multi-db --concurrency=1

@@ -245,7 +245,7 @@ const getUserComplete = chain(
 
 Execute multiple queries concurrently:
 
-```typescript
+```typescript standalone
 import { parallel, type QueryFunction } from '@kysera/dal'
 
 function dashboard<DB>(
@@ -456,7 +456,7 @@ function toContext<DB>(
 
 Returns the input as-is if it is already a `DbContext` (detected via `isDbContext()`); otherwise wraps it with `createContext()`. This is the same normalizer the built-in composition utilities (`compose`, `chain`, `parallel`, ...) use internally — reach for it when writing your own combinators so they accept a context or a raw database instance interchangeably:
 
-```typescript
+```typescript standalone
 import { toContext, type DbContext, type QueryFunction } from '@kysera/dal'
 
 function withTiming<DB, TArgs extends readonly unknown[], TResult>(
@@ -738,7 +738,7 @@ function parallel<
 
 **Example:**
 
-```typescript
+```typescript standalone
 import { createQuery, parallel, type DbContext } from '@kysera/dal'
 
 interface Database {
@@ -784,7 +784,7 @@ function conditional<DB, TArgs extends readonly unknown[], TResult, TFallback = 
 
 **Example:**
 
-```typescript
+```typescript standalone
 import { conditional, createQuery, type DbContext } from '@kysera/dal'
 
 interface Database {
@@ -1472,7 +1472,7 @@ Both approaches ensure consistent plugin behavior across Repository and DAL:
 
 Pass an existing Kysely instance to `createDashboard` once at startup. For each request, supply the numeric user and tenant IDs from your authentication layer. Both queries use the same transaction and exclude deleted rows. If the user is missing or outside the tenant, the second query never runs. Call `close` before destroying the database pool.
 
-```typescript example
+```typescript example standalone
 import type { Kysely } from 'kysely'
 import { createExecutor, destroyExecutor } from '@kysera/executor'
 import { softDeletePlugin } from '@kysera/soft-delete'

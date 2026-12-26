@@ -38,7 +38,7 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
-      - uses: xec-sh/xec/.github/actions/setup-pnpm@e35983cf7c5ac9a5758e99f61207b5c2121bbdf6
+      - uses: xec-sh/xec/.github/actions/setup-pnpm@531abba3e3f0a9d22ec3702f99a928bff77634c7
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Verify command types, audit dependencies, lint and typecheck
@@ -58,7 +58,7 @@ jobs:
         with:
           node-version: ${{ matrix.node-version }}
           package-manager-cache: false
-      - uses: xec-sh/xec/.github/actions/setup-pnpm@e35983cf7c5ac9a5758e99f61207b5c2121bbdf6
+      - uses: xec-sh/xec/.github/actions/setup-pnpm@531abba3e3f0a9d22ec3702f99a928bff77634c7
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       # Deliberately no database services here: multi-db suites must
@@ -140,9 +140,15 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
-      - uses: xec-sh/xec/.github/actions/setup-pnpm@e35983cf7c5ac9a5758e99f61207b5c2121bbdf6
+      - uses: xec-sh/xec/.github/actions/setup-pnpm@531abba3e3f0a9d22ec3702f99a928bff77634c7
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Pin the MySQL service public key for the test driver
+        env:
+          MYSQL_SERVICE: ${{ job.services.mysql.id }}
+        run: |
+          docker cp "$MYSQL_SERVICE:/var/lib/mysql/public_key.pem" "$RUNNER_TEMP/mysql-public.pem"
+          echo "MYSQL_TEST_PUBLIC_KEY_FILE=$RUNNER_TEMP/mysql-public.pem" >> "$GITHUB_ENV"
       - name: Apply database init scripts (parity with docker-compose.test.yml)
         env:
           PGPASSWORD: test
@@ -175,7 +181,7 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
-      - uses: xec-sh/xec/.github/actions/setup-pnpm@e35983cf7c5ac9a5758e99f61207b5c2121bbdf6
+      - uses: xec-sh/xec/.github/actions/setup-pnpm@531abba3e3f0a9d22ec3702f99a928bff77634c7
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Build packages
@@ -184,12 +190,12 @@ jobs:
         with:
           bun-version: latest
       - name: Bun compatibility smoke
-        run: bun test-all-bun.js
+        run: pnpm exec xec run test:bun
       - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
         with:
           deno-version: v2.x
       - name: Deno compatibility smoke
-        run: deno run --allow-read --allow-env test-all-deno.ts
+        run: pnpm exec xec run test:deno
 
   website-examples:
     name: Website & examples
@@ -201,7 +207,7 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
-      - uses: xec-sh/xec/.github/actions/setup-pnpm@e35983cf7c5ac9a5758e99f61207b5c2121bbdf6
+      - uses: xec-sh/xec/.github/actions/setup-pnpm@531abba3e3f0a9d22ec3702f99a928bff77634c7
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Install Chromium for the pinned Playwright version

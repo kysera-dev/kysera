@@ -64,7 +64,8 @@ describe.skipIf(!isPostgresAvailable)(
 
   beforeAll(async () => {
     try {
-      postgresAvailable = await isDatabaseAvailable('postgres')
+      // An explicit opt-in must reach the actual driver and fail on setup errors.
+      postgresAvailable = postgresDb.source === 'env-forced-on' || (await isDatabaseAvailable('postgres'))
       if (!postgresAvailable) {
         console.warn('PostgreSQL not available - skipping tests')
         return
@@ -73,6 +74,7 @@ describe.skipIf(!isPostgresAvailable)(
       db = await createTestDb('postgres')
       await initializeSchema(db, 'postgres')
     } catch (error) {
+      if (postgresDb.source === 'env-forced-on') throw error
       console.warn('Failed to connect to PostgreSQL:', error)
       postgresAvailable = false
     }

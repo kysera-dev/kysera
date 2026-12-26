@@ -295,7 +295,7 @@ interface TableRLSConfig {
 
 ### Schema Example {#schema-example}
 
-```typescript
+```typescript standalone
 import { defineRLSSchema, filter, allow } from '@kysera/rls'
 
 interface Database {
@@ -402,7 +402,7 @@ function allow(
 
 **Examples:**
 
-```typescript
+```typescript standalone
 import { allow } from '@kysera/rls'
 
 // Authors can update their own posts
@@ -433,7 +433,7 @@ Deny policies default to priority `100`, so they run before allow policies. `den
 
 **Examples:**
 
-```typescript
+```typescript standalone
 import { deny } from '@kysera/rls'
 
 // Never allow deleting system users
@@ -497,7 +497,7 @@ function validate(
 
 **Examples:**
 
-```typescript
+```typescript standalone
 import { validate } from '@kysera/rls'
 
 // Users can only create posts for themselves
@@ -519,7 +519,7 @@ validate(
 
 AsyncLocalStorage-based context manager for RLS authentication.
 
-```typescript
+```typescript standalone
 import { rlsContext, type RLSContext } from '@kysera/rls'
 
 // Both run and runAsync restore the caller's context after the callback.
@@ -795,7 +795,7 @@ guarded mutation issues a single shared pre-fetch SELECT instead of one per
 plugin. The cache lives for exactly one repository call and is never shared
 across calls.
 
-```typescript
+```typescript standalone
 import { defineRLSSchema, allow, deny, validate, filter } from '@kysera/rls'
 
 const rlsSchema = defineRLSSchema({
@@ -962,7 +962,7 @@ Thrown when a policy condition throws an error during evaluation. This is distin
 
 **Example:**
 
-```typescript
+```typescript standalone
 import { allow, RLSPolicyEvaluationError } from '@kysera/rls'
 
 // To reproduce this error in a test, register this policy for the posts table.
@@ -996,7 +996,7 @@ async function updatePost<T>(update: () => Promise<T>) {
 
 **Example of fixing a policy:**
 
-```typescript
+```typescript standalone
 import { allow } from '@kysera/rls'
 
 // Check the row supplied to a repository mutation before reading nested fields.
@@ -1167,7 +1167,7 @@ database-native RLS as a backstop.
 
 When implementing RLS policies that need to fetch existing rows (e.g., for update/delete validation), the plugin uses `getRawDb()` from `@kysera/executor` to bypass RLS filtering and prevent infinite recursion:
 
-```typescript
+```typescript standalone
 import { getRawDb, type KyseraExecutor } from '@kysera/executor'
 
 interface Database {
@@ -1197,7 +1197,7 @@ This ensures that internal queries used for policy evaluation don't trigger RLS 
 
 ### Discriminator Column {#discriminator-column}
 
-```typescript
+```typescript standalone
 import { defineRLSSchema, filter, allow, validate } from '@kysera/rls'
 
 interface Database {
@@ -1478,7 +1478,7 @@ describe('Post RLS Policies', () => {
 
 For maximum security, combine application-level RLS with PostgreSQL native RLS. You don't need to hand-write `CREATE POLICY` SQL — the [`@kysera/rls/native` subpath](#native-postgresql-rls-kyserarlsnative) generates the statements from your schema and syncs the RLS context to `current_setting()` values:
 
-```typescript
+```typescript standalone
 import type { Kysely } from 'kysely'
 import { defineRLSSchema } from '@kysera/rls'
 import { RLSMigrationGenerator, syncContextToPostgres } from '@kysera/rls/native'

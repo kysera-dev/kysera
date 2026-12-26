@@ -98,7 +98,7 @@ type ValidationMode = 'always' | 'never' | 'development' | 'production'
 
 ### Example {#example}
 
-```typescript
+```typescript standalone
 import { getValidationMode } from '@kysera/repository'
 
 const mode = getValidationMode()
@@ -123,7 +123,7 @@ interface ValidationOptions {
 
 ### Example {#example-1}
 
-```typescript
+```typescript standalone
 import { shouldValidate } from '@kysera/repository'
 
 if (shouldValidate({ mode: 'development' })) {
@@ -226,23 +226,29 @@ try {
 
 ### Input Validation (On by Default) {#input-validation-on-by-default}
 
-<!-- doc-snippet: skip -->
-```typescript
-import { zodAdapter } from '@kysera/repository'
+```typescript standalone
+import { z } from 'zod'
+import { createRepositoryFactory, zodAdapter } from '@kysera/repository'
+import type { Kysely } from 'kysely'
 
-const userRepo = factory.create({
-  tableName: 'users',
-  mapRow: row => row,
-  schemas: {
-    create: zodAdapter(z.object({
-      email: z.string().email(),
-      name: z.string().min(1)
-    }))
-  }
-})
+interface Database {
+  users: { id: number; email: string; name: string }
+}
 
-// Input is validated by default (validationStrategy: 'strict')
-await userRepo.create({ email: 'invalid' }) // Throws!
+const CreateUserSchema = z.object({ email: z.email(), name: z.string().min(1) })
+
+function createUsers(db: Kysely<Database>) {
+  return createRepositoryFactory(db).create({
+    tableName: 'users',
+    mapRow: row => row,
+    schemas: { create: zodAdapter(CreateUserSchema) }
+  })
+}
+
+// This promise rejects before a database write.
+function invalidExample(db: Kysely<Database>) {
+  return createUsers(db).create({ email: 'invalid' })
+}
 ```
 
 Input validation **can** be disabled with `validationStrategy: 'none'` — inputs
@@ -252,20 +258,29 @@ for untrusted input.
 
 ### Output Validation (Configurable) {#output-validation-configurable}
 
-<!-- doc-snippet: skip -->
-```typescript
-import { zodAdapter } from '@kysera/repository'
+```typescript standalone
+import { z } from 'zod'
+import { createRepositoryFactory, zodAdapter } from '@kysera/repository'
+import type { Kysely } from 'kysely'
 
-const userRepo = factory.create({
-  tableName: 'users',
-  mapRow: row => row,
-  schemas: {
-    entity: zodAdapter(UserSchema), // For output validation
-    create: zodAdapter(CreateUserSchema)
-  }
-  // Output validation controlled by the validateDbResults option
-  // (default: NODE_ENV === 'development' at repository creation)
-})
+interface Database {
+  users: { id: number; email: string; name: string }
+}
+
+const CreateUserSchema = z.object({ email: z.email(), name: z.string().min(1) })
+const UserSchema = CreateUserSchema.extend({ id: z.number().int() })
+
+function createUsers(db: Kysely<Database>) {
+  return createRepositoryFactory(db).create({
+    tableName: 'users',
+    mapRow: row => row,
+    schemas: {
+      create: zodAdapter(CreateUserSchema),
+      entity: zodAdapter(UserSchema)
+    }
+    // By default, output validation runs when NODE_ENV is development at construction.
+  })
+}
 ```
 
 ## Validation Modes {#validation-modes}
@@ -316,20 +331,19 @@ types live in `@kysera/repository` (not `@kysera/core`, which only exports
 `ValidationErrorCodes`), and `ValidationError` is an interface — it cannot be
 used with `instanceof`:
 
-<!-- doc-snippet: skip -->
-```typescript
+```typescript standalone
 import type { ValidationError, ValidationIssue } from '@kysera/repository'
 
-interface ValidationError {
-  message: string // Primary error message
-  path?: (string | number)[] // Path to the first invalid field
-  issues?: ValidationIssue[] // All validation issues
+function describe(issue: ValidationIssue) {
+  return { code: issue.code, location: issue.path.join('.'), message: issue.message }
 }
 
-interface ValidationIssue {
-  code: string // Error code (library-specific)
-  message: string // Human-readable error message
-  path: (string | number)[] // Path to the invalid field
+function validationReport(error: ValidationError) {
+  return {
+    message: error.message,
+    firstInvalidField: error.path?.join('.'),
+    issues: error.issues?.map(describe) ?? []
+  }
 }
 ```
 
@@ -376,14 +390,29 @@ app.post('/users', async (req, res) => {
 For repositories, use per-repository options — environment variables have no
 effect on them:
 
-<!-- doc-snippet: skip -->
-```typescript
-const userRepo = factory.create({
-  tableName: 'users',
-  mapRow: row => row,
-  schemas: { entity: zodAdapter(UserSchema), create: zodAdapter(CreateUserSchema) },
-  validateDbResults: process.env['NODE_ENV'] !== 'production' // explicit beats implicit
-})
+```typescript standalone
+import { z } from 'zod'
+import { createRepositoryFactory, zodAdapter } from '@kysera/repository'
+import type { Kysely } from 'kysely'
+
+interface Database {
+  users: { id: number; email: string; name: string }
+}
+
+const CreateUserSchema = z.object({ email: z.email(), name: z.string().min(1) })
+const UserSchema = CreateUserSchema.extend({ id: z.number().int() })
+
+function createUsers(db: Kysely<Database>) {
+  return createRepositoryFactory(db).create({
+    tableName: 'users',
+    mapRow: row => row,
+    schemas: {
+      create: zodAdapter(CreateUserSchema),
+      entity: zodAdapter(UserSchema)
+    },
+    validateDbResults: process.env['NODE_ENV'] !== 'production'
+  })
+}
 ```
 
 Reserve `KYSERA_VALIDATION_MODE` for code built on the standalone helpers

@@ -44,7 +44,7 @@ npm install @kysera/rls
 
 ## Basic Usage {#basic-usage}
 
-```typescript
+```typescript standalone
 import type { Kysely } from 'kysely'
 import { createORM, createSimpleRepository } from '@kysera/repository'
 import { rlsPlugin, defineRLSSchema, filter, allow, rlsContext } from '@kysera/rls'
@@ -358,7 +358,7 @@ interface PolicyOptions {
 
 Grant permission based on condition. Returns `true` to allow access, `false` to deny.
 
-```typescript
+```typescript standalone
 import { allow } from '@kysera/rls'
 
 // Authors can update their own posts
@@ -382,7 +382,7 @@ allow(['update', 'delete'], ({ auth, row }) =>
 
 Explicitly deny access. Takes precedence over allow policies. Returns `true` to deny access.
 
-```typescript
+```typescript standalone
 import { deny } from '@kysera/rls'
 
 // Never allow deleting system users
@@ -439,7 +439,7 @@ filter('read', ctx => ({ organization_id: ctx.auth.organizationIds ?? [] }))
 
 Validate input data before create/update operations. Returns `true` if data is valid, `false` otherwise.
 
-```typescript
+```typescript standalone
 import { validate } from '@kysera/rls'
 
 // Users can only create posts for themselves
@@ -464,7 +464,7 @@ validate('update', ctx => {
 
 ## Schema Definition {#schema-definition}
 
-```typescript
+```typescript standalone
 import { defineRLSSchema, filter, allow, mergeRLSSchemas } from '@kysera/rls'
 
 interface Database {
@@ -786,13 +786,23 @@ policies as N single-row calls — a bulk mutation is never a policy bypass:
 Per-row evaluation is bounded by `maxBulkRowChecks` (default `1000`). A
 larger batch throws `RLSPolicyEvaluationError` instead of silently degrading:
 
-<!-- doc-snippet: skip -->
-```typescript
-// RLSPolicyEvaluationError: bulk mutation targets 5000 rows, but value-based
-// policies (...) require per-row evaluation, bounded at maxBulkRowChecks=1000.
-// Split the call into smaller batches, raise 'maxBulkRowChecks', or express
-// the policy as filter() so it is enforced in SQL without row fetches.
-await repo.bulkUpdate(fiveThousandUpdates)
+```typescript standalone
+import type { Repository } from '@kysera/repository'
+
+interface User { id: number; active: boolean }
+interface Database { users: User }
+
+function deactivate(repo: Repository<User, Database>, ids: number[]) {
+  // Use the configured row-check budget and keep the whole operation atomic.
+  const batchSize = 1000
+  return repo.transaction(async trx => {
+    const current = repo.withTransaction(trx)
+    for (let offset = 0; offset < ids.length; offset += batchSize) {
+      const batch = ids.slice(offset, offset + batchSize)
+      await current.bulkUpdate(batch.map(id => ({ id, data: { active: false } })))
+    }
+  })
+}
 ```
 
 :::caution{title="Soft-delete bulk methods"}
@@ -813,7 +823,7 @@ check and the mutation (TOCTOU).
 
 ### Discriminator Column {#discriminator-column}
 
-```typescript
+```typescript standalone
 import { defineRLSSchema, filter, allow, validate } from '@kysera/rls'
 
 interface Database {
@@ -903,7 +913,7 @@ All RLS errors extend `RLSError`, which itself extends `DatabaseError` from `@ky
 
 **Example:**
 
-```typescript
+```typescript standalone
 import { allow } from '@kysera/rls'
 
 // A broken policy. Do not register it in production.
@@ -1052,7 +1062,7 @@ interceptQuery(qb, context) {
 
 When implementing RLS policies that need to fetch existing rows (e.g., for update/delete validation), the plugin uses `getRawDb()` from `@kysera/executor` to bypass RLS filtering and prevent infinite recursion:
 
-```typescript
+```typescript standalone
 import { getRawDb, type KyseraExecutor } from '@kysera/executor'
 
 interface Database {
@@ -1195,7 +1205,7 @@ describe('Post RLS Policies', () => {
 
 ### 5. Use Named Policies for Debugging {#5-use-named-policies-for-debugging}
 
-```typescript
+```typescript standalone
 import { defineRLSSchema, allow, deny, filter } from '@kysera/rls'
 
 const rlsSchema = defineRLSSchema({
@@ -1225,10 +1235,14 @@ Named policies provide better error messages and audit logs.
 
 ### Multi-Tenant SaaS Application {#multi-tenant-saas-application}
 
-<!-- doc-snippet: skip -->
-```typescript
-import { createORM } from '@kysera/repository'
-import { rlsPlugin, defineRLSSchema, filter, allow, deny, validate, rlsContext } from '@kysera/rls'
+Build the service once. Authenticate the caller on the server before constructing a principal for each request. Pass only the validated post ID and title to `rename`, keeping the author and tenant out of the request payload. Translate `RLSPolicyViolation` to a forbidden response in the HTTP layer.
+
+```typescript standalone
+import type { Kysely } from 'kysely'
+import { createORM, createSimpleRepository } from '@kysera/repository'
+import {
+  createTenantIsolationPolicy, defineRLSSchema, allow, deny, rlsPlugin, rlsContext, createRLSContext
+} from '@kysera/rls'
 
 interface Database {
   users: { id: number; email: string; tenant_id: number; role: string }
@@ -1236,109 +1250,67 @@ interface Database {
   posts: { id: number; title: string; user_id: number; tenant_id: number; status: string }
 }
 
-// Define RLS schema
-const rlsSchema = defineRLSSchema<Database>({
+const tenant = createTenantIsolationPolicy()
+const schema = defineRLSSchema<Database>({
   users: {
     policies: [
-      // Tenant isolation for all reads
-      filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] })),
-      // Users can update their own profile
-      allow('update', ctx => ctx.auth.userId === ctx.row?.id),
-      // Admins can update any user in their tenant
-      allow('update', ctx => ctx.auth.roles.includes('admin')),
-      // Only admins can delete users
-      allow('delete', ctx => ctx.auth.roles.includes('admin')),
-      // Cannot delete yourself
-      deny('delete', ctx => ctx.auth.userId === ctx.row?.id, {
-        name: 'prevent-self-delete',
-        priority: 200
-      })
+      ...tenant.policies,
+      allow('update', ({ auth, row }) =>
+        typeof row === 'object' && row !== null && 'id' in row && row.id === auth.userId),
+      allow(['update', 'delete'], ({ auth }) => auth.roles.includes('admin')),
+      deny('delete', ({ auth, row }) =>
+        typeof row === 'object' && row !== null && 'id' in row && row.id === auth.userId)
     ],
-    skipFor: ['superadmin'], // Superadmins bypass all RLS
     defaultDeny: true
   },
   resources: {
     policies: [
-      // Tenant isolation
-      filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] })),
-      // Owners have full access
-      allow('all', ctx => ctx.auth.userId === ctx.row?.owner_id),
-      // Admins have full access
-      allow('all', ctx => ctx.auth.roles.includes('admin')),
-      // Deny archived resources for non-admins (except read)
-      deny(['update', 'delete'], ctx => ctx.row?.is_archived && !ctx.auth.roles.includes('admin'))
+      ...tenant.policies,
+      allow(['update', 'delete'], ({ auth, row }) =>
+        typeof row === 'object' && row !== null && 'owner_id' in row && row.owner_id === auth.userId),
+      allow(['update', 'delete'], ({ auth }) => auth.roles.includes('admin')),
+      deny(['update', 'delete'], ({ auth, row }) =>
+        typeof row === 'object' && row !== null && 'is_archived' in row &&
+        row.is_archived === true && !auth.roles.includes('admin'))
     ],
     defaultDeny: true
   },
   posts: {
     policies: [
-      // Tenant isolation
-      filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] })),
-      // Authors can manage their posts
-      allow(['update', 'delete'], ctx => ctx.auth.userId === ctx.row?.user_id),
-      // Editors can update any post
-      allow('update', ctx => ctx.auth.roles.includes('editor')),
-      // Cannot delete published posts
-      deny('delete', ctx => ctx.row?.status === 'published'),
-      // Validate tenant_id on create
-      validate('create', ctx => ctx.data?.tenant_id === ctx.auth.tenantId)
-    ]
+      ...tenant.policies,
+      allow('create', ({ auth, data }) =>
+        typeof data === 'object' && data !== null && 'user_id' in data && data.user_id === auth.userId),
+      allow(['update', 'delete'], ({ auth, row }) =>
+        typeof row === 'object' && row !== null && 'user_id' in row && row.user_id === auth.userId),
+      allow('update', ({ auth }) => auth.roles.includes('editor')),
+      deny('delete', ({ row }) =>
+        typeof row === 'object' && row !== null && 'status' in row && row.status === 'published')
+    ],
+    defaultDeny: true
   }
 })
 
-// Create repository manager with RLS
-const orm = await createORM(db, [rlsPlugin({ schema: rlsSchema })])
-const postRepo = orm.createRepository(createPostRepository)
+interface Principal { userId: number; tenantId: number; roles: string[] }
 
-// Express middleware
-app.use(async (req, res, next) => {
-  const user = await authenticate(req)
-
-  await rlsContext.runAsync(
-    {
-      auth: {
-        userId: user.id,
-        roles: user.roles,
-        tenantId: user.tenantId,
-        isSystem: false
-      },
-      timestamp: new Date()
-    },
-    next
-  )
-})
-
-// Usage in routes
-app.get('/api/posts', async (req, res) => {
-  // Automatically filtered by tenant_id
-  const posts = await postRepo.findAll()
-  res.json(posts)
-})
-
-app.put('/api/posts/:id', async (req, res) => {
-  try {
-    const post = await postRepo.findById(req.params.id)
-
-    // Check access before updating
-    const canUpdate = await postRepo.canAccess('update', post)
-    if (!canUpdate) {
-      return res.status(403).json({ error: 'Permission denied' })
+async function postService(db: Kysely<Database>) {
+  const orm = await createORM(db, [rlsPlugin({ schema })])
+  const posts = orm.createRepository(exec => createSimpleRepository(exec, 'posts', row => row))
+  return (principal: Principal) => {
+    const { userId, tenantId, roles } = principal
+    const context = createRLSContext({ auth: { userId, tenantId, roles, isSystem: false } })
+    return {
+      list: () => rlsContext.runAsync(context, () => posts.findAll()),
+      rename: (id: number, title: string) => rlsContext.runAsync(context, () =>
+        posts.update(id, { title })
+      )
     }
-
-    const updated = await postRepo.update(req.params.id, req.body)
-    res.json(updated)
-  } catch (error) {
-    if (error instanceof RLSPolicyViolation) {
-      return res.status(403).json({ error: error.message })
-    }
-    throw error
   }
-})
+}
 ```
 
 ### Role-Based Access Control (RBAC) {#role-based-access-control-rbac}
 
-```typescript
+```typescript standalone
 import { defineRLSSchema, allow, deny, filter } from '@kysera/rls'
 
 interface Database {
@@ -1715,7 +1687,7 @@ mask columns automatically. Create the registry and processor yourself and call
 `maskRows()` on query results manually.
 :::
 
-```typescript
+```typescript standalone
 import {
   createFieldAccessRegistry,
   createFieldAccessProcessor,
@@ -1871,7 +1843,7 @@ const schema = defineRLSSchema({
 
 Log all policy decisions with buffering and sampling.
 
-```typescript
+```typescript standalone
 import {
   createAuditLogger,
   ConsoleAuditAdapter
@@ -1932,7 +1904,7 @@ it('should apply tenant filter', () => {
 
 Attach activation conditions to policies for environment-, feature-flag-, or time-gated behavior.
 
-```typescript
+```typescript standalone
 import {
   allow, deny, filter, defineRLSSchema,
   whenEnvironment,
@@ -2026,7 +1998,7 @@ The `@kysera/rls/native` subpath generates PostgreSQL-native RLS from the same s
 - `syncContextToPostgres(db, { userId, tenantId?, roles?, permissions?, isSystem? })` — sets `app.user_id`, `app.tenant_id`, `app.roles`, `app.permissions`, and `app.is_system` via `set_config(..., true)` (transaction-scoped), so native policies can read them with `current_setting()`.
 - `clearPostgresContext(db)` — resets those settings.
 
-```typescript
+```typescript standalone
 import type { Kysely } from 'kysely'
 import { defineRLSSchema } from '@kysera/rls'
 import { PostgresRLSGenerator, syncContextToPostgres } from '@kysera/rls/native'

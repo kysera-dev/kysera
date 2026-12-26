@@ -274,7 +274,7 @@ when you need the dialect type itself.
 
 The `schema` option enables PostgreSQL schema support for multi-tenant applications or domain separation:
 
-```typescript
+```typescript standalone
 import { getTenantSchemaName } from '@kysera/dialects'
 import { z } from 'zod'
 import { createRepositoryFactory, zodAdapter } from '@kysera/repository'
@@ -478,7 +478,7 @@ async findAndCount<Cols extends keyof Entity>(options?: FindOptions<Entity, Cols
 
 The `find()` method supports MongoDB-style query operators for advanced filtering, sorting, and column selection:
 
-```typescript
+```typescript standalone
 import type { FindOptions, WhereClause } from '@kysera/repository'
 
 interface User { id: number; email: string; status: string }
@@ -698,7 +698,7 @@ type RepositoryFactoryMap<DB, Repos> = {
 
 ### Example {#example}
 
-```typescript
+```typescript standalone
 import type { RepositoriesFromFactory } from '@kysera/repository'
 import { createSimpleRepository, createRepositoriesFactory, type Repository } from '@kysera/repository'
 import type { Kysely } from 'kysely'
@@ -801,7 +801,7 @@ casts. At runtime it is the plugin-aware executor created by
 
 ### Basic Example {#basic-example}
 
-```typescript
+```typescript standalone
 import { defineRLSSchema, filter, rlsContext, rlsPlugin } from '@kysera/rls'
 import { createORM, createSimpleRepository } from '@kysera/repository'
 import { softDeletePlugin, type SoftDeleteMethods } from '@kysera/soft-delete'
@@ -836,42 +836,41 @@ async function createUserTools(db: Kysely<Database>) {
 
 Mix Repository (for writes with validation) and DAL (for complex reads) in the same transaction:
 
-<!-- doc-snippet: skip -->
-```typescript
-import { createORM } from '@kysera/repository'
-import { createQuery } from '@kysera/dal'
+```typescript standalone
+import { createORM, createSimpleRepository } from '@kysera/repository'
+import { createQuery, type DbContext } from '@kysera/dal'
+import { softDeletePlugin } from '@kysera/soft-delete'
+import type { Kysely } from 'kysely'
 
-const orm = await createORM(db, [softDeletePlugin()])
+interface Database {
+  users: { id: number; email: string; name: string; deleted_at: Date | null }
+  user_stats: { user_id: number; visit_count: number }
+  aggregates: { user_id: number; total: number }
+}
 
-// Define DAL queries for complex reads
-const getUserStats = createQuery((ctx: DbContext<Database>, userId: number) =>
-  ctx.db
-    .selectFrom('user_stats')
+const stats = createQuery((ctx: DbContext<Database>, id: number) =>
+  ctx.db.selectFrom('user_stats')
     .innerJoin('aggregates', 'aggregates.user_id', 'user_stats.user_id')
-    .selectAll()
-    .where('user_stats.user_id', '=', userId)
+    .select(['user_stats.visit_count', 'aggregates.total'])
+    .where('user_stats.user_id', '=', id)
     .executeTakeFirst()
 )
 
-// Use both patterns in transaction
-await orm.transaction(async ctx => {
-  // Bind the write to the same transaction as the DAL read.
-  const userRepo = orm.createRepository(createUserRepository)
-    .withTransaction(ctx.db as import('kysely').Transaction<Database>)
-  const user = await userRepo.create({ email: 'test@example.com', name: 'Test' })
-
-  // DAL for complex reads (same transaction, same plugins)
-  const stats = await getUserStats(ctx, user.id)
-
-  return { user, stats }
-})
+async function register(db: Kysely<Database>, email: string, name: string) {
+  const orm = await createORM(db, [softDeletePlugin({ tables: ['users'] })])
+  const users = orm.createRepository(exec => createSimpleRepository(exec, 'users', row => row))
+  return users.transaction(async trx => {
+    const user = await users.withTransaction(trx).create({ email, name })
+    return { user, stats: await stats(trx, user.id) }
+  })
+}
 ```
 
 ### Advanced: Shared Executor Pattern {#advanced-shared-executor-pattern}
 
 For maximum control and reusability, create an executor first and share it across Repository and DAL patterns:
 
-```typescript
+```typescript standalone
 import { createContext, createQuery, type DbContext } from '@kysera/dal'
 import { createExecutor } from '@kysera/executor'
 import { defineRLSSchema, filter, rlsContext, rlsPlugin } from '@kysera/rls'
@@ -931,7 +930,7 @@ type ValidationResult<T> = { success: true; data: T } | { success: false; error:
 
 ### zodAdapter {#zodadapter}
 
-```typescript
+```typescript standalone
 import { z } from 'zod'
 import { zodAdapter } from '@kysera/repository'
 
@@ -992,7 +991,7 @@ schemas: {
 
 No runtime validation - just type casting. Use when you trust your data sources.
 
-```typescript
+```typescript standalone
 import { nativeAdapter } from '@kysera/repository'
 
 interface CreateUserInput {
@@ -1011,7 +1010,7 @@ const schemas = {
 
 Create your own validation adapter from a simple validate function:
 
-```typescript
+```typescript standalone
 import { customAdapter } from '@kysera/repository'
 
 interface CreateUserInput { email: string }
@@ -1042,7 +1041,7 @@ async function withPlugins<DB, T extends object>(
 
 ### Basic Example {#basic-example-1}
 
-```typescript
+```typescript standalone
 import { withPlugins } from '@kysera/repository'
 import { softDeletePlugin, type SoftDeleteMethods } from '@kysera/soft-delete'
 import { z } from 'zod'
@@ -1107,7 +1106,7 @@ abstract class ContextAwareRepository<DB, Table extends string> {
 
 ### Example Usage {#example-usage}
 
-```typescript
+```typescript standalone
 import { ContextAwareRepository } from '@kysera/repository'
 import type { Generated, Kysely, Selectable } from 'kysely'
 
@@ -1216,7 +1215,7 @@ console.log(rows.map(row => row.id))
 
 Use a unique key in `where` and supply the required current and target statuses. The conditional `UPDATE` applies only to rows in the expected state. A broad `where` can change multiple rows even though the helper returns only one.
 
-By default the helper uses `UPDATE ... RETURNING`. A `null` result means no row was returned. The key may be missing or its status may already have changed. In Kysera 0.10.4, `returning: false` checks the affected-row count first. If the update changed no rows, the helper returns `null` without a read. Otherwise it reads the row by the same key and target status. The target status takes precedence over a conflicting `additionalUpdates` field. Another change can occur between these statements. Use a transaction when the returned state and subsequent operations must be consistent.
+By default the helper uses `UPDATE ... RETURNING`. A `null` result means no row was returned. The key may be missing or its status may already have changed. In Kysera 0.10.5, `returning: false` checks the affected-row count first. If the update changed no rows, the helper returns `null` without a read. Otherwise it reads the row by the same key and target status. The target status takes precedence over a conflicting `additionalUpdates` field. Another change can occur between these statements. Use a transaction when the returned state and subsequent operations must be consistent.
 
 ```typescript
 import type { Selectable } from 'kysely'
@@ -1245,7 +1244,7 @@ interface StatusTransitionOptions<T, S> {
 
 The table below uses a primary key on `id`. Retrying the same claim against a row already in `processing` cannot win the conditional update.
 
-```typescript
+```typescript standalone
 import type { Kysely } from 'kysely'
 import { atomicStatusTransition } from '@kysera/repository'
 
@@ -1446,7 +1445,7 @@ Plugins can provide two types of functionality:
 
 ### Plugin Execution Flow {#plugin-execution-flow}
 
-```typescript
+```typescript standalone
 import { createORM, createSimpleRepository } from '@kysera/repository'
 import { softDeletePlugin, type SoftDeleteMethods } from '@kysera/soft-delete'
 import type { Kysely } from 'kysely'
@@ -1471,7 +1470,7 @@ async function archiveUser(db: Kysely<Database>, userId: number) {
 
 You can access the underlying executor from the repository manager:
 
-```typescript
+```typescript standalone
 import { createORM } from '@kysera/repository'
 import { isKyseraExecutor, getPlugins, getRawDb } from '@kysera/executor'
 import { softDeletePlugin } from '@kysera/soft-delete'
@@ -1552,7 +1551,7 @@ Kysera Repository supports various primary key configurations:
 
 ### Working with Composite Keys {#working-with-composite-keys}
 
-```typescript
+```typescript standalone
 import type { Kysely } from 'kysely'
 import { z } from 'zod'
 import { createRepositoryFactory, zodAdapter } from '@kysera/repository'
@@ -1693,7 +1692,7 @@ const result = await orm.transaction(async ctx => {
 Repository validation is controlled **per repository** through config options —
 environment variables never change the behavior of factory-created repositories:
 
-```typescript
+```typescript standalone
 import { z } from 'zod'
 import { createRepositoryFactory, zodAdapter } from '@kysera/repository'
 import type { Kysely } from 'kysely'
@@ -1731,7 +1730,7 @@ The `KYSERA_VALIDATION_MODE` environment variable affects **only** the
 standalone helpers `shouldValidate()` and `createValidator().validateConditional()`
 — it is never consulted by factory-created repositories:
 
-```typescript
+```typescript standalone
 import { getValidationMode, shouldValidate } from '@kysera/repository'
 
 // KYSERA_VALIDATION_MODE=always|never|development|production (falls back to NODE_ENV)

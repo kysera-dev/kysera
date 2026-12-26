@@ -24,7 +24,7 @@ Native RLS targets PostgreSQL's row security features. With any other configured
 
 Both commands take a path to a module that default-exports the result of `defineRLSSchema(...)` (named exports `rlsSchema` or `schema` are accepted as fallbacks). Only policies carrying native SQL in `using` and/or `withCheck` become `CREATE POLICY` statements — ORM-only policies (`filter`/`validate`, or function conditions without SQL) are skipped with a note.
 
-```typescript title="rls/schema.ts" example
+```typescript title="rls/schema.ts" example standalone
 import { defineRLSSchema } from '@kysera/rls'
 
 export default defineRLSSchema({

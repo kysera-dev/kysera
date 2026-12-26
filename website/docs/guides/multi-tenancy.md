@@ -41,7 +41,7 @@ interface Database {
 - `deny(operation, condition?, options?)` — blocks access when the condition is true; runs before allows (default priority 100). With no condition, always denies.
 - `validate('create' | 'update' | 'all', condition, options?)` — checks mutation data before execution.
 
-```typescript
+```typescript standalone
 import { defineRLSSchema, filter, allow, deny, validate } from '@kysera/rls'
 
 interface Database {
@@ -276,7 +276,7 @@ generator.generateDropStatements(nativeSchema) // teardown
 
 At runtime, mirror the application context into PostgreSQL session settings. `syncContextToPostgres` uses `set_config(..., true)`, which is **transaction-scoped** — call it inside the transaction that runs the protected queries. PostgreSQL clears these local settings on commit or rollback.
 
-```typescript
+```typescript standalone
 import type { Kysely } from 'kysely'
 import { syncContextToPostgres } from '@kysera/rls/native'
 

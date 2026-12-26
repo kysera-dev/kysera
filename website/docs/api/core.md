@@ -9,7 +9,7 @@ description: Core utilities package API reference
 
 Minimal core utilities for database operations with Kysely.
 
-**Version:** 0.10.4
+**Version:** 0.10.5
 
 ## Installation {#installation}
 
@@ -148,7 +148,7 @@ const analytics = await applyOffset(
 
 Configurable logging interface.
 
-```typescript
+```typescript standalone
 import { consoleLogger, silentLogger, createPrefixedLogger } from '@kysera/core'
 
 const myLogger = createPrefixedLogger('[myapp]', consoleLogger)
@@ -225,10 +225,10 @@ if (dialect === 'postgres') {
 
 Package version information.
 
-```typescript
+```typescript standalone
 import { VERSION } from '@kysera/core'
 
-console.log(VERSION) // '0.10.4'
+console.log(VERSION) // '0.10.5'
 ```
 
 **Exports:**
@@ -348,7 +348,7 @@ function formatTimestampForDb(date?: Date, dialect?: Dialect): string
 
 **Example:**
 
-```typescript
+```typescript standalone
 import { formatTimestampForDb } from '@kysera/core'
 
 formatTimestampForDb() // '2024-01-15T10:30:00.000Z' (defaults: now, ISO 8601)
@@ -490,7 +490,7 @@ interface BasePluginOptionsWithPrimaryKey extends BasePluginOptions {
 
 Creates a resolved plugin configuration with defaults applied.
 
-```typescript
+```typescript standalone
 import { createPluginConfig, type BasePluginOptionsWithPrimaryKey } from '@kysera/core'
 import { softDeletePlugin } from '@kysera/soft-delete'
 
@@ -538,7 +538,7 @@ interface TableFilterConfig {
 
 **Example:**
 
-```typescript
+```typescript standalone
 import type { Plugin } from '@kysera/executor'
 import { shouldApplyToTable, type TableFilterConfig } from '@kysera/core'
 
@@ -563,10 +563,10 @@ Because `BasePluginOptions` extends `TableFilterConfig`, the config object produ
 
 Creates plugin metadata with optional defaults.
 
-```typescript
+```typescript standalone
 import { createPluginMetadata, PLUGIN_PRIORITIES } from '@kysera/core'
 
-const metadata = createPluginMetadata('soft-delete', '0.10.4', {
+const metadata = createPluginMetadata('soft-delete', '0.10.5', {
   priority: PLUGIN_PRIORITIES.FILTER,
   conflictsWith: ['hard-delete-only'],
   dependencies: ['timestamps']
@@ -589,7 +589,7 @@ interface PluginMetadata {
 
 Recommended priority values for different plugin types. Higher priority = runs first.
 
-```typescript
+```typescript standalone
 import { PLUGIN_PRIORITIES, type PluginPriority } from '@kysera/core'
 
 const priorities = {
@@ -615,7 +615,7 @@ const priorities = {
 
 **Example:**
 
-```typescript
+```typescript standalone
 import { PLUGIN_PRIORITIES, createPluginMetadata } from '@kysera/core'
 
 // Security plugin - runs first
@@ -633,7 +633,7 @@ const auditMetadata = createPluginMetadata('audit', '1.0.0', {
 
 If you're upgrading from an earlier version where these utilities were in `@kysera/core`:
 
-```typescript
+```typescript standalone
 // Move health checks and retries from @kysera/core to @kysera/infra.
 // Import testInTransaction from @kysera/testing.
 import { checkDatabaseHealth, withRetry, CircuitBreaker } from '@kysera/infra'

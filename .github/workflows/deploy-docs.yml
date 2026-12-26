@@ -35,7 +35,7 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
-      - uses: xec-sh/xec/.github/actions/setup-pnpm@e35983cf7c5ac9a5758e99f61207b5c2121bbdf6
+      - uses: xec-sh/xec/.github/actions/setup-pnpm@531abba3e3f0a9d22ec3702f99a928bff77634c7
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts

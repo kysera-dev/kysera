@@ -252,19 +252,22 @@ Kysera provides a unified error code system:
 
 ### In Repositories {#in-repositories}
 
-<!-- doc-snippet: skip -->
-```typescript
-async function createUser(data: CreateUserInput): Promise<User> {
+```typescript standalone
+import { parseDatabaseError, UniqueConstraintError, type Dialect } from '@kysera/core'
+import type { Generated, Kysely, Selectable } from 'kysely'
+
+interface CreateUserInput { email: string; name: string }
+interface Database { users: CreateUserInput & { id: Generated<number> } }
+type User = Selectable<Database['users']>
+class DuplicateUser extends Error {}
+
+async function createUser(db: Kysely<Database>, dialect: Dialect, data: CreateUserInput): Promise<User> {
   try {
     return await db.insertInto('users').values(data).returningAll().executeTakeFirstOrThrow()
   } catch (error) {
-    const dbError = parseDatabaseError(error, dialect)
-
-    if (dbError instanceof UniqueConstraintError) {
-      throw new BadRequestError(`Email ${data.email} already exists`)
-    }
-
-    throw dbError
+    const failure = parseDatabaseError(error, dialect)
+    if (failure instanceof UniqueConstraintError) throw new DuplicateUser('User already exists')
+    throw failure
   }
 }
 ```

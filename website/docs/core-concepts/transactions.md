@@ -112,36 +112,40 @@ await withTransaction(executor, async (ctx) => {
 
 ### Example {#example}
 
-<!-- doc-snippet: skip -->
-```typescript
-import type { Transaction } from 'kysely'
-import { createORM } from '@kysera/repository'
+```typescript standalone
+import type { Kysely, Transaction } from 'kysely'
+import { createQuery, type DbContext } from '@kysera/dal'
+import { createORM, createSimpleRepository } from '@kysera/repository'
 import { createExecutor } from '@kysera/executor'
 import { softDeletePlugin } from '@kysera/soft-delete'
 
-const executor = await createExecutor(db, [softDeletePlugin()])
-// Pass [] — the executor already carries the plugins. Repeating them
-// throws PluginValidationError: Duplicate plugin: "soft-delete"
-const orm = await createORM(executor, [])
+interface Database {
+  users: { id: number; email: string; deleted_at: Date | null }
+  orders: { id: number; user_id: number; total: number }
+}
 
-const userRepo = orm.createRepository(createUserRepository)
-const orderRepo = orm.createRepository(createOrderRepository)
+const orderCount = createQuery((ctx: DbContext<Database>, id: number) =>
+  ctx.db.selectFrom('orders')
+    .where('user_id', '=', id)
+    .select(eb => eb.fn.count('id').as('orders'))
+    .executeTakeFirstOrThrow()
+)
 
-const result = await orm.transaction(async (ctx) => {
-  // Rebind each repository to the transaction (inside orm.transaction,
-  // ctx.db is always the transaction)
-  const trx = ctx.db as Transaction<Database>
-  const txUserRepo = userRepo.withTransaction(trx)
-  const txOrderRepo = orderRepo.withTransaction(trx)
-
-  const user = await txUserRepo.create({ email: 'alice@example.com' })
-  const order = await txOrderRepo.create({ userId: user.id, total: 100 })
-
-  // DAL queries take ctx directly (same transaction, same plugins)
-  const stats = await getDashboardStats(ctx, user.id)
-
-  return { user, order, stats }
-})
+async function firstOrder(db: Kysely<Database>, email: string) {
+  const executor = await createExecutor(db, [softDeletePlugin({ tables: ['users'] })])
+  // The executor already carries the plugin. Registering it twice fails validation.
+  const orm = await createORM<Database>(executor, [])
+  const users = orm.createRepository(exec => createSimpleRepository(exec, 'users', row => row))
+  const orders = orm.createRepository(exec => createSimpleRepository(exec, 'orders', row => row))
+  return orm.transaction(async ctx => {
+    // Inside orm.transaction, ctx.db is always the transaction.
+    const trx = ctx.db as Transaction<Database>
+    const user = await users.withTransaction(trx).create({ email })
+    const order = await orders.withTransaction(trx).create({ user_id: user.id, total: 100 })
+    // The DAL query sees the write before the transaction commits.
+    return { user, order, stats: await orderCount(ctx, user.id) }
+  })
+}
 ```
 
 :::warning{title="Repositories do not auto-join transactions"}
@@ -189,7 +193,7 @@ As of v0.7.3, `BaseRepository.transaction()` delegates to `@kysera/dal`'s `withT
 
 ### Example {#example-1}
 
-```typescript
+```typescript standalone
 import { createSimpleRepository, createORM } from '@kysera/repository'
 import { softDeletePlugin } from '@kysera/soft-delete'
 import type { Kysely, Generated } from 'kysely'
@@ -242,7 +246,7 @@ export function createUserRepository(executor: Executor<Database>) {
 
 ### Method 1: Repository Bundles {#method-1-repository-bundles}
 
-```typescript
+```typescript standalone
 import type { RepositoriesFromFactory } from '@kysera/repository'
 import { createSimpleRepository, createRepositoriesFactory, type Repository } from '@kysera/repository'
 import type { Kysely } from 'kysely'
@@ -279,7 +283,7 @@ async function addThread(db: Kysely<Database>) {
 
 The cleanest approach using the `ContextAwareRepository` abstract class:
 
-```typescript
+```typescript standalone
 import { ContextAwareRepository } from '@kysera/repository'
 import type { Generated, Kysely, Selectable } from 'kysely'
 
@@ -329,7 +333,7 @@ async function createAuthor(db: Kysely<Database>, name: string, email: string) {
 
 ### Automatic Savepoints (Pattern 1 & 2) {#automatic-savepoints-pattern-1--2}
 
-```typescript
+```typescript standalone
 import type { Kysely } from 'kysely'
 import { withTransaction } from '@kysera/dal'
 
@@ -357,7 +361,7 @@ function register(db: Kysely<Database>, id: number, name: string) {
 
 `transaction` delegates to DAL's `withTransaction`. Bind the repository to the outer transaction before nesting. Calling `transaction` again on the original repository opens an independent transaction. If a nested call fails, the exception propagates. Catch a recoverable error inside the outer callback only after the savepoint rollback succeeds.
 
-```typescript
+```typescript standalone
 import { createSimpleRepository, createORM } from '@kysera/repository'
 import { softDeletePlugin } from '@kysera/soft-delete'
 import type { Kysely, Generated } from 'kysely'
@@ -425,7 +429,7 @@ await withTransaction(executor, async (ctx) => {
 
 ### With Base Repository `transaction()` {#with-base-repository-transaction}
 
-```typescript
+```typescript standalone
 import { createSimpleRepository, createORM } from '@kysera/repository'
 import { softDeletePlugin } from '@kysera/soft-delete'
 import type { Kysely, Generated } from 'kysely'
@@ -447,7 +451,7 @@ async function activeUsers(db: Kysely<Database>) {
 
 Sometimes you need to bypass plugin interception in a transaction:
 
-```typescript
+```typescript standalone
 import { createExecutor, getRawDb } from '@kysera/executor'
 import { softDeletePlugin } from '@kysera/soft-delete'
 import type { Kysely } from 'kysely'
@@ -478,27 +482,37 @@ async function countUsers(db: Kysely<Database>) {
 
 Minimize transaction duration to avoid lock contention:
 
-<!-- doc-snippet: skip -->
-```typescript
-// Good: Preparation outside transaction
-const userData = await validateAndPrepareUserData(input)
-const profileData = await fetchExternalProfile(input.socialId)
+```typescript standalone
+import type { Kysely, Generated } from 'kysely'
+import { z } from 'zod'
 
-await db.transaction().execute(async trx => {
-  // Quick database operations only
-  const user = await trx.insertInto('users').values(userData).execute()
-  await trx
-    .insertInto('profiles')
-    .values({ ...profileData, user_id: user.id })
-    .execute()
-})
+interface Database {
+  users: { id: Generated<number>; email: string }
+  profiles: { user_id: number; name: string }
+}
 
-// Bad: Long-running operations inside transaction
-await db.transaction().execute(async trx => {
-  const user = await trx.insertInto('users').values(input).execute()
-  await sendWelcomeEmail(user.email) // External call - avoid!
-  await updateExternalService(user.id) // External call - avoid!
-})
+async function register(
+  db: Kysely<Database>,
+  input: unknown,
+  fetchProfile: (socialId: string) => Promise<unknown>,
+  notify: (email: string) => Promise<void>
+) {
+  const { email, socialId } = z.object({ email: z.email(), socialId: z.string() }).parse(input)
+  const { name } = z.object({ name: z.string() }).parse(await fetchProfile(socialId))
+
+  const user = await db.transaction().execute(async trx => {
+    // PostgreSQL: return the inserted row, not the array of insert results.
+    const row = await trx.insertInto('users').values({ email })
+      .returning(['id', 'email']).executeTakeFirstOrThrow()
+    await trx.insertInto('profiles').values({ user_id: row.id, name }).execute()
+    return row
+  })
+
+  // A notification failure here cannot roll back the committed user.
+  // For reliable delivery, enqueue an outbox row in the transaction instead.
+  await notify(user.email)
+  return user
+}
 ```
 
 ### 2. Don't Mix Executors {#2-dont-mix-executors}
@@ -524,7 +538,7 @@ await db.transaction().execute(async (trx) => {
 
 ### 3. Handle Rollbacks Explicitly {#3-handle-rollbacks-explicitly}
 
-```typescript
+```typescript standalone
 import type { Kysely } from 'kysely'
 
 interface Database {
@@ -585,7 +599,7 @@ await withTransaction(executor, async (ctx) => {
 
 Pick one pattern per transaction scope:
 
-```typescript
+```typescript standalone
 import { createSimpleRepository, createORM } from '@kysera/repository'
 import { softDeletePlugin } from '@kysera/soft-delete'
 import type { Kysely, Generated } from 'kysely'

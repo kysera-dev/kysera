@@ -290,7 +290,7 @@ kysera migrate status
 
 `createMigration` and `createMigrationWithMeta` build migration objects; `defineMigrations` turns an object literal into an array of migrations with metadata:
 
-```typescript
+```typescript standalone
 import { createMigration, createMigrationWithMeta, defineMigrations } from '@kysera/migrations'
 
 // Simple: name + up + optional down
@@ -352,27 +352,21 @@ await runner.markAsExecuted('001_create_users')
 
 `MigrationRunnerWithPlugins` calls lifecycle hooks (`onInit`, `beforeMigration`, `afterMigration`, `onMigrationError`) around each migration. Two plugins ship with the package:
 
-<!-- doc-snippet: skip -->
-```typescript
+```typescript standalone
+import type { Kysely } from 'kysely'
+import { consoleLogger } from '@kysera/core'
 import {
-  createMigrationRunnerWithPlugins,
-  createLoggingPlugin,
-  createMetricsPlugin
+  createMigrationRunnerWithPlugins, createLoggingPlugin, createMetricsPlugin, type Migration
 } from '@kysera/migrations'
 
-const metrics = createMetricsPlugin()
-
-const runner = await createMigrationRunnerWithPlugins(db, migrations, {
-  plugins: [
-    createLoggingPlugin(consoleLogger), // Defaults to silentLogger - pass a logger to see output
-    metrics
-  ]
-})
-
-await runner.up()
-
-console.log(metrics.getMetrics())
-// { migrations: [{ name: '001_create_users', operation: 'up', duration: 12, success: true }] }
+async function apply<DB>(db: Kysely<DB>, migrations: Migration<DB>[]) {
+  const metrics = createMetricsPlugin<DB>()
+  const runner = await createMigrationRunnerWithPlugins<DB>(db, migrations, {
+    plugins: [createLoggingPlugin<DB>(consoleLogger), metrics]
+  })
+  await runner.up()
+  return metrics.getMetrics()
+}
 ```
 
 Custom plugins implement the `MigrationPlugin` interface:

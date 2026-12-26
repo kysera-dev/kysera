@@ -770,77 +770,38 @@ const runner = createMigrationRunner(db, migrations, {
 })
 ```
 
-## Migration Script Example
+## Run project migrations with Xec
 
-```typescript
-// scripts/migrate.ts
-import { Kysely, PostgresDialect } from 'kysely'
-import { Pool } from 'pg'
-import {
-  runMigrations,
-  rollbackMigrations,
-  getMigrationStatus,
-  defineMigrations
-} from '@kysera/migrations'
+Install `@xec-sh/cli` and `@kysera/cli` as development dependencies. Configure
+your database and migrations directory in `kysera.config.ts`. Keep connection
+credentials in the environment. Kysera loads the files in that directory
+and owns migration ordering and rollback. Give each operation a task in
+`.xec/config.yaml` so developers and CI can run the same commands.
 
-const migrations = defineMigrations({
-  // ... your migrations
-})
-
-async function main() {
-  const db = new Kysely({
-    dialect: new PostgresDialect({
-      pool: new Pool({ connectionString: process.env.DATABASE_URL })
-    })
-  })
-
-  const command = process.argv[2]
-
-  try {
-    switch (command) {
-      case 'up':
-        console.log('Running migrations...')
-        const upResult = await runMigrations(db, migrations)
-        console.log(`Executed: ${upResult.executed.length} migrations`)
-        break
-
-      case 'down':
-        const steps = parseInt(process.argv[3] || '1')
-        console.log(`Rolling back ${steps} migration(s)...`)
-        await rollbackMigrations(db, migrations, steps)
-        break
-
-      case 'status':
-        await getMigrationStatus(db, migrations)
-        break
-
-      case 'dry-run':
-        console.log('Dry run mode...')
-        await runMigrations(db, migrations, { dryRun: true })
-        break
-
-      default:
-        console.log('Usage: pnpm migrate [up|down|status|dry-run] [steps]')
-    }
-  } finally {
-    await db.destroy()
-  }
-}
-
-main()
+```yaml
+version: '1.0'
+tasks:
+  db:status:
+    command: pnpm exec kysera migrate status
+  db:plan:
+    command: pnpm exec kysera migrate up --dry-run
+  db:apply:
+    command: pnpm exec kysera migrate up
+  db:rollback-plan:
+    command: pnpm exec kysera migrate down --steps 1 --dry-run
 ```
 
-```json
-// package.json
-{
-  "scripts": {
-    "migrate": "tsx scripts/migrate.ts up",
-    "migrate:down": "tsx scripts/migrate.ts down",
-    "migrate:status": "tsx scripts/migrate.ts status",
-    "migrate:dry-run": "tsx scripts/migrate.ts dry-run"
-  }
-}
+Check the target database and review pending migrations before applying them.
+
+```sh
+pnpm exec xec run db:status
+pnpm exec xec run db:plan
 ```
+
+After review, run `pnpm exec xec run db:apply` and check status again.
+Use `pnpm exec xec run db:rollback-plan` to preview a one-step rollback.
+If the migration defines a safe reverse operation, run
+`pnpm exec kysera migrate down --steps 1` and confirm the prompt.
 
 ## Multi-Database Support
 

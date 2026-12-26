@@ -7,7 +7,7 @@ Use the Kysera CLI to inspect a database, generate TypeScript, manage migrations
 Use Node.js 22.18.0 or later. Configure the [Omnitron registry](https://github.com/kysera-dev/kysera#registry-and-installation) in your project. Installation needs no token.
 
 ```sh
-pnpm add --save-dev --save-exact @kysera/cli@0.10.4
+pnpm add --save-dev --save-exact @kysera/cli@0.10.5
 pnpm exec kysera --version
 pnpm exec kysera --help
 ```

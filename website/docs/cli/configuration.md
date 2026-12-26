@@ -39,7 +39,7 @@ Pass `--config <path>` (or set `KYSERA_CONFIG`) to use a specific file instead. 
 
 Create `kysera.config.ts` in the project root. A plain default export works. For type checking while editing, use the package’s `defineConfig` helper.
 
-```typescript example
+```typescript example standalone
 import { defineConfig, type KyseraConfigInput } from '@kysera/cli'
 
 const config = {
@@ -141,7 +141,27 @@ export default {
 
 ## Database Configuration {#database-configuration}
 
-`connection` is the primary form and accepts a connection string or an object. When `connection` is absent, PostgreSQL and MySQL also honor the structured fields (`host`, `port`, `database`, `user`, `password`, `ssl`) directly on `database`. If both are present, `connection` wins.
+`connection` accepts a URL or an object. When it is absent, PostgreSQL and MySQL read `host`, `port`, `database`, `user`, `password` and `ssl` directly from `database`. A supplied connection takes precedence for the endpoint and credentials. MySQL keeps the configured trust settings when `DATABASE_URL` replaces the endpoint.
+
+### MySQL authentication {#mysql-authentication}
+
+With mysql2 3.27, MySQL's SHA-2 plugins can require full authentication on the first connection or after a server restart. For a remote server, use TLS. Kysera enables certificate and hostname verification with `ssl: true` or a TLS options object. Set `ca` to the contents of a trusted CA certificate in PEM format for a private certificate authority.
+
+```typescript example
+export default {
+  database: {
+    dialect: 'mysql',
+    connection: process.env.DATABASE_URL,
+    ssl: process.env.MYSQL_SSL_CA ? { ca: process.env.MYSQL_SSL_CA } : true
+  }
+}
+```
+
+For example, `mysql://alice:p%40ss%23word@db.example.org/app?ssl=true` uses the password `p@ss#word`. Percent-encode the username, password and database name separately. Kysera decodes each once. Keep keys and CA data outside the URL. Unsupported TLS parameters, disabled certificate checks and automatic public key retrieval produce a configuration error.
+
+For an isolated server without TLS, obtain its RSA public key from a trusted administrator or deployment system. Pass the PEM text as `database.serverPublicKey` or `database.connection.serverPublicKey` in an object. Pinning protects password exchange only. SQL statements and results remain unencrypted.
+
+New MySQL projects created by `kysera init` use verified TLS by default. Their generated CLI configuration and application pool read `MYSQL_SSL_CA` and `MYSQL_SERVER_PUBLIC_KEY` as PEM contents. To use pinned authentication without TLS, set `MYSQL_TRANSPORT=pinned`, provide `MYSQL_SERVER_PUBLIC_KEY` and leave `MYSQL_SSL_CA` unset. Providing a key alone keeps TLS enabled. Existing projects must explicitly reference these environment variables in their own configuration.
 
 ### Connection String {#connection-string}
 
@@ -433,7 +453,7 @@ DATABASE_URL=postgres://app:secret@localhost:5432/myapp
 
 Keep local database names explicit. Reject an unknown `NODE_ENV` before indexing the configuration, and require the production host and database name only in production.
 
-```typescript example
+```typescript example standalone
 import { defineConfig } from '@kysera/cli'
 
 function required(name: string): string {

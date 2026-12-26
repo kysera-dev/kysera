@@ -14,64 +14,39 @@ Kysera's repository pattern provides a clean abstraction over database operation
 
 The recommended approach - `createORM` internally uses `createExecutor()` for plugin support:
 
-<!-- doc-snippet: skip -->
-```typescript
+```typescript standalone
 import { createORM } from '@kysera/repository'
-import { softDeletePlugin } from '@kysera/soft-delete'
+import { softDeletePlugin, type SoftDeleteMethods } from '@kysera/soft-delete'
 import { z } from 'zod'
+import { createRepositoryFactory, zodAdapter } from '@kysera/repository'
+import type { Kysely } from 'kysely'
 
-// Define validation schemas
-const CreateUserSchema = z.object({
-  email: z.string().email(),
-  name: z.string().min(1)
-})
+interface Database {
+  users: { id: number; email: string; name: string; deleted_at: Date | null }
+}
 
-const UpdateUserSchema = CreateUserSchema.partial()
+const CreateUserSchema = z.object({ email: z.email(), name: z.string().min(1) })
 
-// Step 1: createORM internally creates a KyseraExecutor with plugins
-const orm = await createORM(db, [softDeletePlugin()])
-// Equivalent to:
-// const executor = await createExecutor(db, [softDeletePlugin()])
-// const orm = await createORM(executor, [])
+async function userRepository(db: Kysely<Database>) {
+  const orm = await createORM(db, [softDeletePlugin()])
+  const base = orm.createRepository(exec => createRepositoryFactory(exec).create({
+    tableName: 'users',
+    mapRow: row => row,
+    schemas: {
+      create: zodAdapter(CreateUserSchema),
+      update: zodAdapter(CreateUserSchema.partial())
+    }
+  }))
+  return base as typeof base & SoftDeleteMethods<Database['users']>
+}
 
-// Define repository factory function
-const createUserRepository = (executor, applyPlugins) => ({
-  tableName: 'users',
-  executor, // This is a KyseraExecutor with plugins
-
-  async findById(id) {
-    // Query interceptors automatically apply soft-delete filter
-    return executor.selectFrom('users').selectAll().where('id', '=', id).executeTakeFirst()
-  },
-
-  async create(data) {
-    const validated = CreateUserSchema.parse(data)
-    return executor.insertInto('users').values(validated).returningAll().executeTakeFirstOrThrow()
-  },
-
-  async update(id, data) {
-    const validated = UpdateUserSchema.parse(data)
-    return executor
-      .updateTable('users')
-      .set(validated)
-      .where('id', '=', id)
-      .returningAll()
-      .executeTakeFirstOrThrow()
-  }
-
-  // ... other methods
-})
-
-// Create repository with plugin support
-const userRepo = orm.createRepository(createUserRepository)
-
-// Use repository methods (query interceptors automatically applied)
-const user = await userRepo.findById(1)
-// -> SELECT * FROM users WHERE id = 1 AND deleted_at IS NULL
-
-// Plugin extension methods also available
-await userRepo.softDelete(1) // Extension method from plugin
-await userRepo.restore(1)     // Extension method from plugin
+async function archiveAndRestore(db: Kysely<Database>, id: number) {
+  const users = await userRepository(db)
+  await users.softDelete(id)
+  const hidden = await users.findById(id) // null
+  const restored = await users.restore(id)
+  return { hidden, restored }
+}
 ```
 
 ### Alternative: Using Repository Factory (No Plugins) {#alternative-using-repository-factory-no-plugins}
@@ -322,8 +297,11 @@ const accountRepo = factory.create({
 
 Transform database rows to domain entities:
 
-<!-- doc-snippet: skip -->
-```typescript
+```typescript standalone
+import type { Generated, Kysely } from 'kysely'
+import { z } from 'zod'
+import { createRepositoryFactory, zodAdapter } from '@kysera/repository'
+
 interface UserRow {
   id: Generated<number>
   email: string
@@ -339,16 +317,22 @@ interface User {
   createdAt: Date
 }
 
-const userRepo = factory.create({
-  tableName: 'users',
-  mapRow: (row): User => ({
-    id: row.id,
-    email: row.email,
-    fullName: `${row.first_name} ${row.last_name}`,
-    createdAt: row.created_at
+interface Database { users: UserRow }
+
+const CreateUserSchema = z.object({ email: z.email(), first_name: z.string(), last_name: z.string() })
+
+function createUsers(db: Kysely<Database>) {
+  return createRepositoryFactory(db).create({
+    tableName: 'users',
+    mapRow: (row): User => ({
+      id: row.id,
+      email: row.email,
+      fullName: `${row.first_name} ${row.last_name}`,
+      createdAt: row.created_at
+    }),
+    schemas: { create: zodAdapter(CreateUserSchema) }
   })
-  // ...
-})
+}
 ```
 
 ## Transaction Support {#transaction-support}

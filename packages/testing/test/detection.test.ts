@@ -1,9 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { generateKeyPairSync } from 'node:crypto'
 import { createServer, type Server } from 'node:net'
-import { mkdirSync, writeFileSync, existsSync, rmSync, utimesSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync, rmSync, utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
+  mysqlTestConnection,
   probeTcp,
   detectTestDatabase,
   resolveTestDatabases,
@@ -11,6 +13,38 @@ import {
   resetDetectionCache,
   acquireMultiDbLock
 } from '../src/detection.js'
+
+describe('MySQL service credentials', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('pins the job service key and rejects an unreadable or invalid pin', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'kysera-mysql-'))
+    try {
+      const path = join(dir, 'public_key.pem')
+      vi.stubEnv('MYSQL_TEST_PUBLIC_KEY_FILE', path)
+      expect(() => mysqlTestConnection()).toThrow()
+      writeFileSync(path, 'invalid')
+      expect(() => mysqlTestConnection()).toThrow(/RSA public key/)
+      const { publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+      const key = publicKey.export({ format: 'pem', type: 'spki' }).toString()
+      writeFileSync(path, key)
+      expect(mysqlTestConnection()).toHaveProperty('serverPublicKey', key.trim())
+      expect(mysqlTestConnection()).not.toHaveProperty('allowPublicKeyRetrieval')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('uses the same service endpoint for probes and driver connections', () => {
+    vi.stubEnv('MYSQL_TEST_PUBLIC_KEY_FILE', undefined)
+    vi.stubEnv('MYSQL_HOST', 'service-db')
+    vi.stubEnv('MYSQL_PORT', '3391')
+    const options = mysqlTestConnection({ port: 3307 })
+    expect(options).toMatchObject({ host: 'service-db', port: 3391 })
+    expect(options).not.toHaveProperty('serverPublicKey')
+    expect(options).not.toHaveProperty('allowPublicKeyRetrieval')
+  })
+})
 
 /** Env vars the module reads — snapshotted and cleared around every test. */
 const ENV_KEYS = [

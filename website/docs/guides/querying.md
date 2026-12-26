@@ -436,29 +436,30 @@ const hasOrders = await orderRepo.exists({
 
 Operators work seamlessly within transactions:
 
-<!-- doc-snippet: skip -->
-```typescript
-await userRepo.transaction(async (trx) => {
-  const txUserRepo = userRepo.withTransaction(trx)
-  const txOrderRepo = orderRepo.withTransaction(trx)
+```typescript standalone
+import { createSimpleRepository } from '@kysera/repository'
+import type { Kysely } from 'kysely'
 
-  // Complex query within transaction
-  const eligibleUsers = await txUserRepo.find({
-    where: {
-      status: 'active',
-      balance: { $gte: 100 },
-      lastLoginAt: { $gte: thirtyDaysAgo }
+interface Database {
+  users: { id: number; status: string; balance: number; last_login_at: Date }
+  orders: { id: number; user_id: number; type: string; amount: number }
+}
+
+function createBonuses(db: Kysely<Database>, cutoff: Date) {
+  const users = createSimpleRepository(db, 'users', row => row)
+  const orders = createSimpleRepository(db, 'orders', row => row)
+  return users.transaction(async trx => {
+    const eligible = await users.withTransaction(trx).find({
+      where: {
+        status: 'active', balance: { $gte: 100 }, last_login_at: { $gte: cutoff }
+      }
+    })
+    const txOrders = orders.withTransaction(trx)
+    for (const user of eligible) {
+      await txOrders.create({ user_id: user.id, type: 'bonus', amount: 10 })
     }
   })
-
-  for (const user of eligibleUsers) {
-    await txOrderRepo.create({
-      userId: user.id,
-      type: 'bonus',
-      amount: 10
-    })
-  }
-})
+}
 ```
 
 ## Performance Tips {#performance-tips}

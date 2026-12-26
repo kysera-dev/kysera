@@ -7,7 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
-## [0.10.4] - 2026-12-26
+- Preserve verified TLS and trusted public keys when the CLI opens a MySQL connection, including connection URL overrides. Reject insecure settings before creating a pool.
+- Exercise the same runtime contracts under Bun and Deno. Verify standalone documentation examples without ambient imports or placeholder database objects.
+- Use a trusted public key from the MySQL service in integration tests. Bound concurrent package downloads with the shared Xec setup action.
+
+The 0.10.4 candidate stopped in CI before publication. This release includes the changes below.
 
 - Preserve reserved characters in database names and credentials across connection URL round trips.
 

@@ -36,45 +36,39 @@ flowchart TD
 
 The Repository pattern provides an **object-oriented** data access abstraction over database tables:
 
-<!-- doc-snippet: skip -->
-```typescript
+```typescript standalone
 import { createORM } from '@kysera/repository'
-import { softDeletePlugin } from '@kysera/soft-delete'
+import { softDeletePlugin, type SoftDeleteMethods } from '@kysera/soft-delete'
 import { z } from 'zod'
+import { createRepositoryFactory, zodAdapter } from '@kysera/repository'
+import type { Kysely } from 'kysely'
 
-// Create ORM with plugins
-const orm = await createORM(db, [softDeletePlugin()])
+interface Database {
+  users: { id: number; email: string; name: string; deleted_at: Date | null }
+}
 
-// Define repository factory function
-const createUserRepository = (executor, applyPlugins) => ({
-  tableName: 'users',
-  executor,
-  async findById(id) {
-    return executor.selectFrom('users').selectAll().where('id', '=', id).executeTakeFirst()
-  },
-  async create(data) {
-    const validated = z
-      .object({
-        email: z.string().email(),
-        name: z.string().min(1)
-      })
-      .parse(data)
+const CreateUserSchema = z.object({ email: z.email(), name: z.string().min(1) })
 
-    return executor.insertInto('users').values(validated).returningAll().executeTakeFirstOrThrow()
-  }
-  // ... other methods
-})
+async function userRepository(db: Kysely<Database>) {
+  const orm = await createORM(db, [softDeletePlugin()])
+  const base = orm.createRepository(exec => createRepositoryFactory(exec).create({
+    tableName: 'users',
+    mapRow: row => row,
+    schemas: {
+      create: zodAdapter(CreateUserSchema),
+      update: zodAdapter(CreateUserSchema.partial())
+    }
+  }))
+  return base as typeof base & SoftDeleteMethods<Database['users']>
+}
 
-// Create repository with plugin support
-const userRepo = orm.createRepository(createUserRepository)
-
-// Use repository methods (plugins automatically applied)
-const user = await userRepo.findById(1)
-const newUser = await userRepo.create({ email: 'test@example.com', name: 'Test' })
-
-// Plugin extension methods also available
-await userRepo.softDelete(1)
-await userRepo.restore(1)
+async function useRepository(db: Kysely<Database>) {
+  const users = await userRepository(db)
+  const created = await users.create({ email: 'test@example.com', name: 'Test' })
+  await users.softDelete(created.id)
+  const hidden = await users.findById(created.id)
+  return { hidden, restored: await users.restore(created.id) }
+}
 ```
 
 ### Functional DAL {#functional-dal}
@@ -361,7 +355,7 @@ await softDeleteUser(db, 1)
 
 RLS works seamlessly with Repository (automatic filtering + validation):
 
-```typescript
+```typescript standalone
 import type { Kysely } from 'kysely'
 import { createORM, createSimpleRepository } from '@kysera/repository'
 import { rlsPlugin, defineRLSSchema, filter, allow, rlsContext } from '@kysera/rls'
@@ -625,23 +619,34 @@ const users = await getActiveUsers(db)
 
 ### From DAL to Repository {#from-dal-to-repository}
 
-<!-- doc-snippet: skip -->
-```typescript
-// Before (DAL)
-const createUser = createQuery((ctx: DbContext<Database>, data: CreateUserInput) =>
-  ctx.db.insertInto('users').values(data).returningAll().executeTakeFirstOrThrow()
+```typescript standalone
+import { createQuery, type DbContext } from '@kysera/dal'
+import { z } from 'zod'
+import { createRepositoryFactory, zodAdapter } from '@kysera/repository'
+import type { Kysely, Generated } from 'kysely'
+
+interface Database {
+  users: { id: Generated<number>; email: string; name: string }
+}
+
+const CreateUserSchema = z.object({ email: z.email(), name: z.string().min(1) })
+
+type Input = z.infer<typeof CreateUserSchema>
+
+// Before: parse at the DAL boundary.
+const insert = createQuery((ctx: DbContext<Database>, data: Input) =>
+  ctx.db.insertInto('users').values(CreateUserSchema.parse(data)).returningAll().executeTakeFirstOrThrow()
 )
 
-// After (Repository)
-const userRepo = factory.create({
-  tableName: 'users',
-  mapRow: row => row,
-  schemas: {
-    create: CreateUserSchema
-  }
-})
-
-const user = await userRepo.create(data)
+// After: let the repository validate the input.
+function create(db: Kysely<Database>, data: Input) {
+  const users = createRepositoryFactory(db).create({
+    tableName: 'users',
+    mapRow: row => row,
+    schemas: { create: zodAdapter(CreateUserSchema) }
+  })
+  return users.create(data)
+}
 ```
 
 ## Best Practices {#best-practices}

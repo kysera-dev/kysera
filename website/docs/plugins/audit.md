@@ -17,31 +17,37 @@ npm install @kysera/audit
 
 ### With Repository Pattern {#with-repository-pattern}
 
-<!-- doc-snippet: skip -->
-```typescript
+```typescript standalone
 import { createORM } from '@kysera/repository'
-import { auditPlugin } from '@kysera/audit'
+import { auditPlugin, type AuditRepositoryExtensions } from '@kysera/audit'
+import { z } from 'zod'
+import { createRepositoryFactory, zodAdapter } from '@kysera/repository'
+import type { Kysely } from 'kysely'
 
-const orm = await createORM(db, [
-  auditPlugin({
-    getUserId: () => currentUser?.id || null,
-    captureOldValues: true,
-    captureNewValues: true
-  })
-])
+interface Database {
+  users: { id: number; email: string; name: string }
+}
 
-const userRepo = orm.createRepository(executor => {
-  const factory = createRepositoryFactory(executor)
-  return factory.create({ tableName: 'users' /* ... */ })
-})
+const CreateUserSchema = z.object({ email: z.email(), name: z.string().min(1) })
 
-// All operations are automatically audited
-await userRepo.create({ email: 'john@example.com', name: 'John' })
-await userRepo.update(userId, { name: 'John Smith' })
-await userRepo.delete(userId)
-
-// Get audit history
-const history = await userRepo.getAuditHistory(userId)
+async function auditChanges(db: Kysely<Database>, actor: () => string | null) {
+  const orm = await createORM<Database>(db, [
+    auditPlugin({ getUserId: actor, captureOldValues: true, captureNewValues: true })
+  ])
+  const base = orm.createRepository(exec => createRepositoryFactory(exec).create({
+    tableName: 'users',
+    mapRow: row => row,
+    schemas: {
+      create: zodAdapter(CreateUserSchema),
+      update: zodAdapter(CreateUserSchema.partial())
+    }
+  }))
+  const users = base as typeof base & AuditRepositoryExtensions<Database['users']>
+  const created = await users.create({ email: 'john@example.com', name: 'John' })
+  await users.update(created.id, { name: 'John Smith' })
+  await users.delete(created.id)
+  return users.getAuditHistory(created.id)
+}
 ```
 
 ### Direct Executor Writes Are NOT Audited {#direct-executor-writes-are-not-audited}
@@ -90,31 +96,29 @@ interface AuditOptions {
 
 ### Configuration Examples {#configuration-examples}
 
-<!-- doc-snippet: skip -->
-```typescript
-// Basic setup
-auditPlugin({
-  getUserId: () => currentUser?.id
-})
+```typescript standalone
+import { auditPlugin } from '@kysera/audit'
 
-// Full setup with metadata
-auditPlugin({
-  getUserId: () => currentUser?.id,
-  captureOldValues: true,
-  captureNewValues: true,
-  metadata: () => ({
-    ip: request.ip,
-    userAgent: request.headers['user-agent'],
-    requestId: request.id
-  }),
-  excludeTables: ['sessions', 'audit_logs']
-})
+interface RequestInfo { userId: string; requestId: string; ip: string; userAgent: string }
 
-// UUID primary keys
-auditPlugin({
-  primaryKeyColumn: 'uuid',
-  getUserId: () => currentUser?.uuid
-})
+function auditOptions(current: () => RequestInfo | undefined) {
+  const getUserId = () => current()?.userId ?? null
+  return {
+    basic: auditPlugin({ getUserId }),
+    detailed: auditPlugin({
+      getUserId,
+      captureOldValues: true,
+      captureNewValues: true,
+      metadata: () => ({
+        ip: current()?.ip,
+        userAgent: current()?.userAgent,
+        requestId: current()?.requestId
+      }),
+      excludeTables: ['sessions', 'audit_logs']
+    }),
+    uuid: auditPlugin({ primaryKeyColumn: 'uuid', getUserId })
+  }
+}
 ```
 
 ## Audit Log Structure {#audit-log-structure}

@@ -17,6 +17,7 @@ export default defineConfig({
     'better-sqlite3',
     // node builtins used by detection.ts (platform is neutral, so esbuild
     // needs them declared explicitly)
+    'node:crypto',
     'node:net',
     'node:fs',
     'node:os',

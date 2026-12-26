@@ -1,6 +1,7 @@
 import { resolve, join } from 'node:path'
 import * as fs from 'node:fs/promises'
 import { KyseraConfigSchema, type KyseraConfig } from './schema.js'
+import { mysqlTransport } from './mysql.js'
 import { mergeConfig, defaultConfig } from './defaults.js'
 import { resolveConfigPaths, findConfigFile, validatePaths } from './resolver.js'
 import { logger } from '../utils/logger.js'
@@ -51,9 +52,19 @@ function applyEnvOverrides(config: KyseraConfig): KyseraConfig {
     dialect,
     debug: false
   }
+  // DATABASE_URL replaces the endpoint and credentials. Keep the configured
+  // trust anchor even when it was supplied on the nested connection object.
+  const transport =
+    dialect === 'mysql' && typeof base.connection === 'object' ? mysqlTransport(base) : {}
   return {
     ...config,
-    database: { ...base, connection: databaseUrl, dialect }
+    database: {
+      ...base,
+      ...(transport.ssl && { ssl: { ...transport.ssl } }),
+      ...(transport.serverPublicKey && { serverPublicKey: transport.serverPublicKey }),
+      connection: databaseUrl,
+      dialect
+    }
   }
 }
 

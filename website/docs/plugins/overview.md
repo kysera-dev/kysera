@@ -20,32 +20,33 @@ Kysera's plugin system allows you to extend repository functionality without mod
 
 ### Basic Setup with Repository Pattern {#basic-setup-with-repository-pattern}
 
-<!-- doc-snippet: skip -->
-```typescript
-import { createORM } from '@kysera/repository'
-import { softDeletePlugin } from '@kysera/soft-delete'
-import { auditPlugin } from '@kysera/audit'
-import { timestampsPlugin } from '@kysera/timestamps'
+```typescript standalone
+import { createORM, createSimpleRepository } from '@kysera/repository'
+import { softDeletePlugin, type SoftDeleteMethods } from '@kysera/soft-delete'
+import { auditPlugin, type AuditRepositoryExtensions } from '@kysera/audit'
+import { timestampsPlugin, type TimestampMethods } from '@kysera/timestamps'
+import type { Kysely } from 'kysely'
 
-const orm = await createORM(db, [
-  softDeletePlugin({ deletedAtColumn: 'deleted_at' }),
-  auditPlugin({ getUserId: () => currentUser?.id }),
-  timestampsPlugin()
-])
+interface User {
+  id: number
+  email: string
+  created_at: Date
+  updated_at: Date | null
+  deleted_at: Date | null
+}
+interface Database { users: User }
 
-const userRepo = orm.createRepository(executor => {
-  const factory = createRepositoryFactory(executor)
-  return factory.create({
-    tableName: 'users',
-    mapRow: row => row,
-    schemas: { create: CreateUserSchema }
-  })
-})
-
-// Repository now has all plugin methods
-await userRepo.softDelete(userId) // From soft-delete
-await userRepo.getAuditHistory(userId) // From audit
-await userRepo.findRecentlyCreated() // From timestamps
+async function userTools(db: Kysely<Database>, getUserId: () => string | null) {
+  const orm = await createORM(db, [softDeletePlugin(), auditPlugin({ getUserId }), timestampsPlugin()])
+  const base = orm.createRepository(exec => createSimpleRepository(exec, 'users', row => row))
+  const users = base as typeof base & SoftDeleteMethods<User> &
+    AuditRepositoryExtensions<User> & TimestampMethods<User>
+  return {
+    archive: (id: number) => users.softDelete(id),
+    history: (id: number) => users.getAuditHistory(id),
+    recent: () => users.findRecentlyCreated()
+  }
+}
 ```
 
 ### Basic Setup with DAL Pattern {#basic-setup-with-dal-pattern}

@@ -2,15 +2,22 @@ import { z } from 'zod'
 import { AuditOptionsSchema } from '@kysera/audit/schema'
 import { SoftDeleteOptionsSchema } from '@kysera/soft-delete/schema'
 import { TimestampsOptionsSchema } from '@kysera/timestamps/schema'
+import { parseMysqlConnection } from './mysql.js'
 
-// Database connection schema
+// Both connection forms must retain TLS options and the trusted MySQL server key.
+const DatabaseTransport = {
+  ssl: z.union([z.boolean(), z.record(z.string(), z.unknown())]).optional(),
+  serverPublicKey: z.string().min(1).optional(),
+  allowPublicKeyRetrieval: z.literal(false).optional()
+}
+
 const DatabaseConnectionObjectSchema = z.object({
   host: z.string(),
   port: z.number().int().min(0).max(65535),
   database: z.string(),
   user: z.string(),
   password: z.string(),
-  ssl: z.boolean().optional()
+  ...DatabaseTransport
 })
 
 const DatabaseConnectionSchema = z.union([
@@ -43,15 +50,20 @@ const DatabaseConfigSchema = z
     port: z.number().int().min(0).max(65535).optional(),
     user: z.string().optional(),
     password: z.string().optional(),
-    ssl: z.union([z.boolean(), z.record(z.string(), z.unknown())]).optional()
+    ...DatabaseTransport
   })
-  .refine(
-    data => Boolean(data.connection) || Boolean(data.database),
-    {
-      error:
-        'Database configuration must include either connection string, database path (for SQLite), or host/database fields'
+  .refine(data => Boolean(data.connection) || Boolean(data.database), {
+    error:
+      'Database configuration must include either connection string, database path (for SQLite), or host/database fields'
+  })
+  .superRefine((config, context) => {
+    if (config.dialect !== 'mysql') return
+    try {
+      parseMysqlConnection(config)
+    } catch (error) {
+      context.addIssue({ code: 'custom', message: (error as Error).message })
     }
-  )
+  })
 
 // Migration configuration schema
 const MigrationConfigSchema = z.object({

@@ -62,7 +62,8 @@ describe.skipIf(!isMysqlEnabled)(
 
   beforeAll(async () => {
     try {
-      mysqlAvailable = await isDatabaseAvailable('mysql')
+      // An explicit opt-in must reach the actual driver and fail on setup errors.
+      mysqlAvailable = mysqlDb.source === 'env-forced-on' || (await isDatabaseAvailable('mysql'))
       if (!mysqlAvailable) {
         console.warn('MySQL not available - skipping tests')
         return
@@ -71,6 +72,7 @@ describe.skipIf(!isMysqlEnabled)(
       db = await createTestDb('mysql')
       await initializeSchema(db, 'mysql')
     } catch (error) {
+      if (mysqlDb.source === 'env-forced-on') throw error
       console.warn('Failed to connect to MySQL:', error)
       mysqlAvailable = false
     }

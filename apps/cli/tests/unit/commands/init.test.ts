@@ -412,6 +412,14 @@ describe('init command', () => {
 
       expect(kyseraConfigCall).toBeDefined()
       expect(kyseraConfigCall?.[1]).toContain("dialect: 'mysql'")
+      const driver = writeFileCalls.find(c => c[0].endsWith('database.ts'))
+      for (const content of [kyseraConfigCall?.[1], driver?.[1]]) {
+        expect(content).toContain('ca: process.env.MYSQL_SSL_CA')
+        expect(content).toContain("process.env.MYSQL_TRANSPORT === 'pinned'")
+        expect(content).toContain('rejectUnauthorized: true, verifyIdentity: true')
+        expect(content).toContain('serverPublicKey: process.env.MYSQL_SERVER_PUBLIC_KEY')
+        expect(content).not.toContain('allowPublicKeyRetrieval')
+      }
     })
 
     it('should configure sqlite database when specified', async () => {

@@ -156,7 +156,7 @@ kysera init . -d postgres --no-git
 
 ### JavaScript projects {#javascript-projects}
 
-In Kysera 0.10.4, `--no-typescript` creates ESM JavaScript source files, `kysera.config.js` and `eslint.config.js`. It omits `tsconfig.json`, the TypeScript build and type-check scripts, and TypeScript-only development dependencies. Generated migrations use the `{timestamp}_{name}.js` pattern.
+In Kysera 0.10.5, `--no-typescript` creates ESM JavaScript source files, `kysera.config.js` and `eslint.config.js`. It omits `tsconfig.json`, the TypeScript build and type-check scripts, and TypeScript-only development dependencies. Generated migrations use the `{timestamp}_{name}.js` pattern.
 
 ```bash
 kysera init demo-js --no-typescript --database sqlite --package-manager npm --no-git

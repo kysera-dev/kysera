@@ -339,7 +339,7 @@ stop pulling jobs), **await your in-flight work**, and only then call
 
 `getMetrics` from `@kysera/infra/health` aggregates real query statistics — but only from a database wrapped with `withDebug` from [`@kysera/debug`](/docs/api/debug), which is what collects per-query timings.
 
-```typescript
+```typescript standalone
 import { withDebug } from '@kysera/debug'
 import { getMetrics, hasDatabaseMetrics, type MetricsPool } from '@kysera/infra'
 import type { Kysely } from 'kysely'
@@ -368,7 +368,7 @@ async function sample(db: Kysely<Database>, pool?: MetricsPool) {
 
 A minimal production bootstrap combining the pieces:
 
-```typescript example
+```typescript example standalone
 import { Kysely, PostgresDialect } from 'kysely'
 import { Pool } from 'pg'
 import { createMetricsPool } from '@kysera/infra/pool'

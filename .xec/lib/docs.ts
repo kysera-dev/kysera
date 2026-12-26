@@ -595,10 +595,10 @@ declare module 'npm:pg@^8.23.1' {
 declare module 'npm:kysely@^0.29.10' {
   export * from 'kysely'
 }
-declare module 'npm:@kysera/core@0.10.4' {
+declare module 'npm:@kysera/core@0.10.5' {
   export * from '@kysera/core'
 }
-declare module 'npm:@kysera/executor@0.10.4' {
+declare module 'npm:@kysera/executor@0.10.5' {
   export * from '@kysera/executor'
 }
 `
@@ -813,6 +813,8 @@ interface Snippet {
   fenceLine: number
   /** snippet body (indent stripped) */
   code: string
+  /** Compile without the shared example context, import inference or mock modules. */
+  standalone: boolean
   /** generated file absolute path */
   genPath: string
 }
@@ -838,14 +840,18 @@ const FENCE_OPEN = /^(\s*)```(\S*)(.*)$/
 
 function snippetFence(
   lang: string,
+  meta: string,
   previous: string,
   position: string
-): { isTs: boolean; exclude: boolean } {
+): { isTs: boolean; exclude: boolean; standalone: boolean } {
   const exclude = SKIP_MARKERS.includes(previous)
   const isTs = ['ts', 'typescript'].includes(lang.toLowerCase())
   if (exclude && !isTs)
     throw new Error(position + ' expected a TypeScript fence after doc-snippet: skip')
-  return { isTs, exclude }
+  const standalone = meta.trim().split(/\s+/).includes('standalone')
+  if (standalone && (!isTs || exclude))
+    throw new Error(position + ' standalone requires a checked TypeScript block')
+  return { isTs, exclude, standalone }
 }
 
 export function extractSnippets(
@@ -866,6 +872,7 @@ export function extractSnippets(
   let fenceIndent = 0
   let isTs = false
   let exclude = false
+  let standalone = false
   let fenceLine = 0
   let body: string[] = []
   /** last non-blank line seen outside fences */
@@ -877,9 +884,15 @@ export function extractSnippets(
       if (m) {
         inFence = true
         fenceIndent = (m[1] ?? '').length
-        const options = snippetFence(m[2] ?? '', lastNonBlank, docPath + ':' + String(i + 1))
+        const options = snippetFence(
+          m[2] ?? '',
+          m[3] ?? '',
+          lastNonBlank,
+          docPath + ':' + String(i + 1)
+        )
         isTs = options.isTs
         exclude = options.exclude
+        standalone = options.standalone
         fenceLine = i + 1
         body = []
       } else if (line.trim() !== '') {
@@ -895,6 +908,7 @@ export function extractSnippets(
         record(exclude, {
           docPath,
           fenceLine,
+          standalone,
           code: body.join('\n'),
           genPath: '' // filled by caller
         })
@@ -1109,11 +1123,52 @@ export function checkSnippets(
   }
 
   if (!snippets.length) throw new Error('No TypeScript snippets to verify')
-  const program = compileSnippets(snippets, signal)
-  const diagnostics = ts.getPreEmitDiagnostics(program)
-  const errors = snippetErrors(snippets, diagnostics, censusByFile)
+  const errors = checkSnippetTypes(snippets, censusByFile, signal)
+  report(`  standalone     ${String(snippets.filter(s => s.standalone).length)}`)
   reportCensus(censusByFile)
   if (errors.length) throw new Error('Documentation snippet typecheck failed\n' + errors.join('\n'))
+}
+
+/**
+ * Two programs keep contextual declarations out of self-contained examples.
+ * Keep each fence in its own module even when it declares no imports or exports.
+ */
+export function checkSnippetTypes(
+  snippets: Snippet[],
+  censusByFile: Map<string, FileCensus>,
+  signal?: AbortSignal
+): string[] {
+  const errors: string[] = []
+  for (const standalone of [true, false]) {
+    const group = snippets.filter(snippet => snippet.standalone === standalone)
+    if (!group.length) continue
+    signal?.throwIfAborted()
+    const program = standalone ? compileStandalone(group, signal) : compileSnippets(group, signal)
+    errors.push(...snippetErrors(group, ts.getPreEmitDiagnostics(program), censusByFile))
+  }
+  return errors
+}
+
+function compileStandalone(snippets: Snippet[], signal?: AbortSignal): ts.Program {
+  const files = new Map(snippets.map(s => [s.genPath, s.code]))
+  return exampleProgram(
+    files,
+    {
+      strict: true,
+      noEmit: true,
+      skipLibCheck: true,
+      moduleDetection: ts.ModuleDetectionKind.Force,
+      noUncheckedSideEffectImports: true,
+      target: ts.ScriptTarget.ESNext,
+      module: ts.ModuleKind.ESNext,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      lib: ['lib.esnext.d.ts'],
+      types: ['node'],
+      esModuleInterop: true,
+      paths: buildKyseraPaths()
+    },
+    signal
+  )
 }
 
 function explainExclusions(excluded: Snippet[], signal?: AbortSignal): void {

@@ -19,7 +19,7 @@ Choose the dialect, driver and table types together. Query builders share an API
 
 ### PostgreSQL {#postgresql}
 
-```typescript
+```typescript standalone
 import { Kysely, PostgresDialect } from 'kysely'
 import { Pool } from 'pg'
 
@@ -137,7 +137,7 @@ const db = new Kysely<Database>({
 
 **Connection options:**
 
-```typescript
+```typescript standalone
 import SQLite from 'better-sqlite3'
 
 const database = new SQLite('mydb.sqlite', {
@@ -372,7 +372,7 @@ await pg.dropSchema(db, 'tenant_123', { cascade: true })
 
 Parse and build connection URLs without per-dialect string handling:
 
-```typescript
+```typescript standalone
 import { parseConnectionUrl, buildConnectionUrl, getDefaultPort } from '@kysera/dialects'
 
 const config = parseConnectionUrl('postgresql://user:pass@localhost:5432/mydb')
@@ -437,7 +437,7 @@ All tenant helpers accept an optional `TenantSchemaConfig` to customize the `ten
 
 Create a flexible database configuration that switches based on environment:
 
-```typescript example
+```typescript example standalone
 // db.ts
 import { Kysely, PostgresDialect, MysqlDialect, SqliteDialect, MssqlDialect, type Generated } from 'kysely'
 import { Pool } from 'pg'

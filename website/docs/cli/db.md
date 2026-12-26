@@ -260,7 +260,7 @@ kysera db console -e "SELECT * FROM users LIMIT 5"
 
 ## Seed File Structure {#seed-file-structure}
 
-```typescript example
+```typescript example standalone
 // seeds/users.ts
 import type { Kysely } from 'kysely'
 import type { SeedContext } from '@kysera/cli'

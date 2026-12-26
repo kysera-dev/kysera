@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { resolve } from 'node:path'
 import { devNull } from 'node:os'
 import { Command } from 'commander'
 import { command as registerRelease } from '../commands/release.ts'
@@ -173,4 +174,50 @@ test('snippet exclusions affect just one closed TypeScript block and can be audi
   for (const input of [skip, skip + '\ntext', skip + '\n```bash\nls\n```', '```ts\nlet open']) {
     assert.throws(() => extractSnippets(input, path, census, []), /example\.md/)
   }
+})
+
+test('standalone examples use real imports and cannot borrow contextual or sibling declarations', async () => {
+  const { extractSnippets, checkSnippetTypes } = await import('../lib/docs.ts')
+  const docPath = 'website/docs/example.md'
+  const census = { docPath, checked: 0, skipped: 0, failed: 0 }
+  const code = (meta: string, body: string) => '```ts ' + meta + '\n' + body + '\n```'
+  const snippets = extractSnippets(
+    [
+      code(
+        'example standalone',
+        "import { defineConfig } from '@kysera/cli'\nconst config = defineConfig({})"
+      ),
+      code('standalone', 'const onlyHere = 42'),
+      code('standalone', 'const answer = onlyHere'),
+      code('standalone', 'const users = db.selectFrom("users")'),
+      code('standalone', 'import { local } from "./missing.js"'),
+      code('standalone', 'const q = createQuery'),
+      code('example', 'import { local } from "./missing.js"\nconst users = db.selectFrom("users")'),
+      code('not-standalone', 'const q = createQuery'),
+      code('standalone', 'import "./missing-side-effect.js"')
+    ].join('\n'),
+    docPath,
+    census,
+    []
+  )
+  assert.equal(snippets.filter(s => s.standalone).length, 7)
+  for (const [i, item] of snippets.entries())
+    item.genPath = resolve('.xec', 'virtual-docs', 'snippets', 'case' + String(i) + '.ts')
+  const errors = checkSnippetTypes(snippets, new Map([[docPath, census]]))
+  assert.equal(errors.length, 5, errors.join('\n'))
+  for (const [line, name] of [
+    [9, 'onlyHere'],
+    [12, 'db'],
+    [15, 'missing.js'],
+    [18, 'createQuery'],
+    [28, 'missing-side-effect.js']
+  ] as const)
+    assert.ok(
+      errors.some(e => e.startsWith(docPath + ':' + String(line) + ':') && e.includes(name))
+    )
+  for (const input of [
+    '<!-- doc-snippet: skip -->\n' + code('standalone', 'const ok = 1'),
+    '```sh standalone\nls\n```'
+  ])
+    assert.throws(() => extractSnippets(input, docPath, census, []), /standalone/)
 })

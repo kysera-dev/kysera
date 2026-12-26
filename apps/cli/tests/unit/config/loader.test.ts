@@ -68,6 +68,31 @@ describe('loadConfig', () => {
   })
 
   describe('loading from specified config path', () => {
+    it('keeps MySQL verification settings when DATABASE_URL overrides credentials', async () => {
+      const connection = {
+        host: 'old.example.org',
+        port: 3306,
+        user: 'reader',
+        database: 'app',
+        password: '',
+        ssl: { ca: 'trusted CA' }
+      }
+      vi.mocked(fs.readFile).mockResolvedValue(
+        JSON.stringify({ database: { dialect: 'mysql', connection } })
+      )
+      const url = 'mysql://reader@new.example.org/app'
+      vi.stubEnv('DATABASE_URL', url)
+      try {
+        const config = await loadConfig('kysera.config.json')
+        expect(config.database).toMatchObject({
+          connection: url,
+          ssl: { ca: 'trusted CA', rejectUnauthorized: true, verifyIdentity: true }
+        })
+      } finally {
+        vi.unstubAllEnvs()
+      }
+    })
+
     it('should load JSON config file when path is specified', async () => {
       const mockConfig = {
         database: {

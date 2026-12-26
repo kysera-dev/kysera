@@ -56,6 +56,7 @@
  * ```
  */
 
+import { createPublicKey } from 'node:crypto'
 import { createConnection } from 'node:net'
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -178,6 +179,36 @@ export async function probeTcp(host: string, port: number, timeoutMs = 300): Pro
       )
     })
   })
+}
+
+/** Get the server identity out of band, never via an unauthenticated MySQL connection. */
+export function mysqlTestConnection(
+  defaults: { port?: number; database?: string; user?: string; password?: string } = {}
+): {
+  host: string
+  port: number
+  database: string
+  user: string
+  password: string
+  serverPublicKey?: string
+} {
+  const keyFile = process.env['MYSQL_TEST_PUBLIC_KEY_FILE']
+  const credentials = {
+    ...testDatabaseEndpoint('mysql', defaults),
+    database:
+      envValue('MYSQL_DATABASE') ?? envValue('MYSQL_DB') ?? defaults.database ?? 'kysera_test',
+    user: envValue('MYSQL_USER') ?? defaults.user ?? 'test',
+    password: process.env['MYSQL_PASSWORD'] ?? defaults.password ?? 'test'
+  }
+  if (keyFile === undefined) return credentials
+  const serverPublicKey = readFileSync(keyFile, 'utf8').trim()
+  if (
+    !/^-----BEGIN PUBLIC KEY-----[\s\S]+-----END PUBLIC KEY-----$/.test(serverPublicKey) ||
+    createPublicKey(serverPublicKey).asymmetricKeyType !== 'rsa'
+  ) {
+    throw new Error('MYSQL_TEST_PUBLIC_KEY_FILE must contain the test server RSA public key')
+  }
+  return { ...credentials, serverPublicKey }
 }
 
 /** Use the same endpoint for the availability probe and the actual test driver. */

@@ -103,7 +103,7 @@ pnpm update @kysera/core @kysera/executor @kysera/repository @kysera/dal
 
 **Solution:** Create and use an executor with your plugins:
 
-```typescript
+```typescript standalone
 import { createExecutor } from '@kysera/executor'
 import { softDeletePlugin } from '@kysera/soft-delete'
 import type { Kysely } from 'kysely'
@@ -148,30 +148,18 @@ const ctx = createContext(executor) // Pass executor, not db
 
 **Solution:** Use dialect-specific values or utilities:
 
-<!-- doc-snippet: skip -->
-```typescript
-// SQLite uses 1/0 for booleans
-const sqliteQuery = db
-  .selectFrom('users')
-  .selectAll()
-  .where('is_active', '=', 1) // Not true
+```typescript standalone
+import type { Kysely } from 'kysely'
 
-// PostgreSQL/MySQL use true/false
-const pgQuery = db
-  .selectFrom('users')
-  .selectAll()
-  .where('is_active', '=', true)
+interface SqliteDB { users: { id: number; is_active: 0 | 1 } }
+interface PostgresDB { users: { id: number; is_active: boolean } }
 
-// Use dialect detection for cross-database code
-import { detectDialect } from '@kysera/core'
-
-const dialect = detectDialect(db)
-const activeValue = dialect === 'sqlite' ? 1 : true
-
-const query = db
-  .selectFrom('users')
-  .selectAll()
-  .where('is_active', '=', activeValue)
+function activeQueries(sqlite: Kysely<SqliteDB>, postgres: Kysely<PostgresDB>) {
+  return {
+    sqlite: sqlite.selectFrom('users').selectAll().where('is_active', '=', 1),
+    postgres: postgres.selectFrom('users').selectAll().where('is_active', '=', true)
+  }
+}
 ```
 
 ---
@@ -366,40 +354,17 @@ For full plugin functionality (soft-delete, RLS, audit, etc.), use `createExecut
 
 **A:** Use dialect-specific values or create abstraction utilities:
 
-<!-- doc-snippet: skip -->
-```typescript
+```typescript standalone
 import { detectDialect } from '@kysera/core'
+import type { Kysely } from 'kysely'
 
-// Option 1: Detect dialect at runtime
-const dialect = detectDialect(db)
-const boolValue = (val: boolean) =>
-  dialect === 'sqlite' ? (val ? 1 : 0) : val
+interface Database { users: { id: number; is_active: boolean | 0 | 1 } }
 
-const query = db
-  .selectFrom('users')
-  .selectAll()
-  .where('is_active', '=', boolValue(true))
-
-// Option 2: Use type-safe schema definitions
-interface SqliteDatabase {
-  users: {
-    id: number
-    is_active: 0 | 1 // SQLite booleans
-  }
+function activeUsers(db: Kysely<Database>) {
+  const dialect = detectDialect(db)
+  const active = dialect === 'sqlite' ? 1 : true
+  return db.selectFrom('users').selectAll().where('is_active', '=', active)
 }
-
-interface PostgresDatabase {
-  users: {
-    id: number
-    is_active: boolean // PostgreSQL booleans
-  }
-}
-
-// Option 3: Create helper functions
-const isActive = (dialect: string) =>
-  dialect === 'sqlite'
-    ? sql<0 | 1>`is_active = 1`
-    : sql<boolean>`is_active = true`
 ```
 
 ---
@@ -504,7 +469,7 @@ console.log(result.pagination.limit) // 10000
 
 **To override (not recommended):**
 
-```typescript
+```typescript standalone
 import type { SelectQueryBuilder } from 'kysely'
 
 // Use an explicit, reviewed limit for an export query with a stable order.
@@ -568,29 +533,43 @@ await orm.transaction(async ctx => {
 
 **A:** The executor enables plugin sharing:
 
-<!-- doc-snippet: skip -->
-```typescript
+```typescript standalone
+import type { Kysely, Transaction } from 'kysely'
 import { createExecutor } from '@kysera/executor'
-import { createORM } from '@kysera/repository'
-import { createContext } from '@kysera/dal'
+import { createORM, createSimpleRepository } from '@kysera/repository'
+import { createQuery, type DbContext } from '@kysera/dal'
+import { softDeletePlugin } from '@kysera/soft-delete'
+import { defineRLSSchema, filter, rlsContext, rlsPlugin } from '@kysera/rls'
 
-// Create executor once
-const executor = await createExecutor(db, [
-  softDeletePlugin(),
-  rlsPlugin({ schema: rlsSchema })
-])
+interface Database {
+  users: { id: number; tenant_id: number; deleted_at: Date | null }
+  posts: { id: number; user_id: number; tenant_id: number; deleted_at: Date | null }
+}
 
-// Both Repository and DAL use the same executor
-const orm = await createORM(executor, [])
-const dalCtx = createContext(executor)
-
-// Both operations use the transaction and its query interceptors.
-await orm.transaction(async ctx => {
-  const userRepo = orm.createRepository(createUserRepository).withTransaction(ctx.db as import('kysely').Transaction<Database>)
-  const user = await userRepo.findById(1) // Soft-delete filter applied
-  if (!user) return
-  const stats = await getStats(ctx, user.id) // Same plugins
+const tenant = filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] }))
+const schema = defineRLSSchema<Database>({
+  users: { policies: [tenant] },
+  posts: { policies: [tenant] }
 })
+
+const countPosts = createQuery((ctx: DbContext<Database>, id: number) =>
+  ctx.db.selectFrom('posts').where('user_id', '=', id)
+    .select(eb => eb.fn.count('id').as('count')).executeTakeFirstOrThrow()
+)
+
+async function dashboard(db: Kysely<Database>) {
+  const executor = await createExecutor(db, [softDeletePlugin(), rlsPlugin({ schema })])
+  const orm = await createORM<Database>(executor, [])
+  const users = orm.createRepository(exec => createSimpleRepository(exec, 'users', row => row))
+  return (userId: number, tenantId: number) => rlsContext.runAsync({
+    auth: { userId, tenantId, roles: [], isSystem: false },
+    timestamp: new Date()
+  }, () => orm.transaction(async ctx => {
+    const user = await users.withTransaction(ctx.db as Transaction<Database>).findById(userId)
+    if (!user) return null
+    return { user, stats: await countPosts(ctx, user.id) }
+  }))
+}
 ```
 
 ---

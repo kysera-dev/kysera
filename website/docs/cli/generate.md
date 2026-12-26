@@ -238,7 +238,7 @@ The `[table]` argument is optional — omit it to pick the table interactively.
 
 Four schemas per table — entity, `New*` (insert), `Update*` (independently defined, not derived from the insert schema), and `*FilterSchema` — plus `validate*` and `safeParse*` helpers:
 
-```typescript example
+```typescript example standalone
 // src/schemas/user.schema.ts
 import { z } from 'zod'
 

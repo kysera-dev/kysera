@@ -68,7 +68,7 @@ The 13 libraries expect Kysely as a peer dependency. The CLI installs its own Ky
 
 ## Registry and installation
 
-Install Kysera 0.10.4 from [registry.omnitron.dev](https://registry.omnitron.dev/).
+Install Kysera 0.10.5 from [registry.omnitron.dev](https://registry.omnitron.dev/).
 This registry serves `@kysera/*`, `@xec-sh/*` and `@omnitron-dev/*` directly
 and proxies other public dependencies from npm. Reading packages requires no
 account or token. Only the release publisher can upload packages.
@@ -132,7 +132,7 @@ Use Node.js 22.18.0 or later for the CLI. Configure the [registry](#registry-and
 ```bash
 npm install kysely@^0.29.10 pg@^8.23.1 zod@^4.6.7
 npm install -D @types/pg@^8.23.1
-npm install --save-exact @kysera/executor@0.10.4 @kysera/repository@0.10.4 @kysera/soft-delete@0.10.4
+npm install --save-exact @kysera/executor@0.10.5 @kysera/repository@0.10.5 @kysera/soft-delete@0.10.5
 ```
 
 ```typescript
@@ -170,7 +170,7 @@ try {
 To try the CLI without running a PostgreSQL server, create a separate SQLite starter.
 
 ```bash
-npm install --save-dev --save-exact @kysera/cli@0.10.4
+npm install --save-dev --save-exact @kysera/cli@0.10.5
 npm exec -- kysera init my-app --database sqlite --package-manager npm --no-git
 cd my-app
 npm exec -- kysera doctor
@@ -285,6 +285,12 @@ On a shared machine, disable database discovery for a local test run with
 `TEST_POSTGRES=false TEST_MYSQL=false TEST_MSSQL=false pnpm exec xec verify --level tests`.
 Only literal `false` passes through for those three switches. Use
 `pnpm test:multi-db` directly only with dedicated test databases.
+
+For a local MySQL 8 test service using `caching_sha2_password` over TCP without TLS,
+set `MYSQL_TEST_PUBLIC_KEY_FILE` to the server's public PEM file obtained through
+a trusted channel. CI copies `public_key.pem` from the job's own service container.
+The test driver never asks the network peer for a key. The pin protects password
+exchange only. Use verified TLS for application traffic.
 
 Source lives in `packages/*` and `apps/cli`. Examples live in `examples/*`.
 See [website development](website/README.md) for the Lumen and Chromium

@@ -131,7 +131,7 @@ const orm = await createORM(db, [softDeletePlugin()])
 ```
 
 **After (v0.7):**
-```typescript
+```typescript standalone
 import { createExecutor } from '@kysera/executor'
 import { createORM } from '@kysera/repository'
 import { softDeletePlugin } from '@kysera/soft-delete'
@@ -312,7 +312,7 @@ await userRepo.restore(1)
 ```
 
 **After (v0.7) - Option 2 (Recommended for DAL + Repository):**
-```typescript
+```typescript standalone
 import { createExecutor } from '@kysera/executor'
 import { defineRLSSchema, filter, rlsContext, rlsPlugin } from '@kysera/rls'
 import { createORM, createSimpleRepository } from '@kysera/repository'
@@ -458,7 +458,7 @@ describe('User Repository', () => {
 ```
 
 **After (v0.7):**
-```typescript
+```typescript standalone
 import { expect, it } from 'vitest'
 import { createExecutor, destroyExecutor } from '@kysera/executor'
 import { testInTransaction } from '@kysera/testing'
@@ -640,7 +640,7 @@ try {
 
 Bypass plugin interceptors when needed:
 
-```typescript
+```typescript standalone
 import { createExecutor, getRawDb } from '@kysera/executor'
 import { softDeletePlugin } from '@kysera/soft-delete'
 import type { Kysely } from 'kysely'
@@ -890,7 +890,7 @@ pnpm test:docker --mssql
 
 New testing utilities in v0.7:
 
-```typescript
+```typescript standalone
 import { beforeEach, afterEach, it, expect } from 'vitest'
 import { createExecutor, destroyExecutor, type KyseraExecutor } from '@kysera/executor'
 import { createORM, createSimpleRepository } from '@kysera/repository'

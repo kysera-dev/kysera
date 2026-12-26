@@ -310,81 +310,50 @@ export function createUserRepository(executor: Executor<Database>) {
 
 ## CLI Usage {#cli-usage}
 
-The blog-app is a **CLI demonstration** showing various Kysera features:
+The blog-app is a **CLI demonstration**. This standalone variant uses a repository with the soft-delete plugin. Pass the CLI’s dedicated database instance to `main`. It closes that instance when it exits.
 
-<!-- doc-snippet: skip -->
-```typescript
-import { db, pool } from './db/connection.js'
-import { createUserRepository } from './repositories/user.repository.js'
+```typescript standalone
+import type { Kysely, Generated } from 'kysely'
+import { createORM, createSimpleRepository } from '@kysera/repository'
+import { softDeletePlugin, type SoftDeleteMethods } from '@kysera/soft-delete'
 import { paginate } from '@kysera/core'
 import { checkDatabaseHealth } from '@kysera/infra'
 
-async function main() {
-  console.log('🚀 Blog App Example - Kysera')
-
-  // Check database health
-  const health = await checkDatabaseHealth(db, pool)
-  console.log('Database health:', health)
-
-  // Create repository instance
-  const userRepo = createUserRepository(db)
-
-  // Create user
-  console.log('\n📝 Creating user...')
-  const user = await userRepo.create({
-    email: 'john@example.com',
-    name: 'John Doe'
-  })
-  console.log('Created user:', user)
-
-  // Find by email
-  console.log('\n🔍 Finding user by email...')
-  const foundUser = await userRepo.findByEmail('john@example.com')
-  console.log('Found user:', foundUser)
-
-  // Update user
-  console.log('\n✏️ Updating user...')
-  if (foundUser) {
-    const updated = await userRepo.update(foundUser.id, {
-      name: 'John Updated'
-    })
-    console.log('Updated user:', updated)
+interface Database {
+  users: {
+    id: Generated<number>
+    email: string
+    name: string
+    created_at: Generated<Date>
+    deleted_at: Date | null
   }
-
-  // Pagination
-  console.log('\n📋 Listing users with pagination...')
-  const query = db
-    .selectFrom('users')
-    .selectAll()
-    .where('deleted_at', 'is', null)
-    .orderBy('created_at', 'desc')
-
-  const paginatedUsers = await paginate(query, { page: 1, limit: 10 })
-  console.log('Paginated users:', paginatedUsers)
-
-  // Soft delete and restore
-  console.log('\n🗑️ Soft deleting user...')
-  if (foundUser) {
-    await userRepo.softDelete(foundUser.id)
-    console.log('User soft deleted')
-
-    const deletedUser = await userRepo.findById(foundUser.id)
-    console.log('User after soft delete:', deletedUser) // Should be null
-
-    console.log('\n♻️ Restoring user...')
-    await userRepo.restore(foundUser.id)
-    const restoredUser = await userRepo.findById(foundUser.id)
-    console.log('Restored user:', restoredUser)
-  }
-
-  await db.destroy()
-  console.log('\n✅ Example completed!')
 }
 
-main().catch(error => {
-  console.error('Error:', error)
-  process.exit(1)
-})
+async function main(db: Kysely<Database>, pool?: Parameters<typeof checkDatabaseHealth>[1]) {
+  try {
+    const health = await checkDatabaseHealth(db, pool)
+    console.log('Database health:', health)
+    const orm = await createORM(db, [softDeletePlugin()])
+    const base = orm.createRepository(exec => createSimpleRepository(exec, 'users', row => row))
+    const users = base as typeof base & SoftDeleteMethods<Awaited<ReturnType<typeof base.create>>>
+
+    const user = await users.create({ email: 'john@example.com', name: 'John Doe' })
+    const found = await db.selectFrom('users').selectAll()
+      .where('email', '=', user.email).where('deleted_at', 'is', null).executeTakeFirstOrThrow()
+    console.log('Updated:', await users.update(found.id, { name: 'John Updated' }))
+
+    const query = db.selectFrom('users').selectAll().where('deleted_at', 'is', null)
+      .orderBy('created_at', 'desc').orderBy('id', 'desc')
+    console.log('Page:', await paginate(query, { page: 1, limit: 10 }))
+
+    await users.softDelete(found.id)
+    console.log('After soft delete:', await users.findById(found.id)) // null
+    await users.restore(found.id)
+    console.log('After restore:', await users.findById(found.id))
+  } finally {
+    await db.destroy()
+  }
+}
 ```
 
 ## Key Patterns Demonstrated {#key-patterns-demonstrated}

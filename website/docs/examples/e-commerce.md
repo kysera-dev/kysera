@@ -106,88 +106,73 @@ export class InvalidStatusTransitionError extends Error {
 
 ## Checkout Transaction {#checkout-transaction}
 
-The most critical operation - must be atomic. This example uses optimistic locking to prevent overselling. Here's the actual implementation from the example:
+This PostgreSQL variant claims cart rows and checks stock in the same transaction as the order. It uses the default `pg` decimal representation and integer cents for arithmetic. Supply the authenticated user ID. A second checkout cannot purchase the same cart rows twice. To replay a successful response after a network failure, also persist an idempotency key with the order.
 
-<!-- doc-snippet: skip -->
-```typescript
-// From examples/e-commerce/src/index.ts
+```typescript standalone
+import type { Kysely, Generated } from 'kysely'
+import type { Plugin } from '@kysera/executor'
+import { createORM, createSimpleRepository } from '@kysera/repository'
 
-const order = await db.transaction().execute(async trx => {
-  const transactionalProductRepo = createProductRepository(trx)
-  const transactionalCartRepo = createCartRepository(trx)
-  const transactionalOrderRepo = createOrderRepository(trx)
+interface Database {
+  cart_items: { user_id: number; product_id: number; quantity: number }
+  products: { id: number; price: string; stock: number; is_active: boolean }
+  orders: { id: Generated<number>; user_id: number; total_amount: string; status: string }
+  order_items: { order_id: number; product_id: number; quantity: number; price: string }
+}
 
-  // Get cart items
-  const cartItems = await transactionalCartRepo.getCartWithProducts(userId)
+async function checkout(db: Kysely<Database>, userId: number, plugins: Plugin[] = []) {
+  const orm = await createORM(db, plugins)
+  const orders = orm.createRepository(exec => createSimpleRepository(exec, 'orders', row => row))
+  return orders.transaction(async trx => {
+    // Claim exactly these rows. A rollback restores the cart and stock together.
+    const items = await trx.deleteFrom('cart_items').where('user_id', '=', userId)
+      .returning(['product_id', 'quantity']).execute()
+    if (items.length === 0) throw new Error('Cart is empty')
 
-  if (cartItems.length === 0) {
-    throw new Error('Cart is empty')
-  }
+    const lines = []
+    let cents = 0n
+    for (const item of items.sort((a, b) => a.product_id - b.product_id)) {
+      const { product_id, quantity } = item
+      if (!Number.isSafeInteger(quantity) || quantity < 1) throw new Error('Invalid quantity')
+      const product = await trx.updateTable('products')
+        .set(eb => ({ stock: eb('stock', '-', quantity) }))
+        .where('id', '=', product_id).where('is_active', '=', true)
+        .where('stock', '>=', quantity).returning('price').executeTakeFirst()
+      if (!product) throw new Error('Product unavailable or insufficient stock')
 
-  // Calculate total
-  const total = cartItems.reduce((sum, item) => sum + item.subtotal, 0)
+      // PostgreSQL numeric(10, 2) with the default pg parser returns decimal strings.
+      const { price } = product
+      if (!/^\d+\.\d{2}$/.test(price)) throw new Error('Invalid price')
+      cents += BigInt(price.replace('.', '')) * BigInt(quantity)
+      lines.push({ product_id, quantity, price })
+    }
 
-  // Create order
-  const newOrder = await transactionalOrderRepo.create({
-    user_id: userId,
-    total_amount: total,
-    status: 'pending'
+    const total = String(cents / 100n) + '.' + String(cents % 100n).padStart(2, '0')
+    const order = await orders.withTransaction(trx).create({
+      user_id: userId, total_amount: total, status: 'pending'
+    })
+    await trx.insertInto('order_items').values(lines.map(line => ({
+      ...line, order_id: order.id
+    }))).execute()
+    return order
   })
-
-  // Decrease stock for each product
-  for (const item of cartItems) {
-    await transactionalProductRepo.decreaseStock(item.product_id, item.quantity)
-  }
-
-  // Clear cart
-  await transactionalCartRepo.clear(userId)
-
-  return newOrder
-})
+}
 ```
 
 ### Alternative: With Plugins {#alternative-with-plugins}
 
-For automatic audit logging or soft-delete support:
+Pass `[orderAudit(userId, ip)]` as the third argument to `checkout`. The repository extension records order creation, including after `withTransaction`. Direct writes to the cart, stock and order lines do not pass through that extension. To track inventory, record movements in the same transaction.
 
-<!-- doc-snippet: skip -->
-```typescript
-import { createExecutor } from '@kysera/executor'
+```typescript standalone
 import { auditPlugin } from '@kysera/audit'
-import { withTransaction } from '@kysera/dal'
 
-// Create executor with plugins
-const executor = await createExecutor(db, [
-  auditPlugin({
-    getUserId: () => getCurrentUserId(),
-    metadata: () => ({ ip: getCurrentRequest().ip })
+function orderAudit(userId: number, ip: string) {
+  return auditPlugin({
+    tables: ['orders'],
+    getUserId: () => String(userId),
+    metadata: () => ({ ip })
   })
-])
-
-// Use withTransaction with executor (plugins propagated)
-const order = await withTransaction(executor, async ctx => {
-  const transactionalProductRepo = createProductRepository(ctx.db)
-  const transactionalCartRepo = createCartRepository(ctx.db)
-  const transactionalOrderRepo = createOrderRepository(ctx.db)
-
-  // All changes automatically logged via audit plugin
-  const cartItems = await transactionalCartRepo.getCartWithProducts(userId)
-  const total = cartItems.reduce((sum, item) => sum + item.subtotal, 0)
-
-  const newOrder = await transactionalOrderRepo.create({
-    user_id: userId,
-    total_amount: total,
-    status: 'pending'
-  })
-
-  for (const item of cartItems) {
-    await transactionalProductRepo.decreaseStock(item.product_id, item.quantity)
-  }
-
-  await transactionalCartRepo.clear(userId)
-
-  return newOrder
-})
+}
 ```
 
 ### Stock Management with Optimistic Locking {#stock-management-with-optimistic-locking}
@@ -230,7 +215,7 @@ async decreaseStock(productId: number, quantity: number): Promise<Product> {
 - The `WHERE stock >= quantity` clause ensures atomicity
 - If stock is insufficient, the UPDATE affects 0 rows
 - The method throws `InsufficientStockError` when stock is insufficient
-- Database-level constraint prevents overselling
+- The conditional update protects this write. Add a database check constraint if other code can adjust stock.
 - Simpler and often more performant than pessimistic locking
 
 ## Update Order Status {#update-order-status}
@@ -411,7 +396,7 @@ This example demonstrates the following production-ready patterns:
 
 You can enhance this example with:
 
-- **Automatic Audit Logging** - Use `@kysera/audit` plugin to automatically log all inventory changes
+- **Automatic Audit Logging** - Apply `@kysera/audit` to writes made through a repository.
 - **Soft Delete Support** - Use `@kysera/soft-delete` plugin for cart items or archived products
 - **Plugin-Aware Transactions** - Use `withTransaction(executor)` from `@kysera/dal` to propagate plugins
 - **CQRS-lite Pattern** - Combine Repository for writes with DAL queries for complex analytics

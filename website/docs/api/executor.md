@@ -311,7 +311,7 @@ function getRawDb<DB>(executor: Kysely<DB>): Kysely<DB>
 
 **Example:**
 
-```typescript
+```typescript standalone
 import { createExecutor, getRawDb } from '@kysera/executor'
 import { softDeletePlugin } from '@kysera/soft-delete'
 import type { Kysely } from 'kysely'
@@ -485,7 +485,7 @@ function validatePlugins(plugins: readonly Plugin[]): void
 
 **Example:**
 
-```typescript
+```typescript standalone
 import { validatePlugins, PluginValidationError } from '@kysera/executor'
 
 try {
@@ -536,7 +536,7 @@ function resolvePluginOrder(plugins: readonly Plugin[]): Plugin[]
 
 **Example:**
 
-```typescript
+```typescript standalone
 import { resolvePluginOrder } from '@kysera/executor'
 
 const sorted = resolvePluginOrder([
@@ -653,7 +653,7 @@ This applies both to automatic interception (via the proxy) and manual `applyPlu
 
 **Example:**
 
-```typescript
+```typescript standalone
 import type { Plugin } from '@kysera/executor'
 
 const loggingPlugin: Plugin = {
@@ -697,7 +697,7 @@ interface QueryBuilderContext {
 
 When `executor.withSchema()` is used, the `schema` property contains the current schema name. This allows plugins to adjust their behavior based on schema context:
 
-```typescript
+```typescript standalone
 import { softDeletePlugin } from '@kysera/soft-delete'
 import type { Plugin } from '@kysera/executor'
 
@@ -717,7 +717,7 @@ function schemaVisibility(): Plugin {
 
 **Example:**
 
-```typescript
+```typescript standalone
 import type { Plugin } from '@kysera/executor'
 
 const operations: Plugin = {
@@ -747,7 +747,7 @@ any authentication context. Plugins may honor *behavioral* opt-outs from it
 
 Plugins can use `context.metadata` to communicate:
 
-```typescript
+```typescript standalone
 import type { Plugin } from '@kysera/executor'
 
 // Tag internal reads so the next plugin can avoid duplicate logging.
@@ -817,7 +817,7 @@ type KyseraTransaction<DB> = Transaction<DB> & KyseraExecutorMarker<DB>
 
 Transactions created from `KyseraExecutor` automatically inherit plugins:
 
-```typescript
+```typescript standalone
 import { createExecutor, isKyseraExecutor, getPlugins } from '@kysera/executor'
 import { softDeletePlugin } from '@kysera/soft-delete'
 import type { Kysely } from 'kysely'
@@ -1171,7 +1171,7 @@ const tables = await executor.introspection.getTables()
 
 ### With Repository Pattern {#with-repository-pattern}
 
-```typescript
+```typescript standalone
 import { createExecutor } from '@kysera/executor'
 import { createORM, createSimpleRepository } from '@kysera/repository'
 import { softDeletePlugin, type SoftDeleteMethods } from '@kysera/soft-delete'
@@ -1240,7 +1240,7 @@ await executor.transaction().execute(async trx => {
 
 Use `getRawDb` to bypass plugin interceptors:
 
-```typescript
+```typescript standalone
 import { createExecutor, getRawDb } from '@kysera/executor'
 import { softDeletePlugin } from '@kysera/soft-delete'
 import type { Kysely } from 'kysely'
@@ -1262,7 +1262,7 @@ async function compareUsers(db: Kysely<Database>) {
 
 ### Custom Plugin Example {#custom-plugin-example}
 
-```typescript
+```typescript standalone
 import type { Kysely } from 'kysely'
 import { createExecutor, type Plugin } from '@kysera/executor'
 import { defineRLSSchema, filter, rlsContext, rlsPlugin } from '@kysera/rls'
@@ -1548,7 +1548,7 @@ The resolved value is validated against `allowedSchemas` (throwing or falling ba
 
 **With schema validation:**
 
-```typescript
+```typescript standalone
 import type { Kysely } from 'kysely'
 import { createPostgresAdapter } from '@kysera/dialects'
 import { createExecutor, schemaPlugin } from '@kysera/executor'

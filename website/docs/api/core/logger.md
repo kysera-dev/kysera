@@ -73,7 +73,7 @@ No-op logger for silent operation. Useful for:
 
 ### createPrefixedLogger {#createprefixedlogger}
 
-```typescript
+```typescript standalone
 import { createPrefixedLogger, consoleLogger } from '@kysera/core'
 
 const userLogger = createPrefixedLogger('UserService', consoleLogger)
@@ -185,7 +185,7 @@ const service = new MyService({
 
 ### 3. Environment-Based Logging {#3-environment-based-logging}
 
-```typescript
+```typescript standalone
 import { consoleLogger, silentLogger } from '@kysera/core'
 
 const logger = process.env.NODE_ENV === 'test' ? silentLogger : consoleLogger

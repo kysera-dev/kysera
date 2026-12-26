@@ -715,39 +715,24 @@ security: { secret, algorithm: 'sha512' }
 
 ### Migration from Unsigned Cursors {#migration-from-unsigned-cursors}
 
-If you have existing unsigned cursors in client apps:
+Expire legacy cursors at cutover. Ask clients to restart pagination and keep the secret on the server. Reject an invalid signature. Retrying without verification would silently discard the integrity check.
 
-<!-- doc-snippet: skip -->
-```typescript
-// Option 1: Gradual migration with fallback
-async function paginateWithMigration(query, options) {
-  try {
-    // Try with security first
-    return await paginateCursor(query, {
-      ...options,
-      security: { secret: CURSOR_SECRET }
-    })
-  } catch (error) {
-    if (error instanceof BadRequestError && options.cursor) {
-      // Fallback: try without security for old cursors
-      return await paginateCursor(query, {
-        ...options,
-        security: undefined
-      })
-    }
-    throw error
-  }
-}
+```typescript standalone
+import type { Kysely } from 'kysely'
+import { paginateCursor } from '@kysera/core'
 
-// Option 2: Version-prefixed cursors
-const version = 'v2'
-const cursor = `${version}:${signedCursor}`
+interface Database { posts: { id: number; tenant_id: number } }
 
-// Parse and route based on version
-if (cursor.startsWith('v2:')) {
-  // Use new signed pagination
-} else {
-  // Use old unsigned pagination
+function listPosts(db: Kysely<Database>, tenantId: number, secret: string, cursor?: string) {
+  if (!secret) throw new Error('Missing cursor secret')
+  // Old clients should restart at page one, without their legacy cursor.
+  const query = db.selectFrom('posts').where('tenant_id', '=', tenantId).select('id')
+  return paginateCursor(query, {
+    orderBy: [{ column: 'id', direction: 'asc' }],
+    cursor,
+    limit: 20,
+    security: { secret }
+  })
 }
 ```
 
@@ -790,17 +775,29 @@ return paginate(query, options)
 
 ### 4. Cache Total Count {#4-cache-total-count}
 
+This count is public within a tenant. Include every visibility constraint in the cache key, bound the cache for long-lived processes, and invalidate on writes when exact freshness matters.
+
 For offset pagination, total count query can be expensive:
 
-<!-- doc-snippet: skip -->
-```typescript
-// Cache total count
-const cacheKey = `posts:count:${JSON.stringify(where)}`
-let total = await cache.get(cacheKey)
+```typescript standalone
+import type { Kysely } from 'kysely'
 
-if (!total) {
-  total = await db.selectFrom('posts').select(db.fn.count('id')).executeTakeFirst()
-  await cache.set(cacheKey, total, 60) // Cache for 60s
+interface Database { posts: { id: number; tenant_id: number; status: string } }
+
+function createCounter(db: Kysely<Database>) {
+  const counts = new Map<number, { count: bigint; until: number }>()
+  return async (tenantId: number) => {
+    const cached = counts.get(tenantId)
+    if (cached && cached.until > Date.now()) return cached.count
+    const result = await db.selectFrom('posts')
+      .where('tenant_id', '=', tenantId)
+      .where('status', '=', 'published')
+      .select(eb => eb.fn.count('id').as('total'))
+      .executeTakeFirstOrThrow()
+    const count = BigInt(result.total)
+    counts.set(tenantId, { count, until: Date.now() + 60000 })
+    return count
+  }
 }
 ```
 
