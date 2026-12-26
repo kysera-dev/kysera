@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## [0.10.4] - 2026-12-26
+
 - Preserve reserved characters in database names and credentials across connection URL round trips.
 
 - Restrict unresolved RLS filter values to zero rows, including updates and deletes. Return an explicit empty object only for intentional unrestricted access. Tenant isolation now rejects mutations without a tenant.

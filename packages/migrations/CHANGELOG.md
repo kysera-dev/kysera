@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.4] - 2026-12-26
+
 ### Added
 
 - Shared configurable migration history for applications, framework adapters and CLI tools, including legacy journal formats and checksum sidecars.
