@@ -11,7 +11,7 @@ export default defineLumenConfig({
   srcDir: 'docs',
   pagesDir: 'pages',
   publicDir: 'static',
-  outDir: process.env.LUMEN_OUT_DIR || 'build',
+  outDir: process.env.LUMEN_OUT_DIR || 'dist',
   clientEntry: 'src/site/client.tsx',
   trailingSlash: false,
   externalSsrStyles: true,

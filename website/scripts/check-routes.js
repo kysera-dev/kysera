@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 
 const root = resolve(import.meta.dirname, '..')
-const output = resolve(root, process.env.LUMEN_OUT_DIR || 'build')
+const output = resolve(root, process.env.LUMEN_OUT_DIR || 'dist')
 const origin = 'https://kysera.dev'
 const data = name => JSON.parse(readFileSync(join(root, 'src/data', name), 'utf8'))
 const baseline = data('route-contract.json')

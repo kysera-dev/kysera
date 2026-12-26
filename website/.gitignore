@@ -2,7 +2,7 @@
 /node_modules
 
 # Production
-/build
+/dist
 
 # Lumen and Playwright output
 /.lumen/
@@ -12,6 +12,7 @@
 /playwright/.cache/
 
 # Keep generated folders in older checkouts out of Git.
+/build
 .docusaurus
 .cache-loader
 

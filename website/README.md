@@ -33,8 +33,8 @@ pnpm --dir website serve
 
 ## Keep links stable
 
-Add articles to `src/data/sidebars.json` and record their public paths and stable heading IDs in `src/data/route-contract.json`. Keep existing IDs when changing heading text. After Lumen renders the site, `scripts/check-routes.js` checks the contract, internal links, assets, search, the Pagefind runtime, `llms.txt` and the domain in `static/CNAME`. The default output is `website/build/`. Set `LUMEN_OUT_DIR` when invoking the individual build and route commands directly to inspect a different output directory.
+Add articles to `src/data/sidebars.json` and record their public paths and stable heading IDs in `src/data/route-contract.json`. Keep existing IDs when changing heading text. After Lumen renders the site, `scripts/check-routes.js` checks the contract, internal links, assets, search, the Pagefind runtime, `llms.txt` and the domain in `static/CNAME`. Lumen writes to `website/dist/`. An existing `website/build/` from Docusaurus is left untouched and excluded from deployment. Set `LUMEN_OUT_DIR` when invoking the individual build and route commands directly to inspect a different output directory.
 
 ## Publish
 
-The website job in CI runs the documentation checks. The [Pages workflow](../.github/workflows/deploy-docs.yml) runs the website check before uploading the verified `website/build/` directory. Only the deployment job can publish the Pages artifact. Keep local build output, browser traces and credentials out of Git.
+The website job in CI runs the documentation checks. The [Pages workflow](../.github/workflows/deploy-docs.yml) runs the website check before uploading the verified `website/dist/` directory. Only the deployment job can publish the Pages artifact. Keep local build output, browser traces and credentials out of Git.
