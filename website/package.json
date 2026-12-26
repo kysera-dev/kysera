@@ -16,10 +16,10 @@
   "dependencies": {
     "@fontsource-variable/inter": "^6.0.0",
     "@fontsource-variable/jetbrains-mono": "^6.0.0",
-    "@omnitron-dev/lumen": "0.4.37",
-    "@omnitron-dev/lumen-ast": "0.4.37",
-    "@omnitron-dev/lumen-ui": "0.4.37",
-    "@omnitron-dev/prism": "0.4.37",
+    "@omnitron-dev/lumen": "0.4.38",
+    "@omnitron-dev/lumen-ast": "0.4.38",
+    "@omnitron-dev/lumen-ui": "0.4.38",
+    "@omnitron-dev/prism": "0.4.38",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

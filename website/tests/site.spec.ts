@@ -77,16 +77,25 @@ test('theme is persistent and system mode follows the OS', async ({ page }) => {
   await page.getByRole('menuitemradio', { name: 'Dark', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-prism-color-scheme', 'dark');
 
-  // Let the inline Prism initializer run, but hold the client until the SSR preview is checked.
+  // The saved scheme must reach the root before a blocking stylesheet can delay it.
+  let unblockStyles!: () => void;
+  const styles = new Promise<void>(resolve => { unblockStyles = resolve; });
+  const cssRequest = page.waitForRequest(request => request.resourceType() === 'stylesheet');
+  await page.route('**/*.css', async route => { await styles; await route.continue(); });
+
+  // Hold the client separately so the server-rendered header can be checked.
   let resume!: () => void;
   const paused = new Promise<void>(resolve => { resume = resolve; });
   await page.route('**/assets/*.js', async route => { await paused; await route.continue(); });
   try {
-    await page.reload({ waitUntil: 'commit' });
+    await Promise.all([page.reload({ waitUntil: 'commit' }), cssRequest]);
+    await expect(page.locator('html')).toHaveAttribute('data-prism-color-scheme', 'dark');
+    unblockStyles();
     await expect(page.getByRole('button', { name: 'Color theme', exact: true })).toBeDisabled();
     await expect(icon('dark')).toBeVisible();
     await expect(icon('light')).toBeHidden();
   } finally {
+    unblockStyles();
     resume();
     await page.unrouteAll({ behavior: 'wait' });
   }
