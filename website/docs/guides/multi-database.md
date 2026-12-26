@@ -48,8 +48,8 @@ const db = new Kysely<Database>({
 **Installation:**
 
 ```bash
-pnpm add kysely pg
-pnpm add -D @types/pg
+pnpm add kysely@^0.29.10 pg@^8.23.1
+pnpm add -D @types/pg@^8.23.1
 ```
 
 **Connection options:**
@@ -86,7 +86,7 @@ const db = new Kysely<Database>({
 **Installation:**
 
 ```bash
-pnpm add kysely mysql2
+pnpm add kysely@^0.29.10 mysql2@^3.27.0
 ```
 
 **Connection options:**
@@ -108,11 +108,11 @@ const pool = createPool({
 
 ```typescript
 import { Kysely, SqliteDialect } from 'kysely'
-import Database from 'better-sqlite3'
+import SQLite from 'better-sqlite3'
 
 const db = new Kysely<Database>({
   dialect: new SqliteDialect({
-    database: new Database('mydb.sqlite')
+    database: new SQLite('mydb.sqlite')
   })
 })
 ```
@@ -120,26 +120,29 @@ const db = new Kysely<Database>({
 **Installation:**
 
 ```bash
-pnpm add kysely better-sqlite3
-pnpm add -D @types/better-sqlite3
+pnpm add kysely@^0.29.10 better-sqlite3@^13.2.0
+pnpm add -D @types/better-sqlite3@^9.6.0
 ```
 
 **In-memory database:**
 
-{/* doc-snippet: skip */}
 ```typescript
+import { Kysely, SqliteDialect } from 'kysely'
+import SQLite from 'better-sqlite3'
+
 const db = new Kysely<Database>({
   dialect: new SqliteDialect({
-    database: new Database(':memory:')
+    database: new SQLite(':memory:')
   })
 })
 ```
 
 **Connection options:**
 
-{/* doc-snippet: skip */}
 ```typescript
-const database = new Database('mydb.sqlite', {
+import SQLite from 'better-sqlite3'
+
+const database = new SQLite('mydb.sqlite', {
   readonly: false,
   fileMustExist: false,
   timeout: 5000,
@@ -149,7 +152,6 @@ const database = new Database('mydb.sqlite', {
 
 ### MSSQL
 
-{/* doc-snippet: skip */}
 ```typescript
 import { Kysely, MssqlDialect } from 'kysely'
 import * as Tedious from 'tedious'
@@ -165,25 +167,22 @@ const db = new Kysely<Database>({
       }
     },
     tedious: {
+      ...Tedious,
       connectionFactory: () =>
         new Tedious.Connection({
           server: 'localhost',
           authentication: {
             type: 'default',
             options: {
-              userName: 'sa',
-              password: 'YourPassword123'
+              userName: process.env.DB_USER,
+              password: process.env.DB_PASSWORD
             }
           },
           options: {
             database: 'mydb',
-            port: 1433,
-            trustServerCertificate: true
+            port: 1433
           }
-        }),
-      errorHandler: err => {
-        console.error('MSSQL connection error:', err)
-      }
+        })
     }
   })
 })
@@ -192,8 +191,7 @@ const db = new Kysely<Database>({
 **Installation:**
 
 ```bash
-pnpm add kysely tedious tarn
-pnpm add -D @types/tedious @types/tarn
+pnpm add kysely@^0.29.10 tedious@^20.6.0 tarn@^3.1.2
 ```
 
 ## Dialect-Specific Considerations
@@ -487,13 +485,12 @@ All tenant helpers accept an optional `TenantSchemaConfig` to customize the `ten
 
 Create a flexible database configuration that switches based on environment:
 
-{/* doc-snippet: skip */}
 ```typescript
 // db.ts
 import { Kysely, PostgresDialect, MysqlDialect, SqliteDialect, MssqlDialect } from 'kysely'
 import { Pool } from 'pg'
 import { createPool } from 'mysql2'
-import Database from 'better-sqlite3'
+import SQLite from 'better-sqlite3'
 import * as Tedious from 'tedious'
 import * as Tarn from 'tarn'
 
@@ -537,6 +534,7 @@ function createDialect() {
           }
         },
         tedious: {
+          ...Tedious,
           connectionFactory: () => new Tedious.Connection({
             server: process.env.DB_HOST || 'localhost',
             authentication: {
@@ -548,8 +546,7 @@ function createDialect() {
             },
             options: {
               database: process.env.DB_NAME || 'mydb',
-              port: Number(process.env.DB_PORT) || 1433,
-              trustServerCertificate: true
+              port: Number(process.env.DB_PORT) || 1433
             }
           })
         }
@@ -557,7 +554,7 @@ function createDialect() {
 
     default: // SQLite
       return new SqliteDialect({
-        database: new Database(process.env.DATABASE_URL || 'mydb.sqlite')
+        database: new SQLite(process.env.DATABASE_URL || 'mydb.sqlite')
       })
   }
 }

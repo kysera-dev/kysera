@@ -54,15 +54,15 @@ Configuration
   [OK] validation: valid (dialect: postgres)
 
 Drivers
-  [OK] pg: v8.22.0 (dialect: postgres)
+  [OK] pg: v8.23.1 (dialect: postgres)
 
 Database
   [OK] connect: connected in 4ms (dialect: postgres)
   [WARN] migrations: 12 executed, 2 pending (directory: migrations) - run 'kysera migrate up'
 
 Versions
-  [OK] cli: @kysera/cli v0.9.0
-  [OK] packages: 4 package(s) at v0.9.0: core@0.9.0, dal@0.9.0, executor@0.9.0, repository@0.9.0
+  [OK] cli: @kysera/cli v0.10.3
+  [OK] packages: 4 package(s) at v0.10.3: core@0.10.3, dal@0.10.3, executor@0.10.3, repository@0.10.3
 
 Summary: 9 pass, 1 warn, 0 fail
 ```

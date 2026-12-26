@@ -382,9 +382,12 @@ function buildContext(
   operation: QueryBuilderContext['operation'],
   expression: string,
   currentSchema: string | undefined,
-  baseMetadata?: Readonly<Record<string, unknown>>
-): QueryBuilderContext {
+  baseMetadata?: Readonly<Record<string, unknown>>,
+  cteNames?: ReadonlySet<string>
+): QueryBuilderContext | undefined {
   const parsed = parseTableReference(expression)
+  // A qualified reference still names a physical table even if a CTE shadows it.
+  if (parsed.schema === undefined && cteNames?.has(parsed.table)) return undefined
   const schema = parsed.schema ?? currentSchema
 
   return {
@@ -471,12 +474,8 @@ function createInterceptedMethod<DB>(
     const qb = originalMethod.call(db, table)
 
     if (typeof table === 'string') {
-      const context = buildContext(operation, table, currentSchema, baseMetadata)
-      // CTE names are not real tables — plugins must not filter them
-      if (cteNames?.has(context.table)) {
-        return qb
-      }
-      return runInterceptors(qb, interceptors, context)
+      const context = buildContext(operation, table, currentSchema, baseMetadata, cteNames)
+      return context ? runInterceptors(qb, interceptors, context) : qb
     }
 
     if (Array.isArray(table)) {
@@ -484,11 +483,8 @@ function createInterceptedMethod<DB>(
       let result = qb
       for (const entry of table) {
         if (typeof entry === 'string') {
-          const context = buildContext(operation, entry, currentSchema, baseMetadata)
-          if (cteNames?.has(context.table)) {
-            continue
-          }
-          result = runInterceptors(result, interceptors, context)
+          const context = buildContext(operation, entry, currentSchema, baseMetadata, cteNames)
+          if (context) result = runInterceptors(result, interceptors, context)
         }
       }
       return result
@@ -534,6 +530,7 @@ const SAVEPOINT_METHODS = new Set<string>([
 const NO_INTERCEPTORS: readonly Plugin[] = Object.freeze([])
 // Marker-only executors expose configured plugins even when interception is disabled.
 const ACTIVE_CHAIN = Symbol('kysera.activeChain')
+const DERIVE_METADATA = Symbol.for('@kysera/executor.deriveMetadata')
 
 /** Maximum size for LRU caches to prevent unbounded growth */
 const MAX_CACHE_SIZE = 100
@@ -571,9 +568,10 @@ export interface WrappedControlledTransactionBuilder<DB> {
  */
 /** Rewrap helpers passed from createProxy to the special-wrapper factory @internal */
 interface RewrapHelpers<DB> {
-  rewrap: (derived: Kysely<DB>, schema?: string) => KyseraExecutor<DB>
-  /** Rewrap and register an additional CTE name for downstream interception skips */
-  rewrapWithCte: (derived: Kysely<DB>, cteName: string) => KyseraExecutor<DB>
+  rewrap: (
+    derived: Kysely<DB>,
+    change?: { schema: string | undefined } | { cteName: string }
+  ) => KyseraExecutor<DB>
   schemaProxyCache: LRUCache<string, KyseraExecutor<DB>>
 }
 
@@ -582,7 +580,7 @@ function createSpecialWrapper<DB>(
   prop: string | symbol,
   helpers: RewrapHelpers<DB>
 ): unknown {
-  const { rewrap, rewrapWithCte, schemaProxyCache } = helpers
+  const { rewrap, schemaProxyCache } = helpers
 
   // Intercept withSchema to maintain plugin proxy and track schema
   if (prop === 'withSchema') {
@@ -592,7 +590,7 @@ function createSpecialWrapper<DB>(
         return cachedSchemaProxy
       }
       // Pass schema to new proxy so it's available in QueryBuilderContext
-      const newProxy = rewrap(target.withSchema(schema), schema)
+      const newProxy = rewrap(target.withSchema(schema), { schema })
       schemaProxyCache.set(schema, newProxy)
       return newProxy
     }
@@ -606,7 +604,8 @@ function createSpecialWrapper<DB>(
   // selectFrom('<cte>') downstream is NOT treated as a real table by plugins
   // (soft-delete would otherwise emit `<cte>.deleted_at` — invalid SQL).
   if (prop === 'with' || prop === 'withRecursive') {
-    return (nameOrBuilder: unknown, expression: unknown): unknown => {
+    type CteBuilderCallback = Exclude<Parameters<Kysely<DB>['with']>[0], string>
+    return (nameOrBuilder: string | CteBuilderCallback, expression: unknown): unknown => {
       const originalMethod = Reflect.get(target, prop) as (
         n: unknown,
         e: unknown
@@ -616,16 +615,18 @@ function createSpecialWrapper<DB>(
           ? (creator: Kysely<DB>) =>
               (expression as (db: Kysely<DB>) => unknown)(rewrap(creator))
           : expression
-      const result = originalMethod.call(target, nameOrBuilder, wrappedExpression)
-      // String form: 'name' or 'name(col1, col2)' — register the bare name.
-      // Callback CTE-builder form has no statically known name; skipped.
-      if (typeof nameOrBuilder === 'string') {
-        const cteName = (nameOrBuilder.split('(')[0] ?? '').trim()
-        if (cteName.length > 0) {
-          return rewrapWithCte(result, cteName)
-        }
-      }
-      return rewrap(result)
+      // Kysely invokes the callback once, after parsing the body. Read the
+      // returned builder since the callback can construct several candidates.
+      let cteName = typeof nameOrBuilder === 'string' ? nameOrBuilder.split('(')[0] : undefined
+      const wrappedName = typeof nameOrBuilder === 'function'
+        ? (factory: Parameters<CteBuilderCallback>[0]) => {
+            const builder = nameOrBuilder(factory)
+            cteName = builder.toOperationNode().name.table.table.identifier.name
+            return builder
+          }
+        : nameOrBuilder
+      const result = originalMethod.call(target, wrappedName, wrappedExpression)
+      return rewrap(result, cteName ? { cteName } : undefined)
     }
   }
 
@@ -634,8 +635,11 @@ function createSpecialWrapper<DB>(
   if (typeof prop === 'string' && REWRAP_KYSELY_METHODS.has(prop)) {
     const originalMethod = Reflect.get(target, prop)
     if (typeof originalMethod === 'function') {
+      // Kysely implements withSchema using a native plugin, so withoutPlugins
+      // clears its default schema while keeping Kysera interception active.
+      const change = prop === 'withoutPlugins' ? { schema: undefined } : undefined
       return (...args: unknown[]): KyseraExecutor<DB> =>
-        rewrap((originalMethod as (...a: unknown[]) => Kysely<DB>).apply(target, args))
+        rewrap((originalMethod as (...a: unknown[]) => Kysely<DB>).apply(target, args), change)
     }
     return undefined
   }
@@ -752,19 +756,15 @@ function createProxy<DB>(
   // LRU cache for withSchema to prevent unbounded growth (max 100 schemas)
   const schemaProxyCache = new LRUCache<string, KyseraExecutor<DB>>(MAX_CACHE_SIZE)
 
-  /** Re-wrap a derived instance, preserving plugins, schema and metadata context */
-  const rewrap = (derived: Kysely<DB>, schema?: string): KyseraExecutor<DB> =>
-    createProxy(derived, interceptors, allPlugins, schema ?? currentSchema, baseMetadata, cteNames)
-
-  /** Re-wrap registering one more CTE name (with()/withRecursive() results) */
-  const rewrapWithCte = (derived: Kysely<DB>, cteName: string): KyseraExecutor<DB> =>
+  // Preserve the current scope unless the Kysely method changed it.
+  const rewrap: RewrapHelpers<DB>['rewrap'] = (derived, change) =>
     createProxy(
       derived,
       interceptors,
       allPlugins,
-      currentSchema,
+      change && 'schema' in change ? change.schema : currentSchema,
       baseMetadata,
-      new Set([...(cteNames ?? []), cteName])
+      change && 'cteName' in change ? new Set([...(cteNames ?? []), change.cteName]) : cteNames
     )
 
   const handler: ProxyHandler<Kysely<DB>> = {
@@ -781,6 +781,13 @@ function createProxy<DB>(
       if (prop === '__plugins') return allPlugins
       if (prop === '__rawDb') return target
       if (prop === '__schema') return currentSchema
+      if (prop === DERIVE_METADATA) {
+        return (metadata: Readonly<Record<string, unknown>>) =>
+          createProxy(target, interceptors, allPlugins, currentSchema, { ...baseMetadata, ...metadata }, cteNames)
+      }
+
+      // fn is a callable module. Binding it would discard countAll, sum, etc.
+      if (prop === 'fn') return target.fn
 
       // Fast path: check intercepted methods first (most common hot path).
       // Skipped entirely when no plugin intercepts queries.
@@ -810,7 +817,7 @@ function createProxy<DB>(
       }
 
       // Derived-instance APIs (withSchema/with/transaction/connection/...)
-      const special = createSpecialWrapper(target, prop, { rewrap, rewrapWithCte, schemaProxyCache })
+      const special = createSpecialWrapper(target, prop, { rewrap, schemaProxyCache })
       if (special !== undefined) {
         methodCache.set(prop, special)
         return special
@@ -989,6 +996,8 @@ export function wrapTransaction<DB>(
 
 /**
  * Derive an executor whose plugin contexts start with the given metadata.
+ * New entries override inherited keys without changing the parent or enabling
+ * disabled interceptors.
  *
  * This is the SAFE alternative to `getRawDb` when a caller needs to opt out
  * of ONE plugin's behavior while keeping every other plugin active. Plugins
@@ -1018,6 +1027,10 @@ export function withPluginMetadata<DB>(
   if (!isKyseraExecutor(executor)) {
     return executor
   }
+  const derive = Reflect.get(executor, DERIVE_METADATA)
+  if (typeof derive === 'function') return derive(metadata)
+
+  // Older executor copies only expose the public marker properties.
   const plugins = executor.__plugins
   return createProxy(
     executor.__rawDb,

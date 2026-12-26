@@ -1,4 +1,4 @@
-import type { Insertable, Selectable } from 'kysely'
+import type { Insertable, InsertQueryBuilder, InsertResult, Selectable } from 'kysely'
 import type { Executor } from './helpers.js'
 
 /**
@@ -11,6 +11,15 @@ export interface UpsertOptions<T> {
   updateColumns?: (keyof T)[]
   /** Whether to return the upserted record */
   returning?: boolean
+}
+
+// INSERT ... RETURNING * has exactly one target and no joined columns.
+// Kysely also handles unions of table names in ReturningAllRow. At this
+// boundary retain the target's read types, including Generated and ColumnType.
+function returningInsertedRow<DB, Table extends keyof DB & string>(
+  query: InsertQueryBuilder<DB, Table, InsertResult>
+): InsertQueryBuilder<DB, Table, Selectable<DB[Table]>> {
+  return query.returningAll().$castTo<Selectable<DB[Table]>>()
 }
 
 /**
@@ -91,8 +100,6 @@ export async function upsert<DB, Table extends keyof DB & string>(
    *    narrow (keyof T)[] to the exact literal types needed for oc.columns()
    * 2. updateSet: Partial update object is validated but TypeScript can't verify that
    *    updateSet columns match the table schema statically
-   * 3. returningAll(): Kysely's type system doesn't preserve returning types through
-   *    the onConflict chain correctly
    *
    * Safety guarantees:
    * - ✓ conflictColumns are validated to be keyof T at the type level in UpsertOptions
@@ -112,8 +119,7 @@ export async function upsert<DB, Table extends keyof DB & string>(
     })
 
   if (returning) {
-    type QueryWithReturning = { returningAll: () => { executeTakeFirst: () => Promise<Selectable<DB[Table]> | undefined> } }
-    return (query as unknown as QueryWithReturning).returningAll().executeTakeFirst()
+    return returningInsertedRow(query).executeTakeFirst()
   }
 
   await query.execute()
@@ -190,7 +196,7 @@ export async function upsertMany<DB, Table extends keyof DB & string>(
     .onConflict(oc => oc.columns(conflictColumns as never).doUpdateSet(updateSet as never))
 
   if (returning) {
-    return query.returningAll().execute()
+    return returningInsertedRow(query).execute()
   }
 
   await query.execute()

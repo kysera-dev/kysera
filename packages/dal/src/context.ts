@@ -7,7 +7,6 @@
 import type { Kysely, Transaction } from 'kysely'
 import { sql } from 'kysely'
 import type { KyseraExecutor, KyseraTransaction } from '@kysera/executor'
-import { isKyseraExecutor, getPlugins, wrapTransaction } from '@kysera/executor'
 import { silentLogger, type KyseraLogger, detectDialect } from '@kysera/core'
 import type { DbContext, TransactionOptions } from './types.js'
 import {
@@ -489,18 +488,14 @@ export async function withTransaction<DB, T>(
   }
 
   return await transactionBuilder.execute(async (trx: Transaction<DB>) => {
-    // Wrap transaction with plugins if using KyseraExecutor
-    const wrappedTrx = isKyseraExecutor(actualDb) ? wrapTransaction(trx, getPlugins(actualDb)) : trx
-
-    // Mark the transaction as being in a transaction (for nested detection)
-    markAsInTransaction(wrappedTrx)
-
-    // Initialize savepoint counter
-    ;(wrappedTrx as unknown as Record<symbol, number>)[SAVEPOINT_COUNTER_SYMBOL] = 0
+    // The transaction builder already carries the executor's active interceptors
+    // and metadata. Rebinding all configured plugins would enable disabled ones.
+    markAsInTransaction(trx)
+    ;(trx as unknown as Record<symbol, number>)[SAVEPOINT_COUNTER_SYMBOL] = 0
 
     // Preserve schema from parent context if available
     const parentSchema = isDbContext<DB>(db) ? db.schema : undefined
-    const dbWithSchema = parentSchema ? wrappedTrx.withSchema(parentSchema) : wrappedTrx
+    const dbWithSchema = parentSchema ? trx.withSchema(parentSchema) : trx
     const baseTrxCtx = {
       [DB_CONTEXT_SYMBOL]: true as const,
       db: dbWithSchema,

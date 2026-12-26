@@ -558,22 +558,12 @@ await executor.transaction().execute(async trx => {
 
 ## Version Compatibility
 
-| Package             | Version | Kysely   | Node.js | Bun   | Deno   |
-| ------------------- | ------- | -------- | ------- | ----- | ------ |
-| @kysera/core        | 0.9.0   | >=0.29.0 | >=22    | >=1.0 | >=1.40 |
-| @kysera/executor    | 0.9.0   | >=0.29.0 | >=22    | >=1.0 | >=1.40 |
-| @kysera/repository  | 0.9.0   | >=0.29.0 | >=22    | >=1.0 | >=1.40 |
-| @kysera/dal         | 0.9.0   | >=0.29.0 | >=22    | >=1.0 | >=1.40 |
-| @kysera/dialects    | 0.9.0   | >=0.29.0 | >=22    | >=1.0 | >=1.40 |
-| @kysera/infra       | 0.9.0   | >=0.29.0 | >=22    | >=1.0 | >=1.40 |
-| @kysera/debug       | 0.9.0   | >=0.29.0 | >=22    | >=1.0 | >=1.40 |
-| @kysera/testing     | 0.9.0   | >=0.29.0 | >=22    | >=1.0 | >=1.40 |
-| @kysera/migrations  | 0.9.0   | >=0.29.0 | >=22    | >=1.0 | >=1.40 |
-| @kysera/soft-delete | 0.9.0   | >=0.29.0 | >=22    | >=1.0 | >=1.40 |
-| @kysera/timestamps  | 0.9.0   | >=0.29.0 | >=22    | >=1.0 | >=1.40 |
-| @kysera/audit       | 0.9.0   | >=0.29.0 | >=22    | >=1.0 | >=1.40 |
-| @kysera/rls         | 0.9.0   | >=0.29.0 | >=22    | >=1.0 | >=1.40 |
-| @kysera/cli         | 0.9.0   | >=0.29.0 | >=22    | >=1.0 | >=1.40 |
+| Kysera 0.10.3 | Kysely | Node.js | Bun |
+| --- | --- | --- | --- |
+| All 13 libraries | `>=0.29.0` peer | `>=22` | `>=1.0` |
+| `@kysera/cli` | `^0.29.10` runtime dependency | `>=22.18.0` | `>=1.0` |
+
+The workspace uses Kysely 0.29.10. See [Node.js, Bun, and Deno](/docs/guides/runtimes) for the driver and runtime test matrix.
 
 ## Database Support
 

@@ -8,6 +8,10 @@ description: Initialize a new Kysera project
 
 Initialize a new Kysera project with interactive or command-line options.
 
+The starter requires Node.js 22.18.0 or later. It pins Kysera packages to the CLI version and uses the CLI's dependency ranges for Kysely and the selected driver. The PostgreSQL and SQLite templates include their driver types.
+
+The generated `checkConnection()` runs `SELECT 1`, which works before the first migration. A failed query makes the basic starter exit with a nonzero status, the REST health route return HTTP 503 and the GraphQL health resolver report `unhealthy`.
+
 ## Usage
 
 ```bash

@@ -10,6 +10,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { Kysely, SqliteDialect, type Generated } from 'kysely'
 import Database from 'better-sqlite3'
+import { createExecutorSync, withPluginMetadata, type Plugin } from '@kysera/executor'
 import { withTransaction, createContext } from '../src/index.js'
 
 interface DB {
@@ -32,6 +33,29 @@ describe('schema-scoped context keeps transaction detection', () => {
 
   afterEach(async () => {
     await db.destroy()
+  })
+
+  it.each([true, false])('preserves interception with enabled=%s across savepoints', async enabled => {
+    const seen: string[] = []
+    const observer: Plugin = {
+      name: 'queries',
+      version: '1',
+      interceptQuery(qb, context) {
+        if (context.table === 'users') {
+          seen.push([context.operation, context.schema, context.metadata['request']].join(':'))
+        }
+        return qb
+      }
+    }
+    const executor = createExecutorSync(db, [observer], { enabled })
+    const source = enabled ? withPluginMetadata<DB>(executor, { request: 7 }) : executor
+    const context = createContext<DB>(source, { schema: 'main' })
+    const rows = await withTransaction(context, async outer => {
+      await outer.db.insertInto('users').values({ name: 'saved' }).execute()
+      return withTransaction(outer, async inner => inner.db.selectFrom('users').select('name').execute())
+    })
+    expect(rows).toEqual([{ name: 'saved' }])
+    expect(seen).toEqual(enabled ? ['insert:main:7', 'select:main:7'] : [])
   })
 
   it('nested withTransaction over a withSchema-derived context uses a savepoint', async () => {

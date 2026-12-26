@@ -1,7 +1,7 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, expectTypeOf, beforeEach, afterEach } from 'vitest'
 import { createTestDatabase } from './setup/database.js'
 import { upsert, upsertMany } from '../src/index.js'
-import type { Kysely } from 'kysely'
+import type { Kysely, Selectable } from 'kysely'
 import type { TestDatabase } from './setup/database.js'
 
 describe('Upsert Helpers', () => {
@@ -16,6 +16,20 @@ describe('Upsert Helpers', () => {
 
   afterEach(() => {
     cleanup()
+  })
+
+  it('returns selected row types and generated keys for single and bulk writes', async () => {
+    const user = { email: 'returning@example.com', name: 'Initial' }
+    const first = await upsert(db, 'users', user, { conflictColumns: ['email'], returning: true })
+    expectTypeOf(first).toEqualTypeOf<Selectable<TestDatabase['users']> | undefined>()
+    expect(first?.id).toEqual(expect.any(Number))
+
+    const rows = await upsertMany(db, 'users', [{ ...user, name: 'Updated' }], {
+      conflictColumns: ['email'],
+      returning: true
+    })
+    expectTypeOf(rows).toEqualTypeOf<Selectable<TestDatabase['users']>[]>()
+    expect(rows).toEqual([{ ...first, name: 'Updated' }])
   })
 
   describe('upsert', () => {

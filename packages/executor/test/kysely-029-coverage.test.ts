@@ -10,7 +10,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { Kysely, SqliteDialect, type Generated, type SelectQueryBuilder } from 'kysely'
 import Database from 'better-sqlite3'
-import { createExecutor, isKyseraExecutor, type Plugin } from '../src/index.js'
+import { createExecutor, isKyseraExecutor, withPluginMetadata, type Plugin } from '../src/index.js'
 
 interface TestDB {
   users: { id: Generated<number>; name: string; deleted_at: string | null }
@@ -81,6 +81,26 @@ describe('kysely 0.29 API coverage', () => {
       expect(executor.isTransaction).toBe(false)
     })
 
+    it('preserves both callable fn and its aggregate helpers through transactions', async () => {
+      const count = (source: Kysely<TestDB>) =>
+        source
+          .selectFrom('users')
+          .select(source.fn.countAll().as('count'))
+          .executeTakeFirstOrThrow()
+
+      expect(await count(await createExecutor(db))).toEqual({ count: 2 })
+      const executor = await createExecutor(db, [softDeleteLike()])
+      expect(await count(executor)).toEqual({ count: 1 })
+      await executor.transaction().execute(async trx => {
+        expect(await count(trx)).toEqual({ count: 1 })
+        const row = await trx
+          .selectFrom('users')
+          .select(trx.fn<string>('upper', ['name']).as('name'))
+          .executeTakeFirstOrThrow()
+        expect(row.name).toBe('ALICE')
+      })
+    })
+
     it('marker-only executor exposes getters too', async () => {
       const executor = await createExecutor(db, [])
       expect(() => executor.schema).not.toThrow()
@@ -116,6 +136,52 @@ describe('kysely 0.29 API coverage', () => {
   })
 
   describe('CTE with() forms', () => {
+    it('uses the returned CTE name once and only filters physical tables', async () => {
+      const seen: string[] = []
+      const observer: Plugin = {
+        name: 'tables',
+        version: '1',
+        interceptQuery(qb, context) {
+          seen.push(context.table)
+          return qb
+        }
+      }
+      const executor = await createExecutor(db, [softDeleteLike(), observer])
+      let names = 0
+      let bodies = 0
+      const query = executor
+        .with(
+          cte => {
+            names++
+            const selected = cte('active(id, name)').materialized()
+            cte('unused')
+            return selected
+          },
+          qc => {
+            bodies++
+            return qc.selectFrom('users').select(['id', 'name'])
+          }
+        )
+        .with('visible', qc => qc.selectFrom('active').selectAll())
+        .selectFrom('visible')
+        .selectAll()
+      expect(query.compile().sql).toContain('as materialized')
+      expect(await query.execute()).toEqual([{ id: 1, name: 'alice' }])
+      expect(seen).toEqual(['users'])
+      expect([names, bodies]).toEqual([1, 1])
+    })
+
+    it('distinguishes a named CTE from a schema-qualified table with the same name', async () => {
+      const executor = await createExecutor(db, [softDeleteLike()])
+      const source = executor.$extendTables<{ 'main.users': TestDB['users'] }>()
+      const rows = await source
+        .withRecursive(cte => cte('users').notMaterialized(), qc => qc.selectFrom('posts').select('id'))
+        .selectFrom('main.users')
+        .select('name')
+        .execute()
+      expect(rows).toEqual([{ name: 'alice' }])
+    })
+
     it('with(name, callback) applies plugins inside the CTE body', async () => {
       const executor = await createExecutor(db, [softDeleteLike()])
       const rows = await executor
@@ -147,6 +213,40 @@ describe('kysely 0.29 API coverage', () => {
         .selectAll()
         .execute()
       expect(users).toHaveLength(1)
+    })
+  })
+
+  describe('metadata on derived executors', () => {
+    it('merges overrides without changing the parent or sharing per-query mutations', async () => {
+      const seen: Record<string, unknown>[] = []
+      const observer: Plugin = {
+        name: 'metadata',
+        version: '1',
+        interceptQuery(qb, context) {
+          seen.push({ ...context.metadata })
+          context.metadata['visited'] = true
+          return qb
+        }
+      }
+      const executor = await createExecutor(db, [observer])
+      const scoped = withPluginMetadata(executor, { request: 1, includeDeleted: true })
+      const child = withPluginMetadata(scoped.withSchema('main'), { request: 2 })
+      await child.transaction().execute(async trx => {
+        await trx.selectFrom('users').selectAll().execute()
+        await trx.selectFrom('users').selectAll().execute()
+      })
+      await scoped.selectFrom('users').selectAll().execute()
+      expect(seen).toEqual([
+        { request: 2, includeDeleted: true },
+        { request: 2, includeDeleted: true },
+        { request: 1, includeDeleted: true }
+      ])
+    })
+
+    it('keeps disabled interceptors disabled when deriving a metadata scope', async () => {
+      const disabled = await createExecutor(db, [softDeleteLike()], { enabled: false })
+      const scoped = withPluginMetadata(disabled, { request: 1 })
+      expect(await scoped.selectFrom('users').selectAll().execute()).toHaveLength(2)
     })
   })
 
@@ -229,6 +329,28 @@ describe('kysely 0.29 API coverage', () => {
   })
 
   describe('withPlugin / withoutPlugins keep kysera interception', () => {
+    it('drops the removed schema plugin from subsequent query contexts', async () => {
+      const schemas: (string | undefined)[] = []
+      const observer: Plugin = {
+        name: 'schemas',
+        version: '1',
+        interceptQuery(qb, context) {
+          schemas.push(context.schema)
+          return qb
+        }
+      }
+      const executor = await createExecutor(db, [observer, softDeleteLike()])
+      const scoped = executor.withSchema('main')
+      const stripped = scoped.withoutPlugins()
+      expect(scoped.selectFrom('users').selectAll().compile().sql).toContain('"main"."users"')
+      expect(stripped.selectFrom('users').selectAll().compile().sql).not.toContain('"main".')
+      await stripped.transaction().execute(async trx => {
+        expect(await trx.selectFrom('users').selectAll().execute()).toHaveLength(1)
+        await trx.withSchema('main').selectFrom('users').selectAll().execute()
+      })
+      expect(schemas).toEqual(['main', undefined, undefined, 'main'])
+    })
+
     it('withoutPlugins() strips kysely plugins but keeps kysera plugins', async () => {
       const executor = await createExecutor(db, [softDeleteLike()])
       const stripped = executor.withoutPlugins()

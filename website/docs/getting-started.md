@@ -20,12 +20,16 @@ Get up and running with Kysera in 5 minutes.
 ### Step 1: Install Core Dependencies
 
 ```bash
-# Install Kysely (peer dependency) and database driver
-npm install kysely@^0.29.4 pg
+# PostgreSQL
+npm install kysely@^0.29.10 pg@^8.23.1
+npm install -D @types/pg@^8.23.1
 
-# For other databases:
-# npm install kysely@^0.29.4 mysql2      # MySQL
-# npm install kysely@^0.29.4 better-sqlite3  # SQLite
+# MySQL
+# npm install kysely@^0.29.10 mysql2@^3.27.0
+
+# SQLite
+# npm install kysely@^0.29.10 better-sqlite3@^13.2.0
+# npm install -D @types/better-sqlite3@^9.6.0
 ```
 
 ### Step 2: Install Kysera Foundation
@@ -80,7 +84,7 @@ npm install @kysera/migrations     # Migration system (~14KB)
 ### 1. Define Your Database Schema
 
 ```typescript
-import { Generated } from 'kysely'
+import type { Generated } from 'kysely'
 
 interface Database {
   users: {

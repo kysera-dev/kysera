@@ -2,12 +2,12 @@ import { Command } from 'commander'
 import { prism, text, select, confirm, multiselect, box, group, isCancel } from '@xec-sh/kit'
 import { spinner, type ExtendedSpinnerResult } from '../../utils/spinner.js'
 import { join, resolve, dirname } from 'node:path'
-import { existsSync, mkdirSync, readdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { logger } from '../../utils/logger.js'
 import { isJsonMode } from '../../utils/output.js'
 import { requireInteractive } from '../../utils/guard.js'
 import { CLIError } from '../../utils/errors.js'
-import { writeFileSync } from 'node:fs'
+import cli from '../../../package.json' with { type: 'json' }
 
 // Simple template rendering helper: objects are written as JSON, strings as-is
 function renderTemplate(_templateName: string, data: object | string, outputPath: string): void {
@@ -40,63 +40,63 @@ interface ProjectConfig {
   typescript: boolean
 }
 
+// Packages shared with the CLI follow its manifest, including in the bundled CLI.
+// The template-only packages don't belong to the CLI's own dependency graph.
 const TEMPLATES = {
   basic: {
     name: 'basic',
     description: 'Basic project setup',
-    dependencies: ['kysely', '@kysera/core', '@kysera/repository']
+    dependencies: {},
+    devDependencies: {}
   },
   api: {
     name: 'api',
     description: 'REST API with Express',
-    dependencies: [
-      'kysely',
-      '@kysera/core',
-      '@kysera/repository',
-      'express',
-      'cors',
-      'helmet',
-      'compression'
-    ],
-    devDependencies: ['@types/express', '@types/cors', '@types/compression']
+    dependencies: {
+      express: '^5.3.0',
+      cors: '^2.8.6',
+      helmet: '^9.0.0',
+      compression: '^1.8.2'
+    },
+    devDependencies: {
+      '@types/express': '^5.0.6',
+      '@types/cors': '^2.8.19',
+      '@types/compression': '^1.8.1'
+    }
   },
   graphql: {
     name: 'graphql',
     description: 'GraphQL API with Apollo',
-    dependencies: [
-      'kysely',
-      '@kysera/core',
-      '@kysera/repository',
-      '@apollo/server',
-      'graphql',
-      'dataloader'
-    ],
-    devDependencies: ['@types/node']
+    dependencies: {
+      '@apollo/server': '^6.0.1',
+      graphql: '^17.1.0',
+      dataloader: '^2.2.3'
+    },
+    devDependencies: {}
   },
   monorepo: {
     name: 'monorepo',
     description: 'Monorepo setup',
-    dependencies: [],
-    devDependencies: ['turbo', 'eslint', 'prettier', 'typescript']
+    dependencies: {},
+    devDependencies: { turbo: '^2.11.10' }
   }
 }
 
 const DATABASES = {
   postgres: {
     name: 'PostgreSQL',
-    driver: 'pg',
-    dependencies: ['pg'],
-    devDependencies: ['@types/pg']
+    dependencies: { pg: cli.dependencies.pg },
+    devDependencies: { '@types/pg': '^8.23.1' }
   },
   mysql: {
     name: 'MySQL',
-    driver: 'mysql2',
-    dependencies: ['mysql2']
+    dependencies: { mysql2: cli.dependencies.mysql2 },
+    devDependencies: {}
   },
   sqlite: {
     name: 'SQLite',
-    driver: 'better-sqlite3',
-    dependencies: ['better-sqlite3']
+    dependencies: { 'better-sqlite3': cli.dependencies['better-sqlite3'] },
+    devDependencies: { '@types/better-sqlite3': '^9.6.0' }
   }
 }
 
@@ -458,24 +458,9 @@ function generateProjectFiles(projectPath: string, config: ProjectConfig): void 
   const template = TEMPLATES[config.template as keyof typeof TEMPLATES]
   const database = DATABASES[config.database as keyof typeof DATABASES]
 
-  // Collect all dependencies
-  const dependencies = new Set([...template.dependencies, ...database.dependencies])
-
-  // Add plugin dependencies (plugin names were validated in initProject)
-  for (const plugin of config.plugins) {
-    dependencies.add(PLUGINS[plugin as keyof typeof PLUGINS].package)
-  }
-
-  const devDependencies = new Set([
-    ...('devDependencies' in template ? template.devDependencies : []),
-    ...('devDependencies' in database ? database.devDependencies : []),
-    'typescript',
-    '@types/node',
-    'tsx',
-    'vitest',
-    '@vitest/coverage-v8',
-    'eslint',
-    'prettier'
+  const plugins = config.plugins.map((plugin): [string, string] => [
+    PLUGINS[plugin as keyof typeof PLUGINS].package,
+    cli.version
   ])
 
   // Create package.json
@@ -497,11 +482,28 @@ function generateProjectFiles(projectPath: string, config: ProjectConfig): void 
       'migrate:down': 'kysera migrate down',
       'migrate:create': 'kysera migrate create'
     },
-    dependencies: Object.fromEntries(Array.from(dependencies).map(dep => [dep, 'latest'])),
-    devDependencies: Object.fromEntries(Array.from(devDependencies).map(dep => [dep, 'latest'])),
-    engines: {
-      node: '>=20.0.0'
-    }
+    dependencies: {
+      kysely: cli.dependencies.kysely,
+      '@kysera/core': cli.version,
+      '@kysera/executor': cli.version,
+      '@kysera/repository': cli.version,
+      ...Object.fromEntries(plugins),
+      ...database.dependencies,
+      ...template.dependencies
+    },
+    devDependencies: {
+      '@kysera/cli': cli.version,
+      typescript: cli.devDependencies.typescript,
+      '@types/node': cli.devDependencies['@types/node'],
+      tsx: '^4.23.15',
+      vitest: cli.devDependencies.vitest,
+      '@vitest/coverage-v8': cli.devDependencies['@vitest/coverage-v8'],
+      eslint: cli.devDependencies.eslint,
+      prettier: cli.devDependencies.prettier,
+      ...database.devDependencies,
+      ...template.devDependencies
+    },
+    engines: { node: cli.engines.node }
   }
 
   // Generate files based on template
@@ -590,6 +592,7 @@ ${databaseConfig}
       target: 'ES2022',
       module: 'ESNext',
       lib: ['ES2022'],
+      types: ['node'],
       moduleResolution: 'bundler',
       rootDir: './src',
       outDir: './dist',
@@ -711,10 +714,10 @@ For PostgreSQL, you can generate a secure password with:
 
 function generateSourceFiles(projectPath: string, config: ProjectConfig): void {
   // Generate database.ts
-  const databaseFile = `import { Kysely${config.database === 'postgres' ? ', PostgresDialect' : config.database === 'mysql' ? ', MysqlDialect' : ', SqliteDialect'} } from 'kysely'
+  const databaseFile = `import { Kysely, sql${config.database === 'postgres' ? ', PostgresDialect' : config.database === 'mysql' ? ', MysqlDialect' : ', SqliteDialect'} } from 'kysely'
 ${config.database === 'postgres' ? "import { Pool } from 'pg'" : ''}
 ${config.database === 'mysql' ? "import { createPool } from 'mysql2'" : ''}
-${config.database === 'sqlite' ? "import Database from 'better-sqlite3'" : ''}
+${config.database === 'sqlite' ? "import SQLite from 'better-sqlite3'" : ''}
 
 // Define your database schema interface
 export interface Database {
@@ -747,10 +750,15 @@ export const db = new Kysely<Database>({
     })
   })`
         : `new SqliteDialect({
-    database: new Database(process.env.DB_FILE || './database.sqlite')
+    database: new SQLite(process.env.DB_FILE || './database.sqlite')
   })`
   }
 })
+
+// A new database has no application tables or migration history yet.
+export async function checkConnection(): Promise<void> {
+  await sql\`SELECT 1\`.execute(db)
+}
 `
 
   renderTemplate('init/database.ts', databaseFile, join(projectPath, 'src', 'database.ts'))
@@ -758,43 +766,27 @@ export const db = new Kysely<Database>({
   // Generate index.ts based on template
   let indexFile = ''
 
-  if (config.template === 'basic') {
-    indexFile = `import { db } from './database.js'
+  if (config.template === 'basic' || config.template === 'monorepo') {
+    indexFile = `import { checkConnection, db } from './database.js'
 
-console.log('🚀 Kysera application starting...')
+try {
+  await checkConnection()
+  console.log('✅ Database connected successfully!')
 
-// Your application code here
-
-// Example: Test database connection
-async function main() {
-  try {
-    // Test connection
-    await db.selectFrom('migrations')
-      .select('version')
-      .limit(1)
-      .execute()
-      .catch(() => {
-        console.log('📦 Migrations table not found. Run "kysera migrate up" to create it.')
-      })
-
-    console.log('✅ Database connected successfully!')
-
-    // Your application logic here
-
-  } catch (error) {
-    console.error('❌ Application error:', error)
-    process.exit(1)
-  }
+  // Your application logic here
+} catch (error) {
+  console.error('❌ Application error:', error)
+  process.exitCode = 1
+} finally {
+  await db.destroy()
 }
-
-main()
 `
   } else if (config.template === 'api') {
-    indexFile = `import express from 'express'
+    indexFile = `import express, { type ErrorRequestHandler } from 'express'
 import cors from 'cors'
 import helmet from 'helmet'
 import compression from 'compression'
-import { db } from './database.js'
+import { checkConnection } from './database.js'
 
 const app = express()
 const PORT = process.env.PORT || 3000
@@ -807,26 +799,21 @@ app.use(express.json())
 app.use(express.urlencoded({ extended: true }))
 
 // Routes
-app.get('/health', async (req, res) => {
+app.get('/health', async (_req, res) => {
   try {
-    // Test database connection
-    await db.selectFrom('migrations')
-      .select('version')
-      .limit(1)
-      .execute()
-      .catch(() => null)
-
+    await checkConnection()
     res.json({ status: 'healthy', timestamp: new Date().toISOString() })
-  } catch (error) {
-    res.status(503).json({ status: 'unhealthy', error: error.message })
+  } catch {
+    res.status(503).json({ status: 'unhealthy' })
   }
 })
 
 // Error handling
-app.use((err, req, res, next) => {
-  console.error(err.stack)
+const handleError: ErrorRequestHandler = (err, _req, res, _next) => {
+  console.error(err)
   res.status(500).json({ error: 'Internal server error' })
-})
+}
+app.use(handleError)
 
 // Start server
 app.listen(PORT, () => {
@@ -836,7 +823,7 @@ app.listen(PORT, () => {
   } else if (config.template === 'graphql') {
     indexFile = `import { ApolloServer } from '@apollo/server'
 import { startStandaloneServer } from '@apollo/server/standalone'
-import { db } from './database.js'
+import { checkConnection } from './database.js'
 
 // Type definitions
 const typeDefs = \`#graphql
@@ -855,18 +842,12 @@ const resolvers = {
   Query: {
     health: async () => {
       try {
-        // Test database connection
-        await db.selectFrom('migrations')
-          .select('version')
-          .limit(1)
-          .execute()
-          .catch(() => null)
-
+        await checkConnection()
         return {
           status: 'healthy',
           timestamp: new Date().toISOString()
         }
-      } catch (error) {
+      } catch {
         return {
           status: 'unhealthy',
           timestamp: new Date().toISOString()
@@ -902,7 +883,7 @@ A Kysera-powered application.
 
 ### Prerequisites
 
-- Node.js >= 20.0.0
+- Node.js ${cli.engines.node}
 - ${config.database === 'postgres' ? 'PostgreSQL' : config.database === 'mysql' ? 'MySQL' : 'SQLite'}
 
 ### Installation

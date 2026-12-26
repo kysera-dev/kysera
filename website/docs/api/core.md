@@ -8,7 +8,7 @@ description: Core utilities package API reference
 
 Minimal core utilities for database operations with Kysely.
 
-**Version:** 0.9.0
+**Version:** 0.10.3
 
 ## Installation
 
@@ -227,7 +227,7 @@ Package version information.
 ```typescript
 import { VERSION } from '@kysera/core'
 
-console.log(VERSION) // '0.9.0'
+console.log(VERSION) // '0.10.3'
 ```
 
 **Exports:**
@@ -567,7 +567,7 @@ Creates plugin metadata with optional defaults.
 ```typescript
 import { createPluginMetadata, PLUGIN_PRIORITIES } from '@kysera/core'
 
-const metadata = createPluginMetadata('soft-delete', '0.9.0', {
+const metadata = createPluginMetadata('soft-delete', '0.10.3', {
   priority: PLUGIN_PRIORITIES.FILTER,
   conflictsWith: ['hard-delete-only'],
   dependencies: ['timestamps']

@@ -137,17 +137,20 @@ the release.
 ## Quick start
 
 ```bash
-npm install kysely zod
+npm install kysely@^0.29.10 pg@^8.23.1 zod
+npm install -D @types/pg@^8.23.1
 npm install @kysera/executor @kysera/repository @kysera/soft-delete
 ```
 
 ```typescript
 import { Kysely, PostgresDialect } from 'kysely'
+import { Pool } from 'pg'
 import { createExecutor } from '@kysera/executor'
 import { createORM, createRepositoryFactory, zodAdapter } from '@kysera/repository'
 import { softDeletePlugin } from '@kysera/soft-delete'
 import { z } from 'zod'
 
+const pool = new Pool({ connectionString: process.env.DATABASE_URL })
 const db = new Kysely<Database>({ dialect: new PostgresDialect({ pool }) })
 
 // One executor, one plugin set — everything below inherits it
@@ -172,8 +175,9 @@ await users.findAll() // soft-deleted rows are filtered out — in SQL
 Or scaffold a project and verify the whole environment in one shot:
 
 ```bash
-npx @kysera/cli init my-app
-npx @kysera/cli doctor
+npx @kysera/cli init my-app --database sqlite
+cd my-app
+npx kysera doctor
 ```
 
 **Two patterns, one core.** Repository for structured CRUD with validation, functional DAL

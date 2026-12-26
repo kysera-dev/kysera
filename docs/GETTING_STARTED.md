@@ -6,13 +6,13 @@ A quick-start guide to using Kysera - a type-safe data access toolkit built on t
 
 ```bash
 # Install core packages (zod is optional for validation)
-pnpm add kysely @kysera/core @kysera/repository
+pnpm add kysely@^0.29.10 @kysera/core @kysera/executor @kysera/repository
 pnpm add zod  # Optional: for schema validation
 
 # Install database driver (choose one)
-pnpm add pg              # PostgreSQL
-pnpm add mysql2          # MySQL
-pnpm add better-sqlite3  # SQLite
+pnpm add pg@^8.23.1 && pnpm add -D @types/pg@^8.23.1  # PostgreSQL
+pnpm add mysql2@^3.27.0                              # MySQL
+pnpm add better-sqlite3@^13.2.0 && pnpm add -D @types/better-sqlite3@^9.6.0  # SQLite
 
 # Install optional plugins
 pnpm add @kysera/audit @kysera/soft-delete @kysera/timestamps @kysera/migrations
@@ -23,7 +23,7 @@ pnpm add @kysera/audit @kysera/soft-delete @kysera/timestamps @kysera/migrations
 ### 1. Define Your Database Schema
 
 ```typescript
-import { Generated } from 'kysely'
+import type { Generated } from 'kysely'
 
 // Define your database schema
 interface Database {

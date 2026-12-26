@@ -180,13 +180,13 @@ const query = db
 
 ```typescript
 import { Kysely, MssqlDialect } from 'kysely'
-import { Tedious } from 'tedious'
-import { TediousPool } from 'tarn-tedious'
+import * as Tedious from 'tedious'
+import * as Tarn from 'tarn'
 
 const db = new Kysely<Database>({
   dialect: new MssqlDialect({
     tarn: {
-      ...TediousPool,
+      ...Tarn,
       options: {
         min: 0,
         max: 10,
@@ -199,14 +199,13 @@ const db = new Kysely<Database>({
         authentication: {
           type: 'default',
           options: {
-            userName: 'sa',
-            password: 'YourStrong@Passw0rd'
+            userName: process.env.DB_USER,
+            password: process.env.DB_PASSWORD
           }
         },
         options: {
           port: 1433,
           database: 'kysera_test', // Ensure this database exists
-          trustServerCertificate: true,
           requestTimeout: 30000, // Increase timeout
           connectTimeout: 30000
         }

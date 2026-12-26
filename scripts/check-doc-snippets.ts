@@ -440,24 +440,23 @@ export {}
 const AMBIENT_MODULES: string[] = [
   // integration examples reference these without shipping them in the workspace
   'winston',
-  'pino',
-  'tedious',
-  'tarn',
-  'tarn-tedious',
-  // Deno-style npm: specifier for pg (type-only re-export below covers kysely)
-  'npm:pg@^8'
+  'pino'
 ]
 
 // Deno npm: specifiers that re-export real workspace/registry types so
 // `new Kysely<Database>()` etc. stay fully checked in the runtimes guide.
 const NPM_REEXPORTS = `
-declare module 'npm:kysely@^0.29.4' {
+declare module 'npm:pg@^8.23.1' {
+  import pg from 'pg'
+  export default pg
+}
+declare module 'npm:kysely@^0.29.10' {
   export * from 'kysely'
 }
-declare module 'npm:@kysera/core@^0.9.0' {
+declare module 'npm:@kysera/core@^0.10.3' {
   export * from '@kysera/core'
 }
-declare module 'npm:@kysera/executor@^0.9.0' {
+declare module 'npm:@kysera/executor@^0.10.3' {
   export * from '@kysera/executor'
 }
 `
@@ -797,8 +796,9 @@ function collectImports(code: string): { specifier: string; names: string[] }[] 
 /** Build tsconfig `paths` from workspace package exports, dist → src. */
 function buildKyseraPaths(): Record<string, string[]> {
   const paths: Record<string, string[]> = {
-    // zod and vitest are not root dependencies; resolve them through packages
-    // that ship them (pnpm links them into the package's node_modules)
+    // Resolve workspace-only dependencies through packages that use them.
+    tedious: [join(ROOT, 'packages/core/node_modules/tedious')],
+    tarn: [join(ROOT, 'packages/core/node_modules/tarn')],
     zod: [join(ROOT, 'packages/repository/node_modules/zod')],
     'zod/*': [join(ROOT, 'packages/repository/node_modules/zod/*')],
     vitest: [join(ROOT, 'packages/core/node_modules/vitest')],

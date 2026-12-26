@@ -16,7 +16,7 @@
     "@kysera/infra": "workspace:*",
     "@kysera/repository": "workspace:*",
     "@kysera/soft-delete": "workspace:*",
-    "kysely": "^0.29.8",
+    "kysely": "^0.29.10",
     "pg": "^8.23.1",
     "zod": "^4.6.7",
     "dotenv": "^18.0.9"

@@ -298,6 +298,15 @@ The `cause` chain of wrapped errors is followed (up to 5 levels).
 connection drops are excluded because a transaction interrupted mid-commit
 may already have committed — re-running it is not automatically safe.
 
+Kysely 0.29.10 can mark a driver error as already committed. Both
+`withRetry` and `withTransactionRetry` propagate that error without another
+attempt, including when a wrapper carries a retryable code or a custom
+`shouldRetry` returns true. Keep the original exception in `cause` when
+wrapping errors. The guard checks both `cause` and `AggregateError.errors`.
+An unreadable or cyclic error graph, or one exceeding 32 entries, also
+blocks retries. If the commit outcome is unknown, reconcile the result
+before submitting another write.
+
 Defaults differ from `withRetry` where it matters for conflicts:
 `delayMs: 100`, `maxDelayMs: 2000` (still exponential backoff + jitter),
 `maxAttempts: 3`.

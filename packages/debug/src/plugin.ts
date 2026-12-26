@@ -39,7 +39,8 @@ export interface DebugOptions {
   logQuery?: boolean
 
   /**
-   * Log query parameters.
+   * Include parameters in query logs. Bigints are logged as decimal strings.
+   * Only enable for non-sensitive data. Metrics always keep the original values.
    * @default false
    */
   logParams?: boolean
@@ -79,6 +80,34 @@ interface QueryData {
   params: readonly unknown[]
 }
 
+function formatParams(params: readonly unknown[]): string {
+  try {
+    return JSON.stringify(params, (_key, value: unknown) =>
+      typeof value === 'bigint' ? value.toString() : value
+    )
+  } catch {
+    // Circular values and throwing toJSON hooks must not expose raw data or error details.
+    return '<unserializable>'
+  }
+}
+
+// The driver has already executed the statement. A failing diagnostic sink must
+// never cause callers to retry a successful write, even for async callbacks.
+function diagnosticSink<Args extends unknown[]>(
+  emit: (...args: Args) => unknown
+): (...args: Args) => void {
+  return (...args) => {
+    try {
+      const result = emit(...args)
+      if (result !== undefined) {
+        void Promise.resolve(result).catch(() => undefined)
+      }
+    } catch {
+      // Don't report a logger failure through the same logger.
+    }
+  }
+}
+
 /**
  * Debug plugin implementation.
  * @internal
@@ -86,17 +115,23 @@ interface QueryData {
 class DebugPlugin implements KyselyPlugin {
   private readonly metricsBuffer: CircularBuffer<QueryMetrics>
   private queryData = new WeakMap<object, QueryData>()
-  private readonly logger: KyseraLogger
+  private readonly debug: (message: string) => void
   private readonly options: Required<
     Pick<DebugOptions, 'logQuery' | 'logParams' | 'slowQueryThreshold'>
   >
-  private readonly onSlowQuery: ((sql: string, duration: number) => void) | undefined
+  private readonly onSlowQuery: (sql: string, duration: number) => void
   private readonly compile: CompileFn
 
   constructor(options: DebugOptions = {}, compile?: CompileFn) {
-    this.logger = options.logger ?? consoleLogger
-    this.metricsBuffer = new CircularBuffer<QueryMetrics>(options.maxMetrics ?? 1000)
+    const logger = options.logger ?? consoleLogger
+    this.debug = diagnosticSink(logger.debug.bind(logger))
+    const warn = diagnosticSink(logger.warn.bind(logger))
     this.onSlowQuery = options.onSlowQuery
+      ? diagnosticSink(options.onSlowQuery)
+      : (sql, duration) => {
+          warn('[SLOW QUERY] ' + duration.toFixed(2) + 'ms: ' + sql)
+        }
+    this.metricsBuffer = new CircularBuffer<QueryMetrics>(options.maxMetrics ?? 1000)
     this.options = {
       logQuery: options.logQuery ?? true,
       logParams: options.logParams ?? false,
@@ -106,8 +141,7 @@ class DebugPlugin implements KyselyPlugin {
     // available (e.g. hand-built mocks). Placeholders may then differ from
     // what the driver actually receives.
     this.compile =
-      compile ??
-      ((node, queryId) => new DefaultQueryCompiler().compileQuery(node, queryId))
+      compile ?? ((node, queryId) => new DefaultQueryCompiler().compileQuery(node, queryId))
   }
 
   transformQuery(args: PluginTransformQueryArgs): RootOperationNode {
@@ -147,19 +181,15 @@ class DebugPlugin implements KyselyPlugin {
 
       if (this.options.logQuery) {
         const message = this.options.logParams
-          ? '[SQL] ' + data.sql + '\n[Params] ' + JSON.stringify(data.params)
+          ? '[SQL] ' + data.sql + '\n[Params] ' + formatParams(data.params)
           : '[SQL] ' + data.sql
-        this.logger.debug(message)
-        this.logger.debug('[Duration] ' + duration.toFixed(2) + 'ms')
+        this.debug(message)
+        this.debug('[Duration] ' + duration.toFixed(2) + 'ms')
       }
 
       // Check for slow query
       if (duration > this.options.slowQueryThreshold) {
-        if (this.onSlowQuery) {
-          this.onSlowQuery(data.sql, duration)
-        } else {
-          this.logger.warn('[SLOW QUERY] ' + duration.toFixed(2) + 'ms: ' + data.sql)
-        }
+        this.onSlowQuery(data.sql, duration)
       }
     }
 

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest'
 import { Command } from 'commander'
+import cli from '../../../package.json' with { type: 'json' }
 
 // Mock external dependencies before importing the module under test
 vi.mock('node:fs', () => ({
@@ -147,6 +148,52 @@ describe('init command', () => {
   })
 
   describe('project generation', () => {
+    it.each([
+      ['basic', 'sqlite', 'better-sqlite3'],
+      ['api', 'postgres', 'pg'],
+      ['graphql', 'mysql', 'mysql2'],
+      ['monorepo', 'sqlite', 'better-sqlite3']
+    ] as const)('uses supported versions for %s with %s', async (template, dialect, driver) => {
+      await command.parseAsync([
+        'node',
+        'test',
+        'my-project',
+        '-t',
+        template,
+        '-d',
+        dialect,
+        '-p',
+        'audit,rls',
+        '--no-git',
+        '--no-install'
+      ])
+      const file = (name: string) =>
+        (writeFileSync as Mock).mock.calls.find(([path]) => path.endsWith(name))![1] as string
+      const pkg = JSON.parse(file('package.json'))
+
+      expect(pkg.dependencies).toMatchObject({
+        kysely: cli.dependencies.kysely,
+        [driver]: cli.dependencies[driver],
+        '@kysera/core': cli.version,
+        '@kysera/executor': cli.version,
+        '@kysera/audit': cli.version,
+        '@kysera/rls': cli.version
+      })
+      if (driver === 'pg' || driver === 'better-sqlite3') {
+        expect(pkg.devDependencies[`@types/${driver}`]).toBeDefined()
+      }
+      expect(pkg.devDependencies['@kysera/cli']).toBe(cli.version)
+      expect(pkg.devDependencies.typescript).toBe(cli.devDependencies.typescript)
+      for (const dependencies of [pkg.dependencies, pkg.devDependencies]) {
+        for (const version of Object.values(dependencies)) {
+          expect(version).toMatch(/^[~^]?\d+\.\d+\.\d+/)
+        }
+      }
+      expect(pkg.engines.node).toBe(cli.engines.node)
+      expect(file('README.md')).toContain(cli.engines.node)
+      expect(file('index.ts')).toContain('await checkConnection()')
+    })
+
     it('should create project directory for new project', async () => {
       await command.parseAsync(['node', 'test', 'my-app', '--no-git', '--no-install'])
 

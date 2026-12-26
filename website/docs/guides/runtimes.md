@@ -12,13 +12,13 @@ Kysera targets all three server-side JavaScript runtimes. This guide explains wh
 
 - **ESM-only.** Every package ships `"type": "module"` with ESM exports exclusively — no CommonJS builds.
 - **Platform-neutral builds.** Packages are bundled as plain modern ESM with no Node-specific shims or CJS interop baked in; anything runtime-specific (Node built-ins, database drivers) stays external to the bundle.
-- **No third-party runtime dependencies.** Runtime `dependencies` are limited to other `@kysera/*` workspace packages (`@kysera/executor` has none at all); `kysely` is a peer dependency, and `zod` an optional peer where validation is offered.
+- **Kysely is a peer dependency of the 13 libraries.** Install it alongside the driver for your database. The CLI declares Kysely and its supported drivers directly.
 - **Node built-ins are used sparingly and with the `node:` prefix**, which Node, Bun, and Deno all resolve:
   - `node:crypto` — only inside the `@kysera/core/cursor-crypto` subpath (signed cursor pagination), loaded lazily; if you never use signed cursors, it is never imported.
   - `node:async_hooks` — `AsyncLocalStorage` in `@kysera/rls` for context propagation. Supported by all three runtimes.
 - **Runtime detection instead of runtime assumptions** where the environment genuinely differs: `getEnv` (below) for environment variables, and `@kysera/infra`'s shutdown helpers, which probe for process signal support and fall back to a warning plus manual shutdown (`createShutdownController`) when it is absent.
 
-Version baselines from the packages' `engines` field: **Node.js >= 22**, **Bun >= 1.0**. Deno has no `engines` equivalent; recent Deno versions with `npm:` specifier support are assumed.
+The libraries declare **Node.js >= 22** and **Bun >= 1.0**. The CLI and the projects it generates require **Node.js >= 22.18.0**. Deno has no `engines` equivalent; recent Deno versions with `npm:` specifier support are assumed.
 
 ### Tested vs. Expected to Work
 
@@ -117,10 +117,10 @@ Run with `bun run app.ts` — no build step needed; Bun executes TypeScript dire
 
 ```typescript
 // app.ts — run with: deno run --allow-env --allow-net app.ts
-import { Kysely, PostgresDialect } from 'npm:kysely@^0.29.4'
-import pg from 'npm:pg@^8'
-import { createExecutor } from 'npm:@kysera/executor@^0.9.0'
-import { getEnv } from 'npm:@kysera/core@^0.9.0'
+import { Kysely, PostgresDialect } from 'npm:kysely@^0.29.10'
+import pg from 'npm:pg@^8.23.1'
+import { createExecutor } from 'npm:@kysera/executor@^0.10.3'
+import { getEnv } from 'npm:@kysera/core@^0.10.3'
 
 interface Database {
   users: { id: number; email: string; name: string }

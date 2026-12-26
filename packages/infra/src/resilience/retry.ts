@@ -4,8 +4,11 @@
  * @module @kysera/infra/resilience
  */
 
+import { retryBlocked } from './transaction-outcome.js'
+
 /**
- * Options for retry behavior.
+ * Options for retry behavior. A confirmed commit always vetoes a retry,
+ * even if a custom predicate accepts the driver error.
  */
 export interface RetryOptions {
   /**
@@ -124,6 +127,7 @@ const TRANSIENT_ERROR_CODES = new Set([
  * ```
  */
 export function isTransientError(error: unknown): boolean {
+  if (retryBlocked(error)) return false
   if (error === null || error === undefined || typeof error !== 'object') {
     return false
   }
@@ -253,7 +257,7 @@ export async function withRetry<T>(fn: () => Promise<T>, options: RetryOptions =
       lastError = error
 
       // Do not retry if this is the last attempt or error is not retryable
-      if (attempt === maxAttempts || !shouldRetry(error)) {
+      if (attempt === maxAttempts || retryBlocked(error) || !shouldRetry(error)) {
         throw error
       }
 

@@ -9,6 +9,7 @@
  * @module @kysera/infra/resilience
  */
 
+import { retryBlocked } from './transaction-outcome.js'
 import { withRetry, type RetryOptions } from './retry.js'
 
 /**
@@ -78,6 +79,7 @@ function matchesSerializationCode(error: object): boolean {
  * @returns True if the transaction can be safely re-run
  */
 export function isSerializationError(error: unknown): boolean {
+  if (retryBlocked(error)) return false
   let current: unknown = error
   for (let depth = 0; depth < 5; depth++) {
     if (current === null || current === undefined || typeof current !== 'object') {
