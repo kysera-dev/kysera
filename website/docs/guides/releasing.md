@@ -103,9 +103,12 @@ only changes since a verified published ancestor, add `--notes-from`
 with its full lowercase commit ID to both shipping commands. Use the same
 base for every retry and GitHub recovery.
 
-The `deploy-docs.yml` workflow checks the Lumen site in Chromium before
-publishing `website/dist` to GitHub Pages. Check that deployment separately
-when website inputs change. To build a CLI image, dispatch `cli-image.yml`
+The latest stable GitHub Release requests a separate Pages deployment.
+Confirm the **verify** job in the **Deploy Documentation** run on `main`
+and open its Pages URL. To retry or include documentation changes, follow
+the [website publishing guide](https://github.com/kysera-dev/kysera/blob/main/website/README.md#publish).
+
+To build a CLI image, dispatch `cli-image.yml`
 manually on the stable release tag `v$VERSION`. It checks the published
 release and CLI manifest, then pushes `ghcr.io/kysera-dev/cli:$VERSION`
 without creating another GitHub Release.

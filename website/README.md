@@ -59,11 +59,24 @@ URLs.
 ## Publish
 
 [Workspace CI](../.github/workflows/ci.yml) verifies documentation and
-examples. The [Pages workflow](../.github/workflows/deploy-docs.yml)
-runs the website checks before uploading `website/dist/`. Only the
-deployment job publishes the Pages artifact. Keep local build output,
-browser traces and credentials out of Git.
+examples. Once the [Xec release process](docs/guides/releasing.md) publishes
+the latest stable GitHub Release, it triggers a separate [Pages workflow](../.github/workflows/deploy-docs.yml)
+on `main`. The workflow builds the tagged source, checks it in Chromium
+and uploads `website/dist/` for deployment.
 
-Package publication uses the separate [Xec release process](docs/guides/releasing.md).
-A successful Pages deployment does not establish that the registry and
-GitHub Release match the candidate.
+For a retry or a documentation update, open **Actions** → **Deploy Documentation**
+→ **Run workflow**. Select `main` and supply the latest published stable
+tag including the leading `v`.
+
+- Leave `include_docs` off to rebuild the tagged source.
+- Enable `include_docs` to build the current `main` after its `ci.yml`
+  push run succeeds. Both `apps/` and `packages/` must match the tag exactly.
+
+The **verify** job checks the public home page in Chrome with JavaScript
+disabled. It waits up to 12 minutes for the release number and its GitHub
+link, then checks them again on a second navigation. A successful package
+upload alone does not confirm that the new version is visible. If the old
+page persists, inspect the deployment and cache before retrying Pages.
+
+If `main` moved during verification, review the new commit and run again.
+Keep the package versions and published tag unchanged.

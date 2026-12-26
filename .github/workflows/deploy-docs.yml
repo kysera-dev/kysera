@@ -32,7 +32,7 @@ jobs:
       contents: read
       actions: write
     steps:
-      - uses: xec-sh/xec/.github/actions/docs-release@0407f9f33256a23b63869aad932167008d350b08
+      - uses: xec-sh/xec/.github/actions/docs-release@48fd21a37307c47342ef4af8773e51c01a788c22
         with:
           dispatch: 'true'
           workflow: deploy-docs.yml
@@ -53,7 +53,7 @@ jobs:
       - name: Select published documentation
         id: release
         if: github.event_name == 'workflow_dispatch'
-        uses: xec-sh/xec/.github/actions/docs-release@0407f9f33256a23b63869aad932167008d350b08
+        uses: xec-sh/xec/.github/actions/docs-release@48fd21a37307c47342ef4af8773e51c01a788c22
         with:
           workflow: ci.yml
 
@@ -116,7 +116,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Recheck the release after waiting for Pages
-        uses: xec-sh/xec/.github/actions/docs-release@0407f9f33256a23b63869aad932167008d350b08
+        uses: xec-sh/xec/.github/actions/docs-release@48fd21a37307c47342ef4af8773e51c01a788c22
         with:
           workflow: ci.yml
           expected: ${{ needs.build.outputs.proof }}
@@ -124,3 +124,31 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  # Read-only acceptance. Never expose a Pages deployment token to a browser.
+  verify:
+    needs: [build, deploy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.13.0'
+          package-manager-cache: false
+      - uses: xec-sh/xec/.github/actions/setup-pnpm@531abba3e3f0a9d22ec3702f99a928bff77634c7
+      - name: Install the locked Xec and browser clients
+        run: pnpm --filter . --filter ./website install --frozen-lockfile --ignore-scripts
+      - name: Verify the published version on the public site
+        uses: xec-sh/xec/.github/actions/docs-release@48fd21a37307c47342ef4af8773e51c01a788c22
+        with:
+          workflow: ci.yml
+          expected: ${{ needs.build.outputs.proof }}
+          product: Kysera
+          site: https://kysera.dev/
