@@ -12,7 +12,7 @@ import { kyseraTheme } from './theme.ts';
 import { SearchTrigger, ThemeSelector } from './controls.tsx';
 import { LocaleSelector } from './locale-selector.tsx';
 import { alternateRoutes, corpusIndex } from './translations.ts';
-import { MainNavigation, MobileNavigation, StaticLocaleNavigation, manualFor } from './navigation.tsx';
+import { MainNavigation, MobileNavigation, StaticLocaleNavigation, manualFor, siteLinkProps } from './navigation.tsx';
 import {
   DOCUMENT_STRINGS,
   LOCALE_INFO,
@@ -92,7 +92,7 @@ export function SiteLayout({ children, document: doc, documents, config }: Lumen
           {docStrings.skipToContent}
         </a>
         <header className="site-header">
-          <a className="brand" href={homeHref} aria-label={docStrings.homeAria}>
+          <a className="brand" {...siteLinkProps(homeHref, activeHref)} aria-label={docStrings.homeAria}>
             <img src="/img/favicon.svg" width="32" height="32" alt="" /> Kysera
           </a>
           <MainNavigation currentPath={doc.routePath} locale={locale} />
@@ -174,7 +174,9 @@ export function SiteLayout({ children, document: doc, documents, config }: Lumen
         ) : (
           <>
             <div className="document-context">
-              <Link href={link('/docs/introduction')}>{docStrings.documentationLabel}</Link>
+              <Link component="a" {...siteLinkProps(link('/docs/introduction'), activeHref)}>
+                {docStrings.documentationLabel}
+              </Link>
               <span>/</span>
               <strong>{doc.title}</strong>
             </div>

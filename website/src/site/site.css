@@ -9,8 +9,12 @@
   --kysera-mint: var(--prism-palette-secondary-main);
   --kysera-font: "Inter Variable", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --kysera-mono: "JetBrains Mono Variable", ui-monospace, 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace;
-  scroll-padding-top: 100px;
   scroll-behavior: auto;
+}
+/* Clear the sticky header for content targets without moving the viewport
+   when a control in the header itself receives focus. */
+.kysera-site :where(:target, #main-content [id], #main-content :focus-visible) {
+  scroll-margin-block-start: 100px;
 }
 * {
   box-sizing: border-box;

@@ -30,7 +30,13 @@ function normalizePath(path?: string): string {
   return path.length > 1 ? path.replace(/\/+$/, '') : path;
 }
 
-export function mainNavItems(locale: SiteLocale): DocSidebarItem[] {
+// Static labels stay inert until Lumen attaches the current-page handler.
+export function siteLinkProps(href: string, currentPath?: string) {
+  const current = normalizePath(currentPath) === normalizePath(href);
+  return staticPageLinkProps(href, current ? 'page' : undefined, { trailingSlash: 'ignore', fallback: 'label' });
+}
+
+export function mainNavItems(locale: SiteLocale) {
   const labels = SITE_STRINGS[locale].navLabels;
   return navDestinations.map(([key, route]) => {
     const href = pageHref(localizeRoute(route, locale));
@@ -40,17 +46,16 @@ export function mainNavItems(locale: SiteLocale): DocSidebarItem[] {
 
 export function MainNavigation({ currentPath, locale = 'en' }: { currentPath?: string; locale?: SiteLocale }) {
   const items = mainNavItems(locale);
-  const active = normalizePath(currentPath);
   return (
     <nav aria-label={SITE_STRINGS[locale].mainNavAria} className="main-navigation">
       {items.map((item) => (
         <Button
           key={item.id}
-          href={item.href}
+          component="a"
+          {...siteLinkProps(item.href, currentPath)}
           variant="text"
           color="inherit"
           size="small"
-          aria-current={active === normalizePath(item.href) ? 'page' : undefined}
         >
           {item.label}
         </Button>

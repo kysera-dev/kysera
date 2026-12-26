@@ -43,6 +43,11 @@ test('SSR exposes working navigation, code and permalinks without JS', async ({ 
   const page = await browser.newPage({ baseURL, javaScriptEnabled: false })
   try {
     await page.goto('/')
+    const home = page.getByRole('link', { name: 'Kysera home', exact: true })
+    await expect(home).toHaveAttribute('aria-current', 'page')
+    await expect(home).toHaveAttribute('aria-disabled', 'true')
+    await expect(home).toHaveAttribute('tabindex', '-1')
+    await expect(home).not.toHaveAttribute('href')
     const release = page.locator('a.release')
     await expect(release).toContainText('Kysera ' + corePackage.version)
     await expect(release).toHaveAttribute('href', 'https://github.com/kysera-dev/kysera/releases/tag/v' + corePackage.version)
@@ -65,6 +70,62 @@ test('SSR exposes working navigation, code and permalinks without JS', async ({ 
     await page.close()
   }
 })
+
+for (const path of ['/', '/docs/introduction/', '/ru/docs/introduction/']) {
+  test('the current header link keeps focus and the reading position on ' + path, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    const anchor = path === '/' ? '#main-content' : '#core-principles';
+    await page.goto(path + '?ref=guide&tag=C%2B%2B' + anchor);
+    const current = page.locator('.site-header a[aria-current="page"]');
+    await expect(current).toHaveRole('link');
+    await expect(current).toHaveAttribute('href', path);
+    await expect(current).toBeEnabled();
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      window.scrollTo({ top: 450, behavior: 'instant' });
+    });
+    const position = () => page.evaluate(() => ({
+      url: location.href, start: performance.timeOrigin, history: history.length, y: window.scrollY,
+    }));
+    const before = await position();
+    expect(before.y).toBeGreaterThan(0);
+    const requests: string[] = [];
+    page.on('request', request => {
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) requests.push(request.url());
+    });
+    await current.focus();
+    await expect(current).toBeFocused();
+    expect(await position()).toEqual(before);
+    await page.keyboard.press('Enter');
+    expect(await position()).toEqual(before);
+    await current.click();
+    await expect(current).toBeFocused();
+    expect(await position()).toEqual(before);
+    expect(requests).toEqual([]);
+  });
+}
+
+test('mobile menu focus returns to the sticky header without moving the article', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.goto('/docs/introduction/#core-principles');
+  const trigger = page.getByRole('button', { name: 'Color theme: system' });
+  await expect(trigger).toBeVisible();
+  await expect(page.locator(':target')).toBeInViewport();
+  const position = await page.evaluate(async () => {
+    await document.fonts.ready;
+    const header = document.querySelector('.site-header')!.getBoundingClientRect();
+    const heading = document.querySelector(':target')!.getBoundingClientRect();
+    return { y: window.scrollY, clear: heading.top >= header.bottom };
+  });
+  expect(position.clear).toBe(true);
+  expect(position.y).toBeGreaterThan(0);
+  await trigger.click();
+  await expect(page.getByRole('menu')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toBeHidden();
+  await expect(trigger).toBeFocused();
+  expect(await page.evaluate(() => window.scrollY)).toBe(position.y);
+});
 
 test('theme is persistent and system mode follows the OS', async ({ page }) => {
   const icon = (scheme: string) => page.locator(`[data-theme-icon="${scheme}"]`);
