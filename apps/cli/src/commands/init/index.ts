@@ -1,22 +1,31 @@
 import { Command } from 'commander'
 import { prism, text, select, confirm, multiselect, box, group, isCancel } from '@xec-sh/kit'
 import { spinner, type ExtendedSpinnerResult } from '../../utils/spinner.js'
-import { join, resolve, dirname } from 'node:path'
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { existsSync, lstatSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { logger } from '../../utils/logger.js'
 import { isJsonMode } from '../../utils/output.js'
 import { requireInteractive } from '../../utils/guard.js'
 import { CLIError } from '../../utils/errors.js'
 import cli from '../../../package.json' with { type: 'json' }
 
-// Simple template rendering helper: objects are written as JSON, strings as-is
-function renderTemplate(_templateName: string, data: object | string, outputPath: string): void {
-  // Ensure directory exists
-  mkdirSync(dirname(outputPath), { recursive: true })
+type WriteProjectFile = (file: string, data: object | string) => void
 
-  const content = typeof data === 'string' ? data : JSON.stringify(data, null, 2)
+// Keep the proxy local to this starter. Never copy user-level configuration or credentials.
+const registry = 'https://registry.omnitron.dev/'
 
-  writeFileSync(outputPath, content, 'utf-8')
+function generateRegistryFiles(write: WriteProjectFile, config: ProjectConfig): void {
+  // npm, pnpm, Yarn Classic and Bun read .npmrc.
+  write('.npmrc', `registry=${registry}\n`)
+  if (config.packageManager === 'pnpm') {
+    const packages = config.template === 'monorepo' ? ['apps/*', 'packages/*'] : ['.']
+    write(
+      'pnpm-workspace.yaml',
+      `packages: ${JSON.stringify(packages)}\nregistries:\n  ${registry}:\n    scopes: ["@"]\n`
+    )
+  } else if (config.packageManager === 'yarn') {
+    write('.yarnrc.yml', `npmRegistryServer: "${registry}"\n`)
+  }
 }
 
 export interface InitOptions {
@@ -79,7 +88,7 @@ const TEMPLATES = {
     name: 'monorepo',
     description: 'Monorepo setup',
     dependencies: {},
-    devDependencies: { turbo: '^2.11.10' }
+    devDependencies: { turbo: '^2.11.17' }
   }
 }
 
@@ -281,20 +290,48 @@ async function initProject(projectName: string | undefined, options: InitOptions
 
   const packageManager = options.packageManager || detectPackageManager()
 
-  // Resolve project path
-  const projectPath = projectName === '.' ? process.cwd() : resolve(process.cwd(), projectName)
-  const projectDir = projectName === '.' ? '.' : projectName
+  if (!['npm', 'pnpm', 'yarn', 'bun'].includes(packageManager)) {
+    throw new CLIError('Choose npm, pnpm, yarn or bun', 'INVALID_PACKAGE_MANAGER')
+  }
 
-  // Check if directory exists
-  if (projectDir !== '.' && existsSync(projectPath)) {
-    const files = readdirSync(projectPath)
-    if (files.length > 0) {
+  const projectPath = resolve(process.cwd(), projectName)
+  const existing = lstatSync(projectPath, { throwIfNoEntry: false })
+  if (existing) {
+    if (!existing.isDirectory() || (projectName !== '.' && readdirSync(projectPath).length > 0)) {
+      throw new CLIError('Choose an empty project directory', 'DIRECTORY_EXISTS')
+    }
+    // "init ." can coexist with unrelated files. An existing registry or lockfile
+    // needs a manual merge, even when the new project uses a different manager.
+    const reserved = [
+      '.npmrc',
+      '.yarnrc',
+      '.yarnrc.yml',
+      'bunfig.toml',
+      'pnpm-workspace.yaml',
+      'pnpm-workspace.yml',
+      'package-lock.json',
+      'npm-shrinkwrap.json',
+      'yarn.lock',
+      'pnpm-lock.yaml',
+      'bun.lock',
+      'bun.lockb',
+      'node_modules'
+    ]
+    if (reserved.some(file => lstatSync(join(projectPath, file), { throwIfNoEntry: false }))) {
       throw new CLIError(
-        `Directory ${projectName} already exists and is not empty`,
-        'DIRECTORY_EXISTS',
-        ['Choose a different project name', 'Use an empty directory', 'Delete existing files first']
+        'Existing package manager configuration. Use a new directory',
+        'REGISTRY_CONFLICT'
       )
     }
+  }
+  if (
+    options.git &&
+    (lstatSync(join(projectPath, '.git'), { throwIfNoEntry: false }) ||
+      ['GIT_DIR', 'GIT_COMMON_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE'].some(
+        name => process.env[name]
+      ))
+  ) {
+    throw new CLIError('Git targets an existing repository. Use --no-git', 'GIT_TARGET_CONFLICT')
   }
 
   // Show creation message
@@ -311,12 +348,10 @@ async function initProject(projectName: string | undefined, options: InitOptions
 
   try {
     // Create project directory
-    if (projectDir !== '.') {
-      mkdirSync(projectPath, { recursive: true })
-    }
+    if (!existing) mkdirSync(projectPath, { recursive: true })
 
     // Generate project files based on template
-    generateProjectFiles(projectPath, {
+    const created = generateProjectFiles(projectPath, {
       name: projectName === '.' ? 'kysera-app' : projectName,
       template,
       database,
@@ -344,11 +379,19 @@ async function initProject(projectName: string | undefined, options: InitOptions
       try {
         const { execa } = await import('execa')
         await execa('git', ['init'], { cwd: projectPath, stdio: 'ignore' })
-        await execa('git', ['add', '.'], { cwd: projectPath, stdio: 'ignore' })
-        await execa('git', ['commit', '-m', 'Initial commit'], {
+        const local = ['--git-dir=.git', '--work-tree=.']
+        await execa('git', [...local, 'add', '--', ...created], {
           cwd: projectPath,
           stdio: 'ignore'
         })
+        await execa(
+          'git',
+          [...local, 'commit', '--only', '-m', 'Initial commit', '--', ...created],
+          {
+            cwd: projectPath,
+            stdio: 'ignore'
+          }
+        )
         if (gitSpinner) {
           gitSpinner.succeed('Git repository initialized')
         } else {
@@ -382,16 +425,11 @@ async function initProject(projectName: string | undefined, options: InitOptions
         } else {
           console.log('✓ Dependencies installed')
         }
-      } catch (error) {
-        if (installSpinner) {
-          installSpinner.warn('Failed to install dependencies')
-        } else {
-          console.log('⚠ Failed to install dependencies')
-        }
-        logger.debug(`Install error: ${String(error)}`)
-        const installCmd = getInstallCommand(packageManager)
-        console.log(
-          prism.yellow(`\nRun ${prism.cyan(installCmd)} to install dependencies manually`)
+      } catch {
+        installSpinner?.fail('Failed to install dependencies')
+        throw new CLIError(
+          `Dependency installation failed. Run ${getInstallCommand(packageManager)} in the generated project`,
+          'INSTALL_FAILED'
         )
       }
     }
@@ -410,7 +448,7 @@ async function initProject(projectName: string | undefined, options: InitOptions
     const nextSteps = ['Next steps:']
     let stepNumber = 1
 
-    if (projectDir !== '.') {
+    if (projectName !== '.') {
       nextSteps.push(`  ${prism.gray(`${stepNumber}.`)} cd ${projectName}`)
       stepNumber++
     }
@@ -455,7 +493,11 @@ async function initProject(projectName: string | undefined, options: InitOptions
   }
 }
 
-function generateProjectFiles(projectPath: string, config: ProjectConfig): void {
+function generateProjectFiles(projectPath: string, config: ProjectConfig): string[] {
+  const files = new Map<string, string>()
+  const write: WriteProjectFile = (file, data) => {
+    files.set(file, typeof data === 'string' ? data : JSON.stringify(data, null, 2))
+  }
   const template = TEMPLATES[config.template as keyof typeof TEMPLATES]
   const database = DATABASES[config.database as keyof typeof DATABASES]
 
@@ -490,7 +532,9 @@ function generateProjectFiles(projectPath: string, config: ProjectConfig): void 
       'test:coverage': 'vitest run --coverage',
       'migrate:up': 'kysera migrate up',
       'migrate:down': 'kysera migrate down',
-      'migrate:create': config.typescript ? 'kysera migrate create' : 'kysera migrate create --no-ts'
+      'migrate:create': config.typescript
+        ? 'kysera migrate create'
+        : 'kysera migrate create --no-ts'
     },
     dependencies: {
       kysely: cli.dependencies.kysely,
@@ -507,7 +551,7 @@ function generateProjectFiles(projectPath: string, config: ProjectConfig): void 
         ? {
             typescript: cli.devDependencies.typescript,
             '@types/node': cli.devDependencies['@types/node'],
-            tsx: '^4.23.15',
+            tsx: '^4.23.16',
             ...database.devDependencies,
             ...('typeDependencies' in template ? template.typeDependencies : {})
           }
@@ -522,7 +566,8 @@ function generateProjectFiles(projectPath: string, config: ProjectConfig): void 
   }
 
   // Generate files based on template
-  renderTemplate('init/package.json', packageJson, join(projectPath, 'package.json'))
+  generateRegistryFiles(write, config)
+  write('package.json', packageJson)
 
   // Create basic project structure
   const dirs = ['src', 'src/repositories', 'migrations', 'tests']
@@ -543,18 +588,30 @@ function generateProjectFiles(projectPath: string, config: ProjectConfig): void 
     )
   }
 
-  for (const dir of dirs) {
-    mkdirSync(join(projectPath, dir), { recursive: true })
+  generateConfigFiles(write, config)
+  generateSourceFiles(write, config)
+
+  // Plan the full tree first so a late conflict leaves existing projects untouched.
+  const newDirs = dirs.filter(dir => {
+    const target = lstatSync(join(projectPath, dir), { throwIfNoEntry: false })
+    if (target && !target.isDirectory()) {
+      throw new CLIError(`Cannot create project directory ${dir}`, 'DIRECTORY_EXISTS')
+    }
+    return !target
+  })
+  for (const file of files.keys()) {
+    if (lstatSync(join(projectPath, file), { throwIfNoEntry: false })) {
+      throw new CLIError(`Refusing to overwrite ${file}`, 'FILE_EXISTS')
+    }
   }
-
-  // Generate configuration files
-  generateConfigFiles(projectPath, config)
-
-  // Generate source files based on template
-  generateSourceFiles(projectPath, config)
+  for (const dir of newDirs) mkdirSync(join(projectPath, dir))
+  for (const [file, content] of files) {
+    writeFileSync(join(projectPath, file), content, { encoding: 'utf8', flag: 'wx' })
+  }
+  return [...files.keys()]
 }
 
-function generateConfigFiles(projectPath: string, config: ProjectConfig): void {
+function generateConfigFiles(write: WriteProjectFile, config: ProjectConfig): void {
   const configFile = config.typescript ? 'kysera.config.ts' : 'kysera.config.js'
   let databaseConfig = ''
   if (config.database === 'sqlite') {
@@ -599,10 +656,10 @@ ${databaseConfig}
 }
 `
 
-  renderTemplate(`init/${configFile}`, kyseraConfig, join(projectPath, configFile))
+  write(configFile, kyseraConfig)
 
   if (config.typescript) {
-    generateTypeScriptConfig(projectPath)
+    generateTypeScriptConfig(write)
   } else {
     const eslintConfig = `export default [{
   files: ['src/**/*.js'],
@@ -612,7 +669,7 @@ ${databaseConfig}
   }
 }]
 `
-    renderTemplate('init/eslint.config.js', eslintConfig, join(projectPath, 'eslint.config.js'))
+    write('eslint.config.js', eslintConfig)
   }
 
   // Generate .gitignore
@@ -655,7 +712,7 @@ coverage/
 *.db
 `
 
-  renderTemplate('init/.gitignore', gitignore, join(projectPath, '.gitignore'))
+  write('.gitignore', gitignore)
 
   // Generate .env.example
   const envExample = `# Database Configuration
@@ -684,7 +741,7 @@ NODE_ENV=development
 PORT=3000
 `
 
-  renderTemplate('init/.env.example', envExample, join(projectPath, '.env.example'))
+  write('.env.example', envExample)
 
   // Generate security warning if using database with authentication
   if (config.database === 'postgres' || config.database === 'mysql') {
@@ -707,12 +764,11 @@ For PostgreSQL, you can generate a secure password with:
   openssl rand -base64 32
 `
 
-    const securityFilePath = join(projectPath, 'SECURITY.md')
-    renderTemplate('init/SECURITY.md', securityWarning, securityFilePath)
+    write('SECURITY.md', securityWarning)
   }
 }
 
-function generateTypeScriptConfig(projectPath: string): void {
+function generateTypeScriptConfig(write: WriteProjectFile): void {
   // Generate tsconfig.json
   const tsConfig = {
     compilerOptions: {
@@ -740,10 +796,10 @@ function generateTypeScriptConfig(projectPath: string): void {
     exclude: ['node_modules', 'dist', 'tests']
   }
 
-  renderTemplate('init/tsconfig.json', tsConfig, join(projectPath, 'tsconfig.json'))
+  write('tsconfig.json', tsConfig)
 }
 
-function generateSourceFiles(projectPath: string, config: ProjectConfig): void {
+function generateSourceFiles(write: WriteProjectFile, config: ProjectConfig): void {
   const ext = config.typescript ? 'ts' : 'js'
   const schema = config.typescript
     ? `// Define your database schema interface
@@ -795,7 +851,7 @@ export async function checkConnection()${config.typescript ? ': Promise<void>' :
 }
 `
 
-  renderTemplate(`init/database.${ext}`, databaseFile, join(projectPath, 'src', `database.${ext}`))
+  write(`src/database.${ext}`, databaseFile)
 
   let indexFile = ''
 
@@ -908,7 +964,7 @@ console.log(\`🚀 GraphQL server ready at \${url}\`)
 `
   }
 
-  renderTemplate(`init/index.${ext}`, indexFile, join(projectPath, 'src', `index.${ext}`))
+  write(`src/index.${ext}`, indexFile)
 
   const run = `${config.packageManager} run`
   const buildOrStart = config.typescript ? 'build' : 'start'
@@ -977,7 +1033,7 @@ ${config.typescript ? 'kysera migrate down' : `${run} migrate:down`}
 MIT
 `
 
-  renderTemplate('init/README.md', readme, join(projectPath, 'README.md'))
+  write('README.md', readme)
 }
 
 function detectPackageManager(): string {
@@ -985,7 +1041,7 @@ function detectPackageManager(): string {
   if (existsSync('pnpm-lock.yaml')) return 'pnpm'
   if (existsSync('yarn.lock')) return 'yarn'
   if (existsSync('package-lock.json')) return 'npm'
-  if (existsSync('bun.lockb')) return 'bun'
+  if (existsSync('bun.lock') || existsSync('bun.lockb')) return 'bun'
 
   // Check npm_config_user_agent
   const userAgent = process.env.npm_config_user_agent ?? ''

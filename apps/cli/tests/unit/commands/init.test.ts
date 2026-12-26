@@ -6,6 +6,7 @@ import cli from '../../../package.json' with { type: 'json' }
 // Mock external dependencies before importing the module under test
 vi.mock('node:fs', () => ({
   existsSync: vi.fn(),
+  lstatSync: vi.fn(),
   readdirSync: vi.fn(),
   mkdirSync: vi.fn(),
   writeFileSync: vi.fn()
@@ -62,7 +63,7 @@ vi.mock('../../../src/utils/logger.js', () => ({
   }
 }))
 
-import { existsSync, readdirSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, readdirSync, mkdirSync, writeFileSync } from 'node:fs'
 import { execa } from 'execa'
 import { initCommand } from '../../../src/commands/init/index.js'
 import * as guard from '../../../src/utils/guard.js'
@@ -264,7 +265,7 @@ describe('init command', () => {
       expect(writeFileSync).toHaveBeenCalledWith(
         expect.stringContaining('kysera.config.js'),
         expect.any(String),
-        'utf-8'
+        { encoding: 'utf8', flag: 'wx' }
       )
     })
 
@@ -281,21 +282,21 @@ describe('init command', () => {
       expect(writeFileSync).toHaveBeenCalledWith(
         expect.stringContaining('package.json'),
         expect.any(String),
-        'utf-8'
+        { encoding: 'utf8', flag: 'wx' }
       )
 
       // Should write tsconfig.json
       expect(writeFileSync).toHaveBeenCalledWith(
         expect.stringContaining('tsconfig.json'),
         expect.any(String),
-        'utf-8'
+        { encoding: 'utf8', flag: 'wx' }
       )
 
       // Should write kysera.config.ts
       expect(writeFileSync).toHaveBeenCalledWith(
         expect.stringContaining('kysera.config.ts'),
         expect.any(String),
-        'utf-8'
+        { encoding: 'utf8', flag: 'wx' }
       )
     })
 
@@ -314,14 +315,14 @@ describe('init command', () => {
       expect(writeFileSync).toHaveBeenCalledWith(
         expect.stringContaining('database.ts'),
         expect.any(String),
-        'utf-8'
+        { encoding: 'utf8', flag: 'wx' }
       )
 
       // Should write index.ts
       expect(writeFileSync).toHaveBeenCalledWith(
         expect.stringContaining('index.ts'),
         expect.any(String),
-        'utf-8'
+        { encoding: 'utf8', flag: 'wx' }
       )
     })
 
@@ -445,7 +446,7 @@ describe('init command', () => {
       expect(writeFileSync).toHaveBeenCalledWith(
         expect.stringContaining('SECURITY.md'),
         expect.stringContaining('SECURITY WARNING'),
-        'utf-8'
+        { encoding: 'utf8', flag: 'wx' }
       )
     })
 
@@ -463,7 +464,7 @@ describe('init command', () => {
       expect(writeFileSync).toHaveBeenCalledWith(
         expect.stringContaining('SECURITY.md'),
         expect.stringContaining('SECURITY WARNING'),
-        'utf-8'
+        { encoding: 'utf8', flag: 'wx' }
       )
     })
 
@@ -516,7 +517,7 @@ describe('init command', () => {
 
   describe('directory conflict handling', () => {
     it('should throw error if directory exists and is not empty', async () => {
-      ;(existsSync as Mock).mockReturnValue(true)
+      ;(lstatSync as Mock).mockReturnValueOnce({ isDirectory: () => true })
       ;(readdirSync as Mock).mockReturnValue(['existing-file.txt'])
 
       await expect(
@@ -525,13 +526,7 @@ describe('init command', () => {
     })
 
     it('should succeed if directory exists but is empty', async () => {
-      ;(existsSync as Mock).mockImplementation((path: string) => {
-        // Return true for project dir check but false for file checks
-        if (path.includes('empty-project') && !path.includes('.')) {
-          return true
-        }
-        return false
-      })
+      ;(lstatSync as Mock).mockReturnValueOnce({ isDirectory: () => true })
       ;(readdirSync as Mock).mockReturnValue([])
 
       await expect(
@@ -553,10 +548,22 @@ describe('init command', () => {
       await command.parseAsync(['node', 'test', 'git-project', '--git', '--no-install'])
 
       expect(execa).toHaveBeenCalledWith('git', ['init'], expect.any(Object))
-      expect(execa).toHaveBeenCalledWith('git', ['add', '.'], expect.any(Object))
+      const staged = vi.mocked(execa).mock.calls[1]?.[1] as readonly string[]
+      expect(staged.slice(0, 4)).toEqual(['--git-dir=.git', '--work-tree=.', 'add', '--'])
+      expect(staged).not.toContain('.')
+      expect(staged).toEqual(expect.arrayContaining(['.npmrc', 'package.json', 'src/index.ts']))
       expect(execa).toHaveBeenCalledWith(
         'git',
-        ['commit', '-m', 'Initial commit'],
+        [
+          '--git-dir=.git',
+          '--work-tree=.',
+          'commit',
+          '--only',
+          '-m',
+          'Initial commit',
+          '--',
+          ...staged.slice(4)
+        ],
         expect.any(Object)
       )
     })
@@ -583,6 +590,27 @@ describe('init command', () => {
   })
 
   describe('dependency installation', () => {
+    it('rejects an unknown package manager before writing or executing anything', async () => {
+      await expect(
+        command.parseAsync(['node', 'test', 'app', '--package-manager', 'unknown'])
+      ).rejects.toMatchObject({ code: 'INVALID_PACKAGE_MANAGER' })
+      expect(writeFileSync).not.toHaveBeenCalled()
+      expect(execa).not.toHaveBeenCalled()
+    })
+
+    it('reports a failed install without logging package manager diagnostics', async () => {
+      ;(execa as Mock).mockRejectedValueOnce(new Error('sensitive diagnostic'))
+      await expect(
+        command.parseAsync(['node', 'test', 'app', '--no-git', '--package-manager', 'npm'])
+      ).rejects.toMatchObject({
+        code: 'INSTALL_FAILED',
+        message: expect.stringContaining('npm install')
+      })
+      expect(consoleSpy.log.mock.calls.flat().join(' ')).not.toMatch(
+        /sensitive diagnostic|Project created successfully/
+      )
+    })
+
     it('should install dependencies when --install is true', async () => {
       await command.parseAsync(['node', 'test', 'install-project', '--no-git', '--install'])
 
