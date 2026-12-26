@@ -195,7 +195,7 @@ describe('kysely 0.29 API coverage', () => {
       }
       const executor = await createExecutor(db, [protectDeleted])
       await executor
-        .with(cte => cte('users').materialized(), qc => qc.selectFrom('posts').select('id'))
+        .with(cte => cte('users').materialized(), qc => qc.selectFrom('posts').select(['id', 'title as name']))
         .updateTable('users')
         .set({ name: 'changed' })
         .execute()
