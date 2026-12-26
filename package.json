@@ -39,7 +39,7 @@
     "@types/semver": "^7.8.0",
     "@typescript-eslint/eslint-plugin": "^8.72.1",
     "@typescript-eslint/parser": "^8.72.1",
-    "@xec-sh/kit": "0.13.1",
+    "@xec-sh/kit": "0.13.4",
     "better-sqlite3": "^13.2.0",
     "eslint": "^10.14.0",
     "eslint-config-prettier": "^10.1.8",

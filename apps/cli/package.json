@@ -87,7 +87,7 @@
     "@kysera/infra": "workspace:*",
     "@kysera/debug": "workspace:*",
     "@kysera/testing": "workspace:*",
-    "@xec-sh/kit": "0.13.1"
+    "@xec-sh/kit": "0.13.4"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
