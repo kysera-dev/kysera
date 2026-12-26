@@ -1,6 +1,6 @@
 {
   "name": "@kysera/debug",
-  "version": "0.10.5",
+  "version": "0.10.6",
   "description": "Debug utilities for Kysely - query logging, profiling, SQL formatting",
   "type": "module",
   "main": "./dist/index.js",

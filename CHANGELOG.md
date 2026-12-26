@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## [0.10.6] - 2026-12-26
+
 - Restore the exact PostgreSQL search path after a scoped operation, including quoted schema names, the default "$user" placeholder and empty paths.
 - Isolate pooled PostgreSQL tests and run the previously omitted integration suites in the multi-database pipeline.
 - Verify all six required CI jobs against one run and attempt using the published Xec 0.13.10 release driver.

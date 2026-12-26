@@ -1,6 +1,6 @@
 {
   "name": "@kysera/repository",
-  "version": "0.10.5",
+  "version": "0.10.6",
   "description": "Repository pattern implementation for Kysely with smart validation",
   "type": "module",
   "main": "./dist/index.js",
