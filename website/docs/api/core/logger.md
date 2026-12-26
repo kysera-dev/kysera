@@ -1,5 +1,6 @@
 ---
 title: Logger
+description: Shared six-level logging interface and built-in logger implementations for Kysera packages.
 ---
 
 # Logger {#logger}

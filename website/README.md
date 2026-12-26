@@ -50,11 +50,7 @@ pnpm exec xec verify --level sitemap
 pnpm exec xec verify --level website
 ```
 
-The route check compares `website/dist/` with the contract and inspects
-links, assets, search, Pagefind, `llms.txt`, `robots.txt` and the custom
-domain in `static/CNAME`. The sitemap covers all rendered routes except
-`404.html`. Keep links on the error page root-relative for missing nested
-URLs.
+The route check compares `website/dist/` with the contract across all 16 locales (`en` default plus `ru`, `uk`, `es`, `fr`, `de`, `ja`, `zh`, `pt-br`, `ko`, `zh-tw`, `pl`, `it`, `tr`, `vi`, `id`), validates `hreflang`/canonical metadata and directory collisions, and inspects links, assets, search, Pagefind, `llms.txt`, `robots.txt` and the custom domain in `static/CNAME`. The sitemap covers all rendered routes except `404.html` and localized `404.html` pages. Keep links on error pages root-relative for missing nested URLs.
 
 ## Publish
 

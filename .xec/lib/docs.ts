@@ -1,5 +1,6 @@
 import { verifyStaticSite } from '@xec-sh/ops/site'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { format } from 'node:util'
 import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
@@ -826,14 +827,92 @@ interface FileCensus {
   failed: number
 }
 
+const TRANSLATED_LOCALES = [
+  'ru',
+  'uk',
+  'es',
+  'fr',
+  'de',
+  'ja',
+  'zh',
+  'pt-br',
+  'ko',
+  'zh-tw',
+  'pl',
+  'it',
+  'tr',
+  'vi',
+  'id'
+] as const
+const SUPPORTED_LOCALES = ['en', ...TRANSLATED_LOCALES] as const
+const TRANSLATED_LOCALE_SET = new Set<string>(TRANSLATED_LOCALES)
+
+function localizeRoute(route: string, locale: string): string {
+  if (locale === 'en') return route
+  return route === '/' ? `/${locale}` : `/${locale}${route}`
+}
+
+function publicRoutePath(route: string): string {
+  if (route === '/') return '/'
+  if (route === '/404' || route.endsWith('/404')) return `${route}.html`
+  return route.endsWith('/') || route.endsWith('.html') ? route : `${route}/`
+}
+
 function listMarkdownFiles(dir: string): string[] {
   const out: string[] = []
   for (const entry of readdirSync(dir, { withFileTypes: true, recursive: true })) {
     if (entry.isFile() && entry.name.endsWith('.md')) {
-      out.push(join(entry.parentPath, entry.name))
+      const full = join(entry.parentPath, entry.name)
+      const rel = relative(dir, full).split(sep).join('/')
+      const top = rel.split('/', 1)[0] ?? ''
+      if (TRANSLATED_LOCALE_SET.has(top)) continue
+      out.push(full)
     }
   }
   return out.sort()
+}
+
+function verifyTranslatedSnippetParity(enFiles: string[], signal?: AbortSignal): void {
+  for (const abs of enFiles) {
+    signal?.throwIfAborted()
+    const rel = relative(DOCS_DIR, abs)
+    const enDocPath = relative(ROOT, abs).split(sep).join('/')
+    const enCensus: FileCensus = { docPath: enDocPath, checked: 0, skipped: 0, failed: 0 }
+    const enExcluded: Snippet[] = []
+    const enChecked = extractSnippets(readFileSync(abs, 'utf8'), enDocPath, enCensus, enExcluded)
+    for (const locale of TRANSLATED_LOCALES) {
+      const trAbs = join(DOCS_DIR, locale, rel)
+      assert.ok(existsSync(trAbs), `Missing translated doc for snippet parity: ${locale}/${rel}`)
+      const trDocPath = relative(ROOT, trAbs).split(sep).join('/')
+      const trCensus: FileCensus = { docPath: trDocPath, checked: 0, skipped: 0, failed: 0 }
+      const trExcluded: Snippet[] = []
+      const trChecked = extractSnippets(readFileSync(trAbs, 'utf8'), trDocPath, trCensus, trExcluded)
+      assert.equal(
+        trChecked.length,
+        enChecked.length,
+        `Checked TypeScript snippet count mismatch in ${trDocPath}`
+      )
+      assert.equal(
+        trExcluded.length,
+        enExcluded.length,
+        `Skipped TypeScript snippet count mismatch in ${trDocPath}`
+      )
+      for (const [i, snip] of enChecked.entries()) {
+        const trSnip = trChecked[i]
+        assert.ok(trSnip)
+        assert.equal(
+          trSnip.standalone,
+          snip.standalone,
+          `Standalone flag mismatch in ${trDocPath} snippet #${String(i + 1)}`
+        )
+        assert.equal(
+          trSnip.code,
+          snip.code,
+          `TypeScript snippet drift in ${trDocPath} snippet #${String(i + 1)} (line ${String(trSnip.fenceLine)})`
+        )
+      }
+    }
+  }
 }
 
 const FENCE_OPEN = /^(\s*)```(\S*)(.*)$/
@@ -1123,6 +1202,7 @@ export function checkSnippets(
   }
 
   if (!snippets.length) throw new Error('No TypeScript snippets to verify')
+  verifyTranslatedSnippetParity(mdFiles, signal)
   const errors = checkSnippetTypes(snippets, censusByFile, signal)
   report(`  standalone     ${String(snippets.filter(s => s.standalone).length)}`)
   reportCensus(censusByFile)
@@ -1385,11 +1465,14 @@ function reportCensus(censusByFile: Map<string, FileCensus>): void {
 }
 
 export function sitemap(routes: string[]): string {
-  const entries = [...routes].sort().map(route => {
-    if (!/^\/[\w./-]*$/.test(route) || new URL(route, 'https://kysera.dev').pathname !== route)
-      throw new Error('Invalid sitemap path ' + route)
-    return '  <url><loc>https://kysera.dev' + route + '</loc></url>'
-  })
+  const entries = [...routes]
+    .map(route => publicRoutePath(route))
+    .sort()
+    .map(route => {
+      if (!/^\/[\w./-]*$/.test(route) || new URL(route, 'https://kysera.dev').pathname !== route)
+        throw new Error('Invalid sitemap path ' + route)
+      return '  <url><loc>https://kysera.dev' + route + '</loc></url>'
+    })
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
@@ -1419,49 +1502,277 @@ function readContract(): Route[] {
 
 /** Only the explicit sitemap level may update this tracked file. */
 export function writeSitemap(): void {
-  const routes = ['/', '/search', ...readContract().map(item => item.route)]
-  writeFileSync(join(website, 'static/sitemap.xml'), sitemap(routes))
+  const enRoutes = ['/', '/search', ...readContract().map(item => item.route)]
+  const allRoutes = SUPPORTED_LOCALES.flatMap(locale =>
+    enRoutes.map(route => localizeRoute(route, locale))
+  )
+  writeFileSync(join(website, 'static/sitemap.xml'), sitemap(allRoutes))
+}
+
+function htmlAttributes(tag: string): Record<string, string> {
+  const result: Record<string, string> = Object.create(null) as Record<string, string>
+  for (const [, name, value, single] of tag.matchAll(
+    /\s([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g
+  )) {
+    if (name) result[name.toLowerCase()] = value ?? single ?? ''
+  }
+  return result
+}
+
+function isNotFoundRoute(route: string): boolean {
+  return route === '/404' || route.endsWith('/404')
+}
+
+function localeOfRoute(route: string): string {
+  const first = route.split('/', 2)[1] ?? ''
+  return TRANSLATED_LOCALE_SET.has(first) ? first : 'en'
+}
+
+function baseOfRoute(route: string, locale: string): string {
+  if (locale === 'en') return route
+  return route.slice(locale.length + 1) || '/'
+}
+
+function scanDirectoryCollisions(
+  output: string,
+  dir: string,
+  failures: string[],
+  signal?: AbortSignal
+): void {
+  const entries = readdirSync(dir, { withFileTypes: true })
+  const subdirs = new Set(entries.filter(e => e.isDirectory()).map(e => e.name))
+  for (const item of entries) {
+    signal?.throwIfAborted()
+    const file = join(dir, item.name)
+    if (item.isDirectory()) {
+      scanDirectoryCollisions(output, file, failures, signal)
+      continue
+    }
+    if (!item.name.endsWith('.html')) continue
+    const stem = item.name.slice(0, -5)
+    if (subdirs.has(stem) && !existsSync(join(dir, stem, 'index.html'))) {
+      failures.push(
+        `Pages directory collision: ${relative(output, file)} collides with ${relative(output, join(dir, stem))}/`
+      )
+    }
+  }
+}
+
+function checkAlternateLink(
+  route: string,
+  base: string,
+  origin: string,
+  hreflang: string,
+  href: string | undefined,
+  seen: Set<string>,
+  failures: string[]
+): void {
+  if (seen.has(hreflang)) failures.push(`${route}: duplicate hreflang ${hreflang}`)
+  seen.add(hreflang)
+  const target = hreflang === 'x-default' ? 'en' : hreflang
+  if (!(SUPPORTED_LOCALES as readonly string[]).includes(target)) {
+    failures.push(`${route}: unexpected hreflang ${hreflang}`)
+    return
+  }
+  const expected = origin + publicRoutePath(localizeRoute(base, target))
+  if (href !== expected) {
+    failures.push(`${route}: hreflang ${hreflang} must point to ${expected}, got ${href ?? 'none'}`)
+  }
+}
+
+function checkHeadLinks(
+  route: string,
+  base: string,
+  origin: string,
+  head: string,
+  failures: string[]
+): void {
+  const seen = new Set<string>()
+  let canonical = 0
+
+  for (const [tag] of head.matchAll(/<link\b[^>]*>/gi)) {
+    const { rel, hreflang, href } = htmlAttributes(tag)
+    const relations = rel?.toLowerCase().split(/\s+/) ?? []
+    if (relations.includes('canonical')) {
+      canonical++
+      const expectedCanonical = origin + publicRoutePath(route)
+      if (href !== expectedCanonical) {
+        failures.push(`${route}: incorrect canonical URL ${href ?? 'none'} (expected ${expectedCanonical})`)
+      }
+    }
+    if (relations.includes('alternate') && hreflang !== undefined) {
+      checkAlternateLink(route, base, origin, hreflang, href, seen, failures)
+    }
+  }
+  if (canonical !== 1) failures.push(`${route}: expected one canonical URL, got ${String(canonical)}`)
+  for (const alt of [...SUPPORTED_LOCALES, 'x-default']) {
+    if (!seen.has(alt)) failures.push(`${route}: missing hreflang ${alt}`)
+  }
+}
+
+function routeDiskPath(route: string): string {
+  if (route === '/') return 'index.html'
+  return isNotFoundRoute(route) ? `${route.slice(1)}.html` : `${route.slice(1)}/index.html`
+}
+
+function checkPageMetadata(
+  output: string,
+  origin: string,
+  route: string,
+  locale: string,
+  failures: string[]
+): void {
+  const base = baseOfRoute(route, locale)
+  const html = readFileSync(join(output, routeDiskPath(route)), 'utf8')
+  const lang = htmlAttributes(/<html\b[^>]*>/i.exec(html)?.[0] ?? '')['lang']
+  if (lang !== locale) failures.push(`${route}: html lang must be ${locale}, got ${lang ?? 'none'}`)
+
+  const head = /<head\b[^>]*>([\s\S]*?)<\/head>/i.exec(html)?.[1] ?? ''
+  const description = /<meta name="description" content="([^"]*)"/.exec(head)?.[1]
+  if (!description?.trim()) failures.push(`${route}: missing page description`)
+
+  if (isNotFoundRoute(route) && !/<meta name="robots" content="noindex"\s*\/?>/.test(head)) {
+    failures.push(`${route}: missing robots noindex meta tag`)
+  }
+  checkHeadLinks(route, base, origin, head, failures)
+}
+
+function checkPagefindIndexes(
+  output: string,
+  localeCounts: Record<string, number>,
+  failures: string[]
+): void {
+  const pagefindDir = join(output, 'pagefind')
+  const entry = JSON.parse(readFileSync(join(pagefindDir, 'pagefind-entry.json'), 'utf8')) as {
+    languages?: Record<string, { page_count?: number }>
+  }
+  const pfFiles = readdirSync(pagefindDir)
+  for (const [locale, count] of Object.entries(localeCounts)) {
+    const [tag] = Intl.getCanonicalLocales(locale)
+    const names = pfFiles.filter(name => name.toLowerCase().startsWith('lumen-titles.' + locale + '.'))
+    if (names.length !== 1 || !tag || !names[0]?.startsWith('lumen-titles.' + tag + '.')) {
+      failures.push(`Expected one canonical title index for ${locale}, got ${String(names.length)}`)
+    } else {
+      const bytes = readFileSync(join(pagefindDir, names[0]))
+      const hash = createHash('sha256').update(bytes).digest('hex').slice(0, 16)
+      if (names[0] !== `lumen-titles.${tag}.${hash}.json`) {
+        failures.push(`Incorrect title index hash for ${locale}`)
+      }
+    }
+    const indexed = entry.languages?.[locale]?.page_count
+    if (indexed !== count) {
+      failures.push(`Pagefind ${locale}: expected ${String(count)} indexed pages, got ${String(indexed ?? 'none')}`)
+    }
+  }
+  for (const language of Object.keys(entry.languages ?? {})) {
+    if (!(SUPPORTED_LOCALES as readonly string[]).includes(language)) {
+      failures.push(`Unexpected Pagefind language: ${language}`)
+    }
+  }
+}
+
+function checkDirectoryCollisionsAndMetadata(
+  output: string,
+  origin: string,
+  routes: string[],
+  signal?: AbortSignal
+): Record<string, number> {
+  const localeCounts: Record<string, number> = Object.fromEntries(
+    SUPPORTED_LOCALES.map(locale => [locale, 0])
+  )
+  const failures: string[] = []
+  scanDirectoryCollisions(output, output, failures, signal)
+
+  for (const route of routes) {
+    signal?.throwIfAborted()
+    const locale = localeOfRoute(route)
+    localeCounts[locale] = (localeCounts[locale] ?? 0) + 1
+    checkPageMetadata(output, origin, route, locale, failures)
+  }
+
+  checkPagefindIndexes(output, localeCounts, failures)
+  if (failures.length) {
+    throw new Error('Multilingual route verification failed\n' + failures.slice(0, 60).join('\n'))
+  }
+  return localeCounts
+}
+
+function checkLocaleSidebars(
+  sidebars: Record<string, SidebarEntry[] | undefined>,
+  baseline: Route[]
+): void {
+  for (const locale of SUPPORTED_LOCALES) {
+    const key = locale === 'en' ? 'docs' : `${locale}-docs`
+    const entries = sidebars[key]
+    assert.ok(entries, `Missing sidebar in sidebars.json: ${key}`)
+    const docs = new Set<string>()
+    const visit = (items: SidebarEntry[]): void => {
+      for (const item of items) {
+        if (item.type === 'category') visit(item.items)
+        if (item.type !== 'doc') continue
+        assert.ok(!docs.has(item.id), `Repeated document in sidebar ${key}: ${item.id}`)
+        docs.add(item.id)
+      }
+    }
+    visit(entries)
+    for (const { id, source, route } of baseline) {
+      const expectedId = locale === 'en' ? id : `${locale}/${id}`
+      assert.ok(docs.delete(expectedId), `Missing sidebar entry in ${key}: ${expectedId}`)
+      if (locale === 'en') {
+        assert.equal(source, 'docs/' + id + '.md')
+        assert.equal(route, '/docs/' + id)
+      }
+    }
+    assert.equal(docs.size, 0, `Extra sidebar entries in ${key}: ${[...docs].join(', ')}`)
+  }
 }
 
 export function checkRoutes(signal?: AbortSignal): void {
   const output = resolve(website, process.env['LUMEN_OUT_DIR'] ?? 'dist')
   const baseline = readContract()
-  const sidebars = JSON.parse(readFileSync(join(website, 'src/data/sidebars.json'), 'utf8')) as {
-    docs: SidebarEntry[]
-  }
-  const docs = new Set<string>()
-  function visit(items: SidebarEntry[]): void {
-    for (const item of items) {
-      if (item.type === 'category') visit(item.items)
-      if (item.type !== 'doc') continue
-      assert.ok(!docs.has(item.id), 'Repeated document in sidebar: ' + item.id)
-      docs.add(item.id)
-    }
-  }
-  visit(sidebars.docs)
-  for (const { id, source, route } of baseline) {
-    assert.ok(docs.delete(id), 'Missing original sidebar entry: ' + id)
-    assert.equal(source, 'docs/' + id + '.md')
-    assert.equal(route, '/docs/' + id)
-  }
-  assert.equal(docs.size, 0, 'Missing route contracts for ' + [...docs].join(', '))
+  const sidebars = JSON.parse(readFileSync(join(website, 'src/data/sidebars.json'), 'utf8')) as Record<
+    string,
+    SidebarEntry[] | undefined
+  >
+  checkLocaleSidebars(sidebars, baseline)
+
+  const fullBaseline = SUPPORTED_LOCALES.flatMap(locale => [
+    ...baseline.map(item => ({ route: localizeRoute(item.route, locale), anchors: item.anchors })),
+    { route: localizeRoute('/', locale), anchors: [] },
+    { route: localizeRoute('/search', locale), anchors: ['search-kysera-documentation'] },
+    { route: localizeRoute('/404', locale), anchors: ['page-not-found'] }
+  ])
+
   const { routes, anchors, links } = verifyStaticSite({
     output,
     origin: 'https://kysera.dev',
-    baseline: [...baseline, ...['/', '/search', '/404'].map(route => ({ route, anchors: [] }))],
-    requiredFiles: ['/pagefind/pagefind.js', '/llms.txt', '/CNAME', '/sitemap.xml', '/robots.txt'],
+    baseline: fullBaseline,
+    requiredFiles: [
+      '/pagefind/pagefind.js',
+      '/llms.txt',
+      '/CNAME',
+      '/sitemap.xml',
+      '/robots.txt',
+      '/404.html',
+      ...TRANSLATED_LOCALES.flatMap(loc => [`/${loc}/index.html`, `/${loc}/404.html`])
+    ],
     ...(signal && { signal })
   })
+  const localeCounts = checkDirectoryCollisionsAndMetadata(output, 'https://kysera.dev', routes, signal)
   assert.equal(readFileSync(join(output, 'CNAME'), 'utf8').trim(), 'kysera.dev')
   assert.equal(
     readFileSync(join(output, 'sitemap.xml'), 'utf8'),
-    sitemap(routes.filter(route => route !== '/404')),
+    sitemap(routes.filter(route => !isNotFoundRoute(route))),
     'Sitemap differs from rendered routes. Run pnpm exec xec verify --level sitemap and rebuild.'
   )
+  const perLocaleSummary = Object.entries(localeCounts)
+    .map(([loc, count]) => `${String(count)} ${loc.toUpperCase()}`)
+    .join(' / ')
   report(
-    '%d pages, %d original routes, %d anchors, %d local links and assets checked',
+    '%d pages (%s), %d baseline routes, %d anchors, %d local links and assets checked',
     routes.length,
-    baseline.length,
+    perLocaleSummary,
+    fullBaseline.length,
     anchors,
     links
   )

@@ -1,0 +1,1750 @@
+---
+symbols:
+  - ALL_OPERATORS
+  - ARRAY_OPERATORS
+  - ApplyPluginsFunction
+  - ArrayOperators
+  - COMPARISON_OPERATORS
+  - ColumnValidationOptions
+  - ComparisonOperators
+  - FieldOperators
+  - LOGICAL_OPERATORS
+  - NULL_OPERATORS
+  - NullOperators
+  - PluginOrm
+  - RANGE_OPERATORS
+  - RangeOperator
+  - RepositoriesFromFactory
+  - RepositoryFactoryMap
+  - STRING_OPERATORS
+  - SortSpec
+  - StatusTransitionOptions
+  - StringOperators
+  - TableOperationsOptions
+  - UpsertOptions
+  - ValidationError
+  - ValidationIssue
+  - ValidationResult
+  - applyCondition
+  - applyWhereClause
+  - createBaseRepository
+  - createTableOperations
+  - extractColumns
+  - getAllowedColumnsFromPkConfig
+  - hasOperators
+  - isLogicalOperator
+  - isOperatorObject
+  - isValidOperator
+  - normalizeSchema
+  - validateColumnNames
+  - validateConditions
+  - validateOperators
+title: "@kysera/repository"
+description: "Довідник API пакета патерну репозиторію"
+slug: "/uk/docs/api/repository"
+locale: "uk"
+canonicalId: "api/repository"
+canonicalSha256: "db402e53330d3d12"
+---
+
+# @kysera/repository {#kysera-repository}
+
+Типобезпечна реалізація патерну репозиторію з дизайном, незалежним від бібліотеки валідації. Підтримує Zod, Valibot, TypeBox або нативну валідацію TypeScript.
+
+## Встановлення {#installation}
+
+```bash
+npm install @kysera/repository
+
+# Optional: Install your preferred validation library
+npm install zod           # Popular schema validation
+# or: npm install valibot   # Lightweight alternative
+# or: npm install @sinclair/typebox  # JSON Schema based
+# or: none - use native TypeScript validation
+```
+
+## Огляд {#overview}
+
+**Залежності:** @kysera/executor, @kysera/dal, @kysera/core
+**Peer-залежності:** kysely >=0.29.0, zod ^4.3.6 (необов’язково)
+
+:::tip{title="Уніфікований рівень виконання"}
+`@kysera/repository` під капотом використовує `@kysera/executor` для керування плагінами. Плагіни працюють через перехоплення запитів (`interceptQuery`) і розширення репозиторію (`extendRepository`). Перехоплювачі запитів застосовуються як до патерну Repository, так і до патерну DAL. Розширення репозиторію працюють лише з патерном Repository.
+:::
+
+## Основні експорти {#core-exports}
+
+```typescript
+// Factory functions
+export { createRepositoryFactory } from './repository'
+export { createRepositoriesFactory } from './helpers'
+export { createSimpleRepository } from './repository'
+export type { Executor, RepositoryFactoryMap, RepositoriesFromFactory } from './helpers'
+
+// Repository manager with plugins
+export { createORM, withPlugins } from './plugin'
+export type { PluginOrm, ApplyPluginsFunction } from './plugin'
+
+// Validation
+export { getValidationMode, shouldValidate, createValidator, safeParse } from './validation'
+
+// Validation adapters
+export {
+  zodAdapter,
+  valibotAdapter,
+  typeboxAdapter,
+  nativeAdapter,
+  customAdapter,
+  normalizeSchema,
+  isValidationSchema
+} from './validation-adapter'
+export type {
+  ValidationSchema,
+  ValidationError,
+  ValidationIssue,
+  ValidationResult
+} from './validation-adapter'
+
+// Base repository
+export { createBaseRepository } from './base-repository'
+export type { BaseRepository, RepositoryConfig, TableOperations } from './base-repository'
+
+// Table operations
+export { createTableOperations } from './table-operations'
+export type { TableOperationsOptions } from './table-operations'
+
+// Query operators
+export {
+  isOperatorObject,
+  isValidOperator,
+  isLogicalOperator,
+  hasOperators,
+  validateOperators,
+  extractColumns,
+  applyCondition,
+  applyWhereClause,
+  InvalidOperatorError,
+  InvalidOperatorValueError,
+  ALL_OPERATORS,
+  COMPARISON_OPERATORS,
+  ARRAY_OPERATORS,
+  STRING_OPERATORS,
+  NULL_OPERATORS,
+  RANGE_OPERATORS,
+  LOGICAL_OPERATORS
+} from './operators'
+export type {
+  FindOptions,
+  FindResult,
+  WhereClause,
+  SortSpec,
+  OperatorKey,
+  ComparisonOperators,
+  ArrayOperators,
+  StringOperators,
+  NullOperators,
+  RangeOperator,
+  FieldOperators,
+  ConditionValue
+} from './operators'
+
+// Context-aware repository
+export { ContextAwareRepository } from './context-aware'
+
+// Upsert helpers
+export { upsert, upsertMany, atomicStatusTransition } from './upsert'
+export type { UpsertOptions, StatusTransitionOptions } from './upsert'
+
+// Primary key & column-safety utilities
+export { extractPrimaryKey } from './primary-key-utils'
+export {
+  assertValidIdentifier,
+  validateColumnNames,
+  validateConditions,
+  getAllowedColumnsFromPkConfig
+} from './column-validation'
+export type { ColumnValidationOptions } from './column-validation'
+
+// Re-export executor types
+export type { Plugin, QueryBuilderContext } from '@kysera/executor'
+export { PluginValidationError, validatePlugins, resolvePluginOrder } from '@kysera/executor'
+
+// Types AND runtime primary-key helpers (normalizePrimaryKeyConfig,
+// isCompositeKey, getPrimaryKeyColumns, normalizePrimaryKeyInput, isValidRow)
+export * from './types'
+```
+
+:::note{title="Помилки операторів"}
+`InvalidOperatorError` викидається для невідомих імен операторів (наприклад, `$regex`),
+тоді як `InvalidOperatorValueError` викидається, коли коректний оператор отримує
+некоректне значення (`$in` без масиву, `$between` без кортежу з двох елементів,
+рядковий оператор із нерядковим значенням, `$isNull` із небулевим значенням).
+Обидві помилки завершуються явним збоєм замість тихого ігнорування фільтра, що повернуло б
+усю таблицю. Дивіться [Оператори запитів](/uk/docs/api/repository/operators#error-handling).
+:::
+
+| Експорт | Призначення |
+| --- | --- |
+| `normalizeSchema` | Нормалізує будь-який об’єкт, схожий на схему, до ValidationSchema. |
+| `ValidationIssue` | Деталі помилки валідації |
+| `isOperatorObject` | Перевіряє, чи є значення об’єктом оператора (має ключі з префіксом $) |
+| `isValidOperator` | Перевіряє, чи є ключ коректним оператором |
+| `isLogicalOperator` | Перевіряє, чи є ключ логічним оператором (`$or`, `$and`) |
+| `hasOperators` | Перевіряє, чи використовує умова where оператори (на відміну від простої рівності) |
+| `validateOperators` | Валідує всі оператори в умові where |
+| `extractColumns` | Витягує назви стовпців з умови where (для валідації) |
+| `applyCondition` | Розбирає значення умови та застосовує його до конструктора запитів |
+| `applyWhereClause` | Застосовує умову where (із підтримкою `$or`/`$and`) до конструктора виразів |
+| `ALL_OPERATORS` | Усі коректні оператори (для валідації) |
+| `COMPARISON_OPERATORS` | Усі підтримувані оператори порівняння |
+| `ARRAY_OPERATORS` | Усі підтримувані оператори масивів |
+| `STRING_OPERATORS` | Усі підтримувані рядкові оператори |
+| `NULL_OPERATORS` | Усі підтримувані оператори перевірки на null |
+| `RANGE_OPERATORS` | Оператор діапазону |
+| `LOGICAL_OPERATORS` | Логічні оператори |
+| `SortSpec` | Специфікація одного критерію сортування |
+| `ComparisonOperators` | Оператори порівняння для числових та порівнюваних значень |
+| `ArrayOperators` | Оператори масивів для запитів IN/NOT IN |
+| `StringOperators` | Оператори пошуку за рядковим шаблоном |
+| `NullOperators` | Оператори перевірки на Null |
+| `RangeOperator` | Оператор діапазону для запитів BETWEEN |
+| `FieldOperators` | Усі оператори, об’єднані для значення поля |
+
+## createRepositoryFactory {#createrepositoryfactory}
+
+Створює типізовану фабрику репозиторіїв, яка надає методи для створення окремих репозиторіїв.
+
+<!-- doc-snippet: skip -->
+```typescript
+function createRepositoryFactory<DB>(executor: Executor<DB>): {
+  executor: Executor<DB>
+  create<TableName extends keyof DB & string, Entity, PK = number>(
+    config: RepositoryConfig<DB[TableName], Entity> & { tableName: TableName }
+  ): Repository<Entity, DB, PK>
+}
+
+// Executor accepts a Kysely instance, a Transaction, or a plugin-aware
+// KyseraExecutor from @kysera/executor (alias of AnyExecutor from @kysera/core)
+type Executor<DB> = Kysely<DB> | Transaction<DB> | (Kysely<DB> & KyseraExecutorMarker<DB>)
+```
+
+### RepositoryConfig {#repositoryconfig}
+
+```typescript
+interface RepositoryConfig<Table, Entity> {
+  tableName: string // factory.create() narrows this to keyof DB & string
+  /**
+   * PostgreSQL schema for this repository.
+   * When set, all queries are scoped to this schema.
+   * @example 'auth', 'admin', 'tenant_123'
+   */
+  schema?: string
+  primaryKey?: PrimaryKeyColumn // Default: 'id'
+  primaryKeyType?: PrimaryKeyTypeHint // Default: 'number'
+  /**
+   * Database dialect configuration.
+   * Recommended for production to avoid relying on Kysely internals.
+   * @deprecated Wrapper kept for backwards compatibility — see note below
+   */
+  dialect?: DialectConfig
+  mapRow: (row: Selectable<Table>) => Entity
+  schemas: {
+    entity?: ValidationSchema<Entity> // Optional result validation
+    create: ValidationSchema // Required input validation
+    update?: ValidationSchema // Optional update validation (uses create.partial() if omitted)
+  }
+  validateDbResults?: boolean // Default: NODE_ENV === 'development'
+  validationStrategy?: 'none' | 'strict' // Default: 'strict'
+  logger?: KyseraLogger // Warnings and diagnostics. Default: silentLogger
+}
+
+// Primary key types
+type PrimaryKeyColumn = string | string[] // Single: 'id', Composite: ['tenant_id', 'user_id']
+type PrimaryKeyTypeHint = 'number' | 'string' | 'uuid'
+
+// Dialect configuration
+interface DialectConfig {
+  dialect: 'postgres' | 'mysql' | 'sqlite' | 'mssql' // = Dialect from @kysera/core
+}
+```
+
+:::note{title="DialectConfig застарів"}
+`DialectConfig` — це застаріла обгортка над об’єднанням `Dialect`, яка збережена для
+зворотної сумісності. Для нового коду імпортуйте `Dialect` із `@kysera/core`,
+коли вам потрібен сам тип діалекту.
+:::
+
+**Опція Schema:**
+
+Опція `schema` вмикає підтримку схем PostgreSQL для мультитенантних застосунків або розділення доменів:
+
+```typescript standalone
+import { getTenantSchemaName } from '@kysera/dialects'
+import { z } from 'zod'
+import { createRepositoryFactory, zodAdapter } from '@kysera/repository'
+import type { Kysely } from 'kysely'
+
+interface Database {
+  users: { id: number; email: string; name: string }
+}
+
+const CreateUserSchema = z.object({ email: z.email(), name: z.string().min(1) })
+
+// Resolve tenantId from the authenticated request.
+function createUserRepositories(db: Kysely<Database>, tenantId: string) {
+  const factory = createRepositoryFactory(db)
+  const inSchema = (schema: string) => factory.create({
+    tableName: 'users',
+    schema,
+    mapRow: row => row,
+    schemas: { create: zodAdapter(CreateUserSchema) }
+  })
+  return { tenant: inSchema(getTenantSchemaName(tenantId)), auth: inSchema('auth') }
+}
+```
+
+### Приклад із Zod {#example-with-zod}
+
+```typescript
+import { createRepositoryFactory, zodAdapter } from '@kysera/repository'
+import { z } from 'zod'
+
+const factory = createRepositoryFactory(db)
+
+const CreateUserSchema = z.object({
+  email: z.string().email(),
+  name: z.string().min(1)
+})
+
+const userRepo = factory.create({
+  tableName: 'users' as const,
+  mapRow: row => ({
+    id: row.id,
+    email: row.email,
+    name: row.name,
+    createdAt: row.created_at
+  }),
+  schemas: {
+    create: zodAdapter(CreateUserSchema)
+    // update automatically uses CreateUserSchema.partial()
+  }
+})
+```
+
+### Приклад із нативним адаптером (без валідації) {#example-with-native-adapter-no-validation}
+
+```typescript
+import { createRepositoryFactory, nativeAdapter } from '@kysera/repository'
+
+interface CreateUserInput {
+  email: string
+  name: string
+}
+
+const factory = createRepositoryFactory(db)
+
+const userRepo = factory.create({
+  tableName: 'users',
+  mapRow: row => row,
+  schemas: {
+    create: nativeAdapter<CreateUserInput>(),
+    update: nativeAdapter<Partial<CreateUserInput>>()
+  },
+  validateDbResults: false
+})
+```
+
+## Методи репозиторію {#repository-methods}
+
+Усі методи репозиторію є типобезпечними та інтегруються з налаштованою бібліотекою валідації (Zod, Valibot, TypeBox або нативний TypeScript).
+
+### Операції з одним записом {#single-record-operations}
+
+<!-- doc-snippet: skip -->
+```typescript
+// Find by ID
+async findById(id: PK): Promise<Entity | null>
+
+// Create - validates input with create schema
+async create(input: unknown): Promise<Entity>
+
+// Update - validates input with update schema (or create.partial())
+async update(id: PK, input: unknown): Promise<Entity>
+
+// Delete - always a hard DELETE. The soft-delete plugin never converts this
+// method; it adds separate softDelete()/restore()/hardDelete() methods instead.
+async delete(id: PK): Promise<boolean>
+```
+
+**Інтеграція валідації:**
+
+Методи `create` та `update` автоматично валідують вхідні дані за допомогою налаштованих схем:
+
+```typescript
+import { createRepositoryFactory, zodAdapter } from '@kysera/repository'
+import { z } from 'zod'
+
+const CreateUserSchema = z.object({
+  email: z.string().email(),
+  name: z.string().min(1),
+  age: z.number().min(18)
+})
+
+const factory = createRepositoryFactory(db)
+const userRepo = factory.create({
+  tableName: 'users',
+  mapRow: row => row,
+  schemas: {
+    create: zodAdapter(CreateUserSchema)
+    // update automatically uses CreateUserSchema.partial()
+  }
+})
+
+// ✅ Valid input - passes validation
+const user = await userRepo.create({
+  email: 'alice@example.com',
+  name: 'Alice',
+  age: 25
+})
+
+// ❌ Invalid input - throws validation error
+await userRepo.create({
+  email: 'not-an-email',
+  name: '',
+  age: 15
+})
+// ValidationError: email must be valid email, name must not be empty, age must be >= 18
+
+// Update validation (all fields optional by default)
+await userRepo.update(user.id, {
+  name: 'Alice Updated' // Only updating name - valid!
+})
+```
+
+### Пакетні операції {#batch-operations}
+
+<!-- doc-snippet: skip -->
+```typescript
+// Find multiple
+async findByIds(ids: PK[]): Promise<Entity[]>
+
+// Bulk create
+async bulkCreate(inputs: unknown[]): Promise<Entity[]>
+
+// Bulk update
+async bulkUpdate(updates: Array<{ id: PK; data: unknown }>): Promise<Entity[]>
+
+// Bulk delete
+async bulkDelete(ids: PK[]): Promise<number>
+```
+
+**Поведінка `bulkCreate`:**
+
+- **PostgreSQL/SQLite:** Використовує один запит `INSERT ... RETURNING` для ефективності.
+- **MySQL:** Вставляє записи по одному всередині автоматичної транзакції (MySQL не підтримує `RETURNING`). Якщо будь-яка вставка не вдається, уся пачка відкочується.
+
+**Поведінка `bulkUpdate`:**
+
+- Оновлення обробляються **послідовно** (по одному, не паралельно).
+- Якщо будь-який запис не знайдено, негайно викидається `NotFoundError`, а решта оновлень пропускається.
+- Для атомарності обгорніть виклик у транзакцію: `await repo.transaction(async trx => repo.withTransaction(trx).bulkUpdate(updates))` — функція зворотного виклику має використовувати репозиторій, прив’язаний до транзакції (виклики зовнішнього репозиторію виходять за межі транзакції та, починаючи з kysely 0.29, спричиняють взаємне блокування в одноз’єднаннєвому SQLite).
+
+### Операції запитів {#query-operations}
+
+<!-- doc-snippet: skip -->
+```typescript
+// Find all
+async findAll(): Promise<Entity[]>
+
+// Find with conditions (simple equality)
+async find(options?: { where?: Record<string, unknown> }): Promise<Entity[]>
+
+// Find with advanced operators, sorting, and column selection
+async find<Cols extends keyof Entity>(options?: FindOptions<Entity, Cols>): Promise<Pick<Entity, Cols>[]>
+
+// Find one
+async findOne<Cols extends keyof Entity>(options?: FindOptions<Entity, Cols>): Promise<Pick<Entity, Cols> | null>
+
+// Count
+async count(options?: { where?: WhereClause<Entity> | Record<string, unknown> }): Promise<number>
+
+// Exists
+async exists(options?: { where?: WhereClause<Entity> | Record<string, unknown> }): Promise<boolean>
+
+// Find with count (for pagination UI)
+async findAndCount<Cols extends keyof Entity>(options?: FindOptions<Entity, Cols>): Promise<{
+  items: Pick<Entity, Cols>[]
+  total: number
+}>
+```
+
+### Розширений find() з операторами {#enhanced-find-with-operators}
+
+Метод `find()` підтримує оператори запитів у стилі MongoDB для розширеної фільтрації, сортування та вибору стовпців:
+
+```typescript standalone
+import type { FindOptions, WhereClause } from '@kysera/repository'
+
+interface User { id: number; email: string; status: string }
+const where: WhereClause<User> = { status: { $eq: 'active' } }
+
+// Use sort for multiple columns. For a single column, use orderBy and orderDirection.
+const page: FindOptions<User, 'id' | 'email'> = {
+  where,
+  select: ['id', 'email'],
+  sort: [{ column: 'email', direction: 'asc' }, { column: 'id', direction: 'asc' }],
+  limit: 20,
+  offset: 0
+}
+```
+
+**Підтримувані оператори:**
+
+| Оператор | Опис | Приклад |
+|----------|-------------|---------|
+| `$eq` | Дорівнює | `{ status: { $eq: 'active' } }` |
+| `$ne` | Не дорівнює | `{ status: { $ne: 'deleted' } }` |
+| `$gt` | Більше ніж | `{ age: { $gt: 18 } }` |
+| `$gte` | Більше або дорівнює | `{ age: { $gte: 18 } }` |
+| `$lt` | Менше ніж | `{ price: { $lt: 100 } }` |
+| `$lte` | Менше або дорівнює | `{ price: { $lte: 100 } }` |
+| `$in` | Значення в масиві | `{ status: { $in: ['active', 'pending'] } }` |
+| `$nin` | Значення не в масиві | `{ role: { $nin: ['admin', 'super'] } }` |
+| `$like` | Шаблон SQL LIKE | `{ email: { $like: '%@example.com' } }` |
+| `$ilike` | Регістронезалежний LIKE (усі діалекти) | `{ name: { $ilike: '%john%' } }` |
+| `$contains` | Містить підрядок | `{ title: { $contains: 'hello' } }` |
+| `$startsWith` | Починається з | `{ code: { $startsWith: 'PRE_' } }` |
+| `$endsWith` | Закінчується на | `{ filename: { $endsWith: '.pdf' } }` |
+| `$between` | Значення в діапазоні | `{ price: { $between: [10, 100] } }` |
+| `$isNull` | Є NULL | `{ deletedAt: { $isNull: true } }` |
+| `$isNotNull` | Не є NULL | `{ email: { $isNotNull: true } }` |
+| `$or` | Логічне АБО | `{ $or: [{ status: 'a' }, { status: 'b' }] }` |
+| `$and` | Логічне І | `{ $and: [{ age: { $gte: 18 } }, { age: { $lte: 65 } }] }` |
+
+:::info{title="Семантика NULL у MongoDB"}
+`$ne` та `$nin` дотримуються семантики MongoDB: рядки, де стовпець має значення `NULL`,
+**підходять під умову**. Kysera компілює їх у `(col <> ? OR col IS NULL)` та
+`(col NOT IN (...) OR col IS NULL)` — звичайні SQL `<>` / `NOT IN` тихо
+відкинули б рядки з NULL. Щоб також виключити NULL, додайте `null` до списку
+(`$nin: [x, null]`) або поєднайте з `$isNotNull: true`. Симетрично,
+`$in: [x, null]` збігається з рядками NULL, а `$ne: null` компілюється в `IS NOT NULL`.
+:::
+
+**Приклади:**
+
+```typescript
+// Simple equality (backwards compatible)
+const activeUsers = await userRepo.find({ where: { status: 'active' } })
+
+// With comparison operators
+const adults = await userRepo.find({
+  where: {
+    age: { $gte: 18, $lte: 65 },
+    status: { $in: ['active', 'verified'] }
+  }
+})
+
+// With string operators
+const exampleEmails = await userRepo.find({
+  where: {
+    email: { $like: '%@example.com' }
+  }
+})
+
+// With logical operators
+const relevantUsers = await userRepo.find({
+  where: {
+    $or: [
+      { role: 'admin' },
+      { role: 'moderator' },
+      { $and: [{ role: 'user' }, { verified: true }] }
+    ]
+  }
+})
+
+// With sorting
+const recentUsers = await userRepo.find({
+  where: { status: 'active' },
+  orderBy: 'createdAt',
+  orderDirection: 'desc',
+  limit: 10
+})
+
+// With multiple sort columns
+const sortedUsers = await userRepo.find({
+  sort: [
+    { column: 'lastName', direction: 'asc' },
+    { column: 'firstName', direction: 'asc' }
+  ]
+})
+
+// With column selection
+const userEmails = await userRepo.find({
+  where: { status: 'active' },
+  select: ['id', 'email', 'name']
+})
+// Returns Pick<User, 'id' | 'email' | 'name'>[]
+
+// findAndCount for pagination UI
+const { items, total } = await userRepo.findAndCount({
+  where: { status: 'active' },
+  orderBy: 'createdAt',
+  orderDirection: 'desc',
+  limit: 10,
+  offset: 0
+})
+console.log(`Showing ${items.length} of ${total} results`)
+```
+
+**Обробка Null:**
+
+```typescript
+// Find users with no deleted_at (not soft-deleted)
+const activeUsers = await userRepo.find({
+  where: { deletedAt: { $isNull: true } }
+})
+
+// Find users with verified email
+const verifiedUsers = await userRepo.find({
+  where: { emailVerifiedAt: { $isNotNull: true } }
+})
+
+// Direct null comparison
+const nullNameUsers = await userRepo.find({
+  where: { middleName: null }  // Uses IS NULL
+})
+```
+
+**Комбінування операторів:**
+
+```typescript
+// Multiple operators on same field
+const priceRange = await productRepo.find({
+  where: {
+    price: { $gte: 10, $lte: 100 },
+    category: { $in: ['electronics', 'books'] },
+    description: { $contains: 'sale' }
+  }
+})
+
+// Nested logical conditions
+const complexQuery = await userRepo.find({
+  where: {
+    status: 'active',
+    $or: [
+      { role: 'admin' },
+      {
+        $and: [
+          { role: 'user' },
+          { createdAt: { $gte: oneMonthAgo } }
+        ]
+      }
+    ]
+  }
+})
+```
+
+### Пагінація {#pagination}
+
+<!-- doc-snippet: skip -->
+```typescript
+// Offset pagination
+async paginate(options: {
+  limit: number
+  offset?: number
+  orderBy?: string
+  orderDirection?: 'asc' | 'desc'
+}): Promise<{
+  items: Entity[]
+  total: number
+  limit: number
+  offset: number
+}>
+
+// Cursor pagination
+async paginateCursor<K extends keyof Entity>(options: {
+  limit: number
+  cursor?: { value: Entity[K]; id: PK } | null
+  orderBy?: K
+  orderDirection?: 'asc' | 'desc'
+}): Promise<{
+  items: Entity[]
+  nextCursor: { value: Entity[K]; id: PK } | null
+  hasMore: boolean
+}>
+```
+
+### Підтримка транзакцій {#transaction-support}
+
+<!-- doc-snippet: skip -->
+```typescript
+// Execute within transaction
+async transaction<R>(fn: (trx: Transaction<DB>) => Promise<R>): Promise<R>
+
+// Get repository with transaction
+withTransaction(trx: Transaction<DB>): Repository<Entity, DB, PK>
+```
+
+## createRepositoriesFactory {#createrepositoriesfactory}
+
+Створює кілька репозиторіїв одночасно для підтримки транзакцій. Ця допоміжна функція забезпечує чистий патерн для керування кількома репозиторіями зі спільним виконавцем.
+
+<!-- doc-snippet: skip -->
+```typescript
+function createRepositoriesFactory<DB, Repos extends Record<string, any>>(
+  factories: RepositoryFactoryMap<DB, Repos>
+): (executor: Executor<DB>) => Repos
+
+type RepositoryFactoryMap<DB, Repos> = {
+  [K in keyof Repos]: (executor: Executor<DB>) => Repos[K]
+}
+```
+
+### Приклад {#example}
+
+```typescript standalone
+import type { RepositoriesFromFactory } from '@kysera/repository'
+import { createSimpleRepository, createRepositoriesFactory, type Repository } from '@kysera/repository'
+import type { Kysely } from 'kysely'
+
+interface Database {
+  users: { id: number; name: string; email: string }
+  posts: { id: number; user_id: number; title: string }
+  comments: { id: number; post_id: number; text: string }
+}
+
+type Repos = { [K in keyof Database]: Repository<Database[K], Database> }
+const createRepos = createRepositoriesFactory<Database, Repos>({
+  users: db => createSimpleRepository<Database, 'users', Database['users']>(db, 'users', row => row),
+  posts: db => createSimpleRepository<Database, 'posts', Database['posts']>(db, 'posts', row => row),
+  comments: db => createSimpleRepository<Database, 'comments', Database['comments']>(db, 'comments', row => row)
+})
+
+type Repositories = RepositoriesFromFactory<typeof createRepos>
+
+async function addThread(db: Kysely<Database>) {
+  const repo = createRepos(db)
+  const previous = await repo.posts.findAll()
+  return db.transaction().execute(async trx => {
+    const repos = createRepos(trx)
+    const user = await repos.users.create({ name: 'Alice', email: 'alice@example.com' })
+    const post = await repos.posts.create({ user_id: user.id, title: 'Hello World' })
+    await repos.comments.create({ post_id: post.id, text: 'Great post!' })
+    return { previous, post }
+  })
+}
+```
+
+## createORM {#createorm}
+
+Створює контейнер плагінів (менеджер репозиторіїв) із підтримкою плагінів. Попри свою назву, `createORM` не є традиційною ORM — це легковаговий контейнер плагінів, який керує репозиторіями та забезпечує уніфіковане виконання плагінів через `@kysera/executor`.
+
+<!-- doc-snippet: skip -->
+```typescript
+async function createORM<DB>(
+  db: Kysely<DB>, // a KyseraExecutor is accepted too — it is a Kysely subtype
+  plugins?: Plugin[]
+): Promise<PluginOrm<DB>>
+
+interface PluginOrm<DB> {
+  /** Plugin-aware executor from @kysera/executor (declared as Kysely<DB>) */
+  executor: Kysely<DB>
+  /** Create a repository with plugin support */
+  createRepository: <T extends object>(
+    factory: (executor: Kysely<DB>, applyPlugins: ApplyPluginsFunction) => T
+  ) => T
+  /** Apply plugin interceptors to query builders */
+  applyPlugins: ApplyPluginsFunction
+  /** Registered plugins in resolved order */
+  plugins: readonly Plugin[]
+  /** Create a DAL context with plugins */
+  createContext(): DbContext<DB>
+  /** Execute a transaction with both Repository and DAL patterns */
+  transaction<T>(fn: (ctx: DbContext<DB>) => Promise<T>): Promise<T>
+}
+
+type ApplyPluginsFunction = <QB extends AnyQueryBuilder>(
+  qb: QB,
+  operation: string,
+  table: string,
+  metadata?: Record<string, unknown>
+) => QB
+```
+
+:::note{title="Оголошений тип проти типу часу виконання"}
+`PluginOrm.executor` (та виконавець, що передається у фабрики репозиторіїв)
+оголошений як звичайний `Kysely<DB>`, щоб існуючий код із типізацією Kysely приймав його без
+приведення типів. Під час виконання це виконавець із підтримкою плагінів, створений через
+`createExecutor()` — використовуйте `isKyseraExecutor()` / `getPlugins()` із
+`@kysera/executor` для його інтроспекції.
+:::
+
+**Параметри:**
+
+- `db` - екземпляр бази даних Kysely або KyseraExecutor (якщо передано виконавець, використовуються його плагіни)
+- `plugins` - необов’язковий масив плагінів для застосування (об’єднується з плагінами виконавця, якщо передано виконавець)
+
+**Повертає:** `Promise<PluginOrm<DB>>` - контейнер плагінів із виконавцем та фабрикою репозиторіїв
+
+**Що таке createORM?**
+
+`createORM` — це **контейнер плагінів** і **менеджер репозиторіїв**, а не традиційна ORM. Він надає:
+
+- Ініціалізацію плагінів та керування життєвим циклом
+- Уніфіковане перехоплення запитів у всіх репозиторіях
+- Фабрику репозиторіїв із розширеннями плагінів
+- Підтримку транзакцій як для патерну Repository, так і для DAL
+
+**Як це працює:**
+
+1. Створює виконавець із підтримкою плагінів за допомогою `createExecutor(db, plugins)` із `@kysera/executor`
+2. Плагіни валідуються, залежності розв’язуються, і плагіни ініціалізуються
+3. Перехоплювачі запитів (`interceptQuery`) застосовуються автоматично через функцію `applyPlugins`
+4. Розширення репозиторію (`extendRepository`) додають користувацькі методи під час `createRepository`
+5. Надає `createContext()` для інтеграції з DAL та `transaction()` для патернів CQRS-lite
+
+### Базовий приклад {#basic-example}
+
+```typescript standalone
+import { defineRLSSchema, filter, rlsContext, rlsPlugin } from '@kysera/rls'
+import { createORM, createSimpleRepository } from '@kysera/repository'
+import { softDeletePlugin, type SoftDeleteMethods } from '@kysera/soft-delete'
+import type { Kysely } from 'kysely'
+
+interface Database {
+  users: { id: number; tenant_id: number; email: string; deleted_at: Date | null }
+}
+
+type User = Database['users']
+
+async function createUserTools(db: Kysely<Database>) {
+  const schema = defineRLSSchema<Database>({
+    users: { policies: [filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] }))] }
+  })
+  const orm = await createORM<Database>(db, [rlsPlugin({ schema }), softDeletePlugin()])
+  const base = orm.createRepository(exec => createSimpleRepository(exec, 'users', row => row))
+  const users = base as typeof base & SoftDeleteMethods<User>
+
+  // Authorize the maintenance operation before calling. The filter scopes both writes.
+  return (operatorId: number, tenantId: number, targetId: number) =>
+    rlsContext.runAsync({ auth: { userId: operatorId, tenantId, roles: [] } }, async () => {
+      const active = await users.findAll()
+      await users.softDelete(targetId)
+      await users.restore(targetId)
+      return active
+    })
+}
+```
+
+### Патерн CQRS-lite: Repository + DAL {#cqrs-lite-pattern-repository--dal}
+
+Поєднуйте Repository (для запису з валідацією) та DAL (для складного читання) в одній транзакції:
+
+```typescript standalone
+import { createORM, createSimpleRepository } from '@kysera/repository'
+import { createQuery, type DbContext } from '@kysera/dal'
+import { softDeletePlugin } from '@kysera/soft-delete'
+import type { Kysely } from 'kysely'
+
+interface Database {
+  users: { id: number; email: string; name: string; deleted_at: Date | null }
+  user_stats: { user_id: number; visit_count: number }
+  aggregates: { user_id: number; total: number }
+}
+
+const stats = createQuery((ctx: DbContext<Database>, id: number) =>
+  ctx.db.selectFrom('user_stats')
+    .innerJoin('aggregates', 'aggregates.user_id', 'user_stats.user_id')
+    .select(['user_stats.visit_count', 'aggregates.total'])
+    .where('user_stats.user_id', '=', id)
+    .executeTakeFirst()
+)
+
+async function register(db: Kysely<Database>, email: string, name: string) {
+  const orm = await createORM(db, [softDeletePlugin({ tables: ['users'] })])
+  const users = orm.createRepository(exec => createSimpleRepository(exec, 'users', row => row))
+  return users.transaction(async trx => {
+    const user = await users.withTransaction(trx).create({ email, name })
+    return { user, stats: await stats(trx, user.id) }
+  })
+}
+```
+
+### Додатково: патерн спільного виконавця {#advanced-shared-executor-pattern}
+
+Для максимального контролю та повторного використання спершу створіть виконавець і використовуйте його спільно в патернах Repository та DAL:
+
+```typescript standalone
+import { createContext, createQuery, type DbContext } from '@kysera/dal'
+import { createExecutor } from '@kysera/executor'
+import { defineRLSSchema, filter, rlsContext, rlsPlugin } from '@kysera/rls'
+import { createORM, createSimpleRepository } from '@kysera/repository'
+import { softDeletePlugin } from '@kysera/soft-delete'
+import type { Kysely } from 'kysely'
+
+interface Database {
+  users: { id: number; tenant_id: number; email: string; deleted_at: Date | null }
+}
+
+
+
+async function createUserTools(db: Kysely<Database>) {
+  const schema = defineRLSSchema<Database>({
+    users: { policies: [filter('read', ctx => ({ tenant_id: ctx.auth.tenantId ?? [] }))] }
+  })
+  const executor = await createExecutor(db, [softDeletePlugin(), rlsPlugin({ schema })])
+  const orm = await createORM<Database>(executor, [])
+  const users = orm.createRepository(exec => createSimpleRepository(exec, 'users', row => row))
+  const dal = createContext<Database>(executor)
+  const getUsers = createQuery((ctx: DbContext<Database>) =>
+    ctx.db.selectFrom('users').selectAll().execute()
+  )
+  return (userId: number, tenantId: number) =>
+    rlsContext.runAsync({ auth: { userId, tenantId, roles: [] } }, async () => ({
+      repository: await users.findAll(),
+      dal: await getUsers(dal)
+    }))
+}
+```
+
+**Переваги спільного виконавця:**
+
+- Єдине джерело правди для конфігурації плагінів
+- Перехоплювачі запитів працюють узгоджено як у Repository, так і в DAL
+- Краща продуктивність (плагіни ініціалізуються один раз)
+- Простіше тестування (виконавець мокується один раз)
+
+## Адаптери валідації {#validation-adapters}
+
+Kysera Repository підтримує кілька бібліотек валідації через адаптери. Це усуває прив’язку до конкретного постачальника та дає змогу обрати бажану бібліотеку валідації.
+
+### Інтерфейс ValidationSchema {#validationschema-interface}
+
+Усі адаптери реалізують цей уніфікований інтерфейс:
+
+```typescript
+interface ValidationSchema<T = unknown> {
+  parse(data: unknown): T // Parse and validate (throws on error)
+  safeParse(data: unknown): ValidationResult<T> // Safe parse (returns result)
+  partial?(): ValidationSchema<Partial<T>> // Make all fields optional (for update)
+}
+
+type ValidationResult<T> = { success: true; data: T } | { success: false; error: ValidationError }
+```
+
+### zodAdapter {#zodadapter}
+
+```typescript standalone
+import { z } from 'zod'
+import { zodAdapter } from '@kysera/repository'
+
+const UserSchema = z.object({
+  name: z.string(),
+  email: z.string().email(),
+  age: z.number().min(18)
+})
+
+const schemas = {
+  create: zodAdapter(UserSchema),
+  update: zodAdapter(UserSchema.partial())
+}
+```
+
+### valibotAdapter {#valibotadapter}
+
+<!-- doc-snippet: skip -->
+```typescript
+import * as v from 'valibot'
+import { valibotAdapter } from '@kysera/repository'
+
+const UserSchema = v.object({
+  name: v.string(),
+  email: v.string([v.email()]),
+  age: v.number([v.minValue(18)])
+})
+
+const validator = valibotAdapter(UserSchema, v)
+
+schemas: {
+  create: valibotAdapter(UserSchema, v),
+}
+```
+
+### typeboxAdapter {#typeboxadapter}
+
+<!-- doc-snippet: skip -->
+```typescript
+import { Type } from '@sinclair/typebox'
+import { Value } from '@sinclair/typebox/value'
+import { typeboxAdapter } from '@kysera/repository'
+
+const UserSchema = Type.Object({
+  name: Type.String(),
+  email: Type.String({ format: 'email' }),
+  age: Type.Number({ minimum: 18 })
+})
+
+const validator = typeboxAdapter(UserSchema, Value)
+
+schemas: {
+  create: typeboxAdapter(UserSchema, Value),
+}
+```
+
+### nativeAdapter {#nativeadapter}
+
+Без валідації під час виконання — лише приведення типів. Використовуйте, коли довіряєте своїм джерелам даних.
+
+```typescript standalone
+import { nativeAdapter } from '@kysera/repository'
+
+interface CreateUserInput {
+  name: string
+  email: string
+  age: number
+}
+
+const schemas = {
+  create: nativeAdapter<CreateUserInput>(),
+  update: nativeAdapter<Partial<CreateUserInput>>(),
+}
+```
+
+### customAdapter {#customadapter}
+
+Створіть власний адаптер валідації з простої функції validate:
+
+```typescript standalone
+import { customAdapter } from '@kysera/repository'
+
+interface CreateUserInput { email: string }
+
+const schemas = {
+  create: customAdapter<CreateUserInput>(data => {
+    if (typeof data !== 'object' || !data || !('email' in data) ||
+        typeof data.email !== 'string' || !data.email.includes('@')) {
+      throw new Error('Invalid email')
+    }
+    return { email: data.email }
+  })
+}
+```
+
+## withPlugins {#withplugins}
+
+Спрощена допоміжна функція для створення одного репозиторію з плагінами. Це зручна обгортка навколо `createORM`.
+
+<!-- doc-snippet: skip -->
+```typescript
+async function withPlugins<DB, T extends object>(
+  factory: (executor: Kysely<DB>, applyPlugins: ApplyPluginsFunction) => T,
+  executor: Kysely<DB>,
+  plugins: Plugin[]
+): Promise<T>
+```
+
+### Базовий приклад {#basic-example-1}
+
+```typescript standalone
+import { withPlugins } from '@kysera/repository'
+import { softDeletePlugin, type SoftDeleteMethods } from '@kysera/soft-delete'
+import { z } from 'zod'
+import { createRepositoryFactory, zodAdapter } from '@kysera/repository'
+import type { Kysely } from 'kysely'
+
+interface Database {
+  users: { id: number; email: string; name: string; deleted_at: Date | null }
+}
+
+const CreateUserSchema = z.object({ email: z.email(), name: z.string().min(1) })
+
+const createUsers = (db: Kysely<Database>) =>
+  createRepositoryFactory(db).create({
+    tableName: 'users',
+    mapRow: row => ({ id: row.id, email: row.email, name: row.name }),
+    schemas: { create: zodAdapter(CreateUserSchema) }
+  })
+
+async function createUserTools(db: Kysely<Database>) {
+  const users = await withPlugins(createUsers, db, [softDeletePlugin()])
+  type User = Pick<Database['users'], 'id' | 'name' | 'email'>
+  const extended = users as typeof users & SoftDeleteMethods<User>
+  return {
+    archive: (id: number) => extended.softDelete(id),
+    restore: (id: number) => extended.restore(id)
+  }
+}
+```
+
+**Коли використовувати:**
+
+- Просте налаштування одного репозиторію з плагінами
+- Вам не потрібна інтеграція з DAL
+- Ви хочете мінімум шаблонного коду
+
+**Натомість використовуйте `createORM()`, коли:**
+
+- Створюєте кілька репозиторіїв зі спільними плагінами
+- Вам потрібна інтеграція з DAL (`createContext`, `transaction`)
+- Вам потрібна підтримка патерну CQRS-lite
+## ContextAwareRepository {#contextawarerepository}
+
+Абстрактний базовий клас для репозиторіїв, яким потрібна чиста обробка транзакцій через перемикання виконавця (`executor`).
+
+<!-- doc-snippet: skip -->
+```typescript
+abstract class ContextAwareRepository<DB, Table extends string> {
+  constructor(executor: Executor<DB>, tableName: Table)
+
+  /** Create a new repository instance with a different executor (e.g., transaction) */
+  withExecutor(executor: Executor<DB>): this
+
+  /** Protected accessor for the current executor */
+  protected get db(): Executor<DB>
+
+  /** The table name this repository operates on */
+  readonly tableName: Table
+}
+```
+
+### Приклад використання {#example-usage}
+
+```typescript standalone
+import { ContextAwareRepository } from '@kysera/repository'
+import type { Generated, Kysely, Selectable } from 'kysely'
+
+interface Database {
+  users: { id: Generated<number>; name: string; email: string }
+  posts: { id: Generated<number>; user_id: number; title: string }
+}
+
+type User = Selectable<Database['users']>
+
+class UserRepository extends ContextAwareRepository<Database, 'users'> {
+  async create(data: { email: string; name: string }): Promise<User> {
+    return this.db.insertInto(this.tableName).values(data).returningAll().executeTakeFirstOrThrow()
+  }
+
+  async findById(id: number): Promise<User | null> {
+    return (
+      (await this.db.selectFrom(this.tableName).selectAll().where('id', '=', id).executeTakeFirst()) ?? null
+    )
+  }
+}
+
+async function createAuthor(db: Kysely<Database>, name: string, email: string) {
+  const users = new UserRepository(db, 'users')
+  return db.transaction().execute(async trx => {
+    const author = await users.withExecutor(trx).create({ name, email })
+    const post = await trx.insertInto('posts').values({ title: 'First post', user_id: author.id }).returningAll().executeTakeFirstOrThrow()
+    return { author, post }
+  })
+}
+```
+
+**Переваги:**
+
+- Чистий API: немає параметра `executor` у кожному методі
+- Типобезпека: `withExecutor()` повертає той самий тип репозиторію з усіма методами
+- Збереження екземпляра: власні властивості та методи зберігаються
+
+## Допоміжні функції Upsert {#upsert-helpers}
+
+`upsert` і `upsertMany` виконують `INSERT ... ON CONFLICT (...) DO UPDATE` у PostgreSQL та SQLite. Як ціль конфлікту використовуйте первинний ключ або унікальне обмеження. Опційний параметр `returning: true` вимагає версії бази даних, яка підтримує `RETURNING`.
+
+`ON DUPLICATE KEY UPDATE` у MySQL може збігатися з будь-яким унікальним індексом. Він не може виразити явну ціль конфлікту, якої вимагають ці допоміжні функції. Не використовуйте жодну з них із MySQL або SQL Server. Якщо ваш застосунок на MySQL свідомо допускає будь-який відповідний унікальний ключ, використовуйте `onDuplicateKeyUpdate()` з Kysely напряму.
+
+### upsert {#upsert}
+
+Передайте екземпляр Kysely або транзакцію, назву таблиці, рядок і набір опцій. Вхідні колонки використовують тип `Insertable` з Kysely. Результат використовує `Selectable`, тому згенеровані колонки мають свої типи читання з бази даних.
+
+```typescript
+import type { Insertable, Selectable } from 'kysely'
+import type { Executor, UpsertOptions } from '@kysera/repository'
+
+declare function upsert<DB, Table extends keyof DB & string>(
+  db: Executor<DB>,
+  table: Table,
+  data: Insertable<DB[Table]>,
+  options: UpsertOptions<Insertable<DB[Table]>>
+): Promise<Selectable<DB[Table]> | undefined>
+```
+
+| Опція | Поведінка |
+| --- | --- |
+| `conflictColumns` | Обов'язковий масив назв колонок, за потреби — у складеному ключі. |
+| `updateColumns` | Передайте непорожній список, щоб обмежити оновлення. За замовчуванням оновлюються всі передані колонки, окрім колонок конфлікту. |
+| `returning` | За замовчуванням `false`, що повертає `undefined`. Передайте `true`, щоб запросити вставлений або оновлений рядок. |
+
+### upsertMany {#upsertmany}
+
+Передайте масив рядків однакової структури. За замовчуванням перший рядок визначає, які колонки оновлюються, за винятком цілі конфлікту. Кожне оновлення бере значення з відповідного рядка `excluded`. Використовуйте `updateColumns`, щоб явно задати спільний список.
+
+| Опції | Тип повернення | Порожній вхід |
+| --- | --- | --- |
+| `returning` не вказано або `false` | `Promise<void>` | `undefined` |
+| `returning: true` | `Promise<Selectable<DB[Table]>[]>` | `[]` |
+
+### Приклади Upsert {#upsert-examples}
+
+У цьому прикладі передбачається унікальне обмеження на `users.email`.
+
+```typescript
+import { upsert, upsertMany } from '@kysera/repository'
+
+const alice = await upsert(
+  db,
+  'users',
+  { email: 'alice@example.com', name: 'Alice' },
+  { conflictColumns: ['email'], updateColumns: ['name'], returning: true }
+)
+console.log(alice?.id)
+
+const rows = await db.transaction().execute(trx =>
+  upsertMany(
+    trx,
+    'users',
+    [
+      { email: 'alice@example.com', name: 'Alice Smith' },
+      { email: 'bob@example.com', name: 'Bob Jones' }
+    ],
+    { conflictColumns: ['email'], updateColumns: ['name'], returning: true }
+  )
+)
+console.log(rows.map(row => row.id))
+```
+
+### atomicStatusTransition {#atomicstatustransition}
+
+Використовуйте унікальний ключ у `where` та передайте необхідний поточний і цільовий статуси. Умовний `UPDATE` застосовується лише до рядків в очікуваному стані. Занадто широка умова `where` може змінити кілька рядків, хоча допоміжна функція повертає лише один.
+
+За замовчуванням допоміжна функція використовує `UPDATE ... RETURNING`. Результат `null` означає, що жодного рядка не повернуто. Ключ може бути відсутнім або його статус уже міг змінитися. У Kysera 0.10.7 опція `returning: false` спочатку перевіряє кількість змінених рядків. Якщо оновлення не змінило жодного рядка, функція повертає `null` без запиту читання. Інакше вона зчитує рядок за тим самим ключем і цільовим статусом. Цільовий статус має пріоритет над конфліктним полем у `additionalUpdates`. Між цими двома запитами може відбутися інша зміна. Використовуйте транзакцію, коли повернений стан і подальші операції мають бути узгодженими.
+
+```typescript
+import type { Selectable } from 'kysely'
+import type { Executor } from '@kysera/repository'
+
+declare function atomicStatusTransition<DB, Table extends keyof DB & string, S>(
+  db: Executor<DB>,
+  table: Table,
+  where: Partial<Selectable<DB[Table]>>,
+  options: StatusTransitionOptions<Selectable<DB[Table]>, S>
+): Promise<Selectable<DB[Table]> | null>
+
+interface StatusTransitionOptions<T, S> {
+  /** Column name containing the status (default: 'status') */
+  statusColumn?: string
+  /** Current status that must match for the transition to occur */
+  fromStatus: S
+  /** New status to set */
+  toStatus: S
+  /** Additional data to update along with the status */
+  additionalUpdates?: Partial<T>
+  /** Use UPDATE RETURNING. Set false for a separate read after a successful write. */
+  returning?: boolean
+}
+```
+
+Наведена нижче таблиця використовує первинний ключ на `id`. Повторна спроба такого ж захоплення рядка, що вже перебуває у стані `processing`, не зможе виграти умовне оновлення.
+
+```typescript standalone
+import type { Kysely } from 'kysely'
+import { atomicStatusTransition } from '@kysera/repository'
+
+interface PaymentDatabase {
+  payments: {
+    id: number
+    status: 'pending' | 'processing' | 'completed'
+    started_at: Date | null
+  }
+}
+
+async function claimPayment(db: Kysely<PaymentDatabase>, paymentId: number) {
+  return atomicStatusTransition(db, 'payments', { id: paymentId }, {
+    fromStatus: 'pending',
+    toStatus: 'processing',
+    additionalUpdates: { started_at: new Date() }
+  })
+}
+```
+
+Це захищає перехід стану в базі даних. Для зовнішньої операції, як-от надсилання платежу, додатково використовуйте ключ ідемпотентності або транзакційний outbox.
+
+## TableOperations {#tableoperations}
+
+Низькорівневий інтерфейс для операцій із базою даних. Використовується внутрішньо в `createBaseRepository`, але може застосовуватися напряму для власних реалізацій репозиторіїв.
+
+<!-- doc-snippet: skip -->
+```typescript
+function createTableOperations<DB, TableName extends keyof DB & string>(
+  db: Executor<DB>,
+  tableName: TableName,
+  pkConfig?: PrimaryKeyConfig,
+  options?: TableOperationsOptions | DialectConfig
+): TableOperations<DB[TableName]>
+
+interface TableOperationsOptions {
+  /** Database dialect type (optional, defaults to auto-detection) */
+  dialect?: 'postgres' | 'mysql' | 'sqlite' | 'mssql'
+  /** PostgreSQL schema for queries. When set, all queries are scoped to this schema. */
+  schema?: string
+}
+
+interface TableOperations<Table> {
+  selectAll(): Promise<Selectable<Table>[]>
+  selectById(id: PrimaryKeyInput): Promise<Selectable<Table> | undefined>
+  selectByIds(ids: PrimaryKeyInput[]): Promise<Selectable<Table>[]>
+  selectWhere(conditions: Record<string, unknown>): Promise<Selectable<Table>[]>
+  selectOneWhere(conditions: Record<string, unknown>): Promise<Selectable<Table> | undefined>
+  insert(data: unknown): Promise<Selectable<Table>>
+  insertMany(data: unknown[]): Promise<Selectable<Table>[]>
+  updateById(id: PrimaryKeyInput, data: unknown): Promise<Selectable<Table> | undefined>
+  deleteById(id: PrimaryKeyInput): Promise<boolean>
+  deleteByIds(ids: PrimaryKeyInput[]): Promise<number>
+  count(conditions?: Record<string, unknown>): Promise<number>
+  paginate(options: {
+    limit: number
+    offset: number
+    orderBy: string
+    orderDirection: 'asc' | 'desc'
+  }): Promise<Selectable<Table>[]>
+  paginateCursor(options: {
+    limit: number
+    cursor?: { value: unknown; id: PrimaryKeyInput } | null
+    orderBy: string
+    orderDirection: 'asc' | 'desc'
+  }): Promise<Selectable<Table>[]>
+}
+```
+
+**Підтримка схем:**
+
+Коли вказано `options.schema`, усі запити автоматично обмежуються цією схемою PostgreSQL за допомогою `.withSchema()` з Kysely:
+
+```typescript
+const operations = createTableOperations(db, 'users', pkConfig, {
+  schema: 'auth',
+  dialect: 'postgres'
+})
+
+// All operations use auth.users
+const users = await operations.selectAll()
+// Executes: SELECT * FROM "auth"."users"
+```
+
+### Приклад: власний репозиторій {#example-custom-repository}
+
+```typescript
+import { createTableOperations } from '@kysera/repository'
+
+const operations = createTableOperations(db, 'users', {
+  columns: 'id',
+  type: 'number'
+})
+
+// Use operations directly
+const users = await operations.selectAll()
+const user = await operations.selectById(1)
+await operations.insert({ name: 'Alice', email: 'alice@example.com' })
+```
+
+### Приклад: мультитенантність зі схемою {#example-multi-tenant-with-schema}
+
+```typescript
+import { createTableOperations } from '@kysera/repository'
+
+function createTenantOperations(tenantId: string) {
+  return createTableOperations(db, 'users', { columns: 'id', type: 'number' }, {
+    schema: `tenant_${tenantId}`,
+    dialect: 'postgres'
+  })
+}
+
+// Each tenant's operations are scoped to their schema
+const tenant1Ops = createTenantOperations('acme')
+const tenant2Ops = createTenantOperations('globex')
+
+const acmeUsers = await tenant1Ops.selectAll() // FROM "tenant_acme"."users"
+const globexUsers = await tenant2Ops.selectAll() // FROM "tenant_globex"."users"
+```
+
+## Інтерфейс BaseRepository {#baserepository-interface}
+
+Основний інтерфейс репозиторію, який реалізують усі репозиторії:
+
+```typescript
+interface BaseRepository<DB, Entity, PK = number> {
+  // Single operations
+  findById(id: PK): Promise<Entity | null>
+  findAll(): Promise<Entity[]>
+  create(input: unknown): Promise<Entity>
+  update(id: PK, input: unknown): Promise<Entity>
+  delete(id: PK): Promise<boolean>
+
+  // Batch operations
+  findByIds(ids: PK[]): Promise<Entity[]>
+  bulkCreate(inputs: unknown[]): Promise<Entity[]>
+  bulkUpdate(updates: { id: PK; data: unknown }[]): Promise<Entity[]>
+  bulkDelete(ids: PK[]): Promise<number>
+
+  // Query operations with operator support
+  find<Cols extends keyof Entity = keyof Entity>(
+    options?: FindOptions<Entity, Cols>
+  ): Promise<Cols extends keyof Entity ? Pick<Entity, Cols>[] : Entity[]>
+
+  findOne<Cols extends keyof Entity = keyof Entity>(
+    options?: FindOptions<Entity, Cols>
+  ): Promise<(Cols extends keyof Entity ? Pick<Entity, Cols> : Entity) | null>
+
+  count(options?: { where?: WhereClause<Entity> | Record<string, unknown> }): Promise<number>
+
+  exists(options?: { where?: WhereClause<Entity> | Record<string, unknown> }): Promise<boolean>
+
+  findAndCount<Cols extends keyof Entity = keyof Entity>(
+    options?: FindOptions<Entity, Cols>
+  ): Promise<{
+    items: Cols extends keyof Entity ? Pick<Entity, Cols>[] : Entity[]
+    total: number
+  }>
+
+  // Pagination (option/result shapes are inline — see the Pagination section)
+  paginate(options: {
+    limit: number
+    offset?: number
+    orderBy?: string
+    orderDirection?: 'asc' | 'desc'
+  }): Promise<{ items: Entity[]; total: number; limit: number; offset: number }>
+  paginateCursor<K extends keyof Entity>(options: {
+    limit: number
+    cursor?: { value: Entity[K]; id: PK } | null
+    orderBy?: K
+    orderDirection?: 'asc' | 'desc'
+  }): Promise<{
+    items: Entity[]
+    nextCursor: { value: Entity[K]; id: PK } | null
+    hasMore: boolean
+  }>
+
+  // Transaction
+  transaction<R>(fn: (trx: Transaction<DB>) => Promise<R>): Promise<R>
+}
+```
+
+## Інтеграція плагінів {#plugin-integration}
+
+### Типи плагінів {#plugin-types}
+
+Плагіни можуть надавати два типи функціональності:
+
+1. **Перехоплювачі запитів** (`interceptQuery`) — модифікують запити перед виконанням
+   - Приклади: фільтрація soft-delete, політики RLS
+   - Працюють як із патерном Repository, так і з патерном DAL
+   - Застосовуються автоматично виконавцем із підтримкою плагінів
+
+2. **Розширення репозиторіїв** (`extendRepository`) — додають методи до репозиторіїв
+   - Приклади: `repo.softDelete()`, `repo.restore()`, `repo.getAuditHistory()`
+   - Працюють лише з патерном Repository
+   - Застосовуються через `createORM` під час створення репозиторію
+
+### Потік виконання плагінів {#plugin-execution-flow}
+
+```typescript standalone
+import { createORM, createSimpleRepository } from '@kysera/repository'
+import { softDeletePlugin, type SoftDeleteMethods } from '@kysera/soft-delete'
+import type { Kysely } from 'kysely'
+
+interface Database {
+  users: { id: number; email: string; deleted_at: Date | null }
+}
+
+type User = Database['users']
+
+async function archiveUser(db: Kysely<Database>, userId: number) {
+  const orm = await createORM<Database>(db, [softDeletePlugin()])
+  const base = orm.createRepository(exec => createSimpleRepository(exec, 'users', row => row))
+  const users = base as typeof base & SoftDeleteMethods<User>
+  // The plugin adds a method and filters ordinary queries.
+  await users.softDelete(userId)
+  return users.findAll() // SELECT ... FROM users WHERE deleted_at IS NULL
+}
+```
+
+### Робота з виконавцем {#working-with-executor}
+
+Ви можете отримати доступ до базового виконавця (`executor`) з менеджера репозиторіїв:
+
+```typescript standalone
+import { createORM } from '@kysera/repository'
+import { isKyseraExecutor, getPlugins, getRawDb } from '@kysera/executor'
+import { softDeletePlugin } from '@kysera/soft-delete'
+import type { Kysely } from 'kysely'
+
+interface Database {
+  users: { id: number; email: string; deleted_at: Date | null }
+}
+
+async function inspectExecutor(db: Kysely<Database>) {
+  const orm = await createORM<Database>(db, [softDeletePlugin()])
+  const executor = orm.executor
+  if (!isKyseraExecutor<Database>(executor)) throw new Error('Expected a Kysera executor')
+  return {
+    plugins: getPlugins<Database>(executor).map(p => p.name),
+    wrapsOriginal: getRawDb<Database>(executor) === db
+  }
+}
+```
+
+### Поширення плагінів у транзакціях {#transaction-plugin-propagation}
+
+Плагіни автоматично поширюються на транзакції:
+
+```typescript
+const orm = await createORM(db, [
+  rlsPlugin({ schema: rlsSchema }),
+  softDeletePlugin()
+])
+
+await orm.transaction(async (ctx) => {
+  // Keep the transaction and its active interceptors.
+  const userRepo = orm.createRepository(createUserRepository)
+    .withTransaction(ctx.db as import('kysely').Transaction<Database>)
+
+  // All queries inherit plugins from executor
+  const users = await userRepo.findAll()  // RLS + soft-delete applied
+  await userRepo.create({ email: 'new@example.com', name: 'New User' })
+})
+```
+
+## Типи первинних ключів {#primary-key-types}
+
+Репозиторій Kysera підтримує різні конфігурації первинних ключів:
+
+<!-- doc-snippet: skip -->
+```typescript
+// Single column with auto-increment (default)
+{
+  primaryKey: 'id',
+  primaryKeyType: 'number'
+}
+
+// UUID primary key
+{
+  primaryKey: 'uuid',
+  primaryKeyType: 'uuid'
+}
+
+// Custom column name
+{
+  primaryKey: 'user_id',
+  primaryKeyType: 'number'
+}
+
+// String-based ID
+{
+  primaryKey: 'slug',
+  primaryKeyType: 'string'
+}
+
+// Composite primary key
+{
+  primaryKey: ['tenant_id', 'user_id'],
+  primaryKeyType: 'number'
+}
+```
+
+### Робота зі складеними ключами {#working-with-composite-keys}
+
+```typescript standalone
+import type { Kysely } from 'kysely'
+import { z } from 'zod'
+import { createRepositoryFactory, zodAdapter } from '@kysera/repository'
+
+const keySchema = z.object({ tenant_id: z.number().int(), user_id: z.number().int() })
+type Key = z.infer<typeof keySchema>
+interface Database { tenant_users: Key }
+
+async function removeMember(db: Kysely<Database>, key: Key, peers: Key[]) {
+  const members = createRepositoryFactory(db).create<'tenant_users', Key, Key>({
+    tableName: 'tenant_users',
+    primaryKey: ['tenant_id', 'user_id'],
+    mapRow: row => row,
+    schemas: { create: zodAdapter(keySchema) }
+  })
+  const previous = await members.findById(key)
+  if (previous) await members.delete(key)
+  return members.findByIds(peers)
+}
+```
+
+### extractPrimaryKey {#extractprimarykey}
+
+Витягує значення первинного ключа з рядка або сутності — скаляр для ключів з однієї колонки, об'єкт для складених ключів:
+
+```typescript
+import { extractPrimaryKey } from '@kysera/repository'
+
+extractPrimaryKey({ id: 1, name: 'Alice' }, { columns: 'id', type: 'number' })
+// 1
+
+extractPrimaryKey(
+  { tenant_id: 1, user_id: 42, role: 'admin' },
+  { columns: ['tenant_id', 'user_id'], type: 'number' }
+)
+// { tenant_id: 1, user_id: 42 }
+```
+
+## Безпека динамічних колонок {#dynamic-column-safety}
+
+Методи репозиторію, що приймають динамічні назви колонок (умови `find`, рядки `orderBy`, `selectWhere`, …), перевіряють їх перед тим, як вони потраплять у SQL. Інтерфейс захисту експортується для використання у власному коді запитів:
+
+```typescript
+import {
+  assertValidIdentifier,
+  validateColumnNames,
+  validateConditions,
+  getAllowedColumnsFromPkConfig
+} from '@kysera/repository'
+import type { ColumnValidationOptions } from '@kysera/repository'
+
+// Reject anything that is not a plain SQL identifier
+assertValidIdentifier('created_at', 'orderBy column') // OK
+assertValidIdentifier('name desc', 'orderBy column') // throws
+
+// Strict whitelist check for condition keys
+validateColumnNames({ name: 'Alice' }, new Set(['id', 'name', 'email'])) // OK
+validateColumnNames({ evil: '1' }, new Set(['id', 'name'])) // throws
+
+// Combined helper used by table operations:
+// - with options.allowedColumns: strict whitelist membership
+// - without: identifier-shape check on every key
+validateConditions(conditions, pkConfig, {
+  allowedColumns: new Set(['id', 'name', 'email'])
+})
+
+// Derive a minimal whitelist from a PrimaryKeyConfig
+const allowed = getAllowedColumnsFromPkConfig({
+  columns: ['tenant_id', 'user_id'],
+  type: 'number'
+})
+// Set { 'tenant_id', 'user_id' }
+```
+
+`ColumnValidationOptions` має вигляд `{ enabled?: boolean; allowedColumns?: ReadonlySet<string> }` — валідація увімкнена за замовчуванням і достатньо дешева, щоб залишати її увімкненою в продакшені. Динамічні значення `orderBy`, які не є простими ідентифікаторами (наприклад, `'name desc'`), викидають помилку замість надсилання до бази даних, що також запобігає специфічному збою SQLite, за якого таке значення трактувалося б як рядковий літерал.
+
+## Патерн CQRS-lite {#cqrs-lite-pattern}
+
+Використовуйте `orm.createContext()` та `orm.transaction()`, щоб поєднувати патерни Repository (записи з валідацією) і DAL (складні читання):
+
+```typescript
+import { createORM } from '@kysera/repository'
+import { createQuery } from '@kysera/dal'
+import { softDeletePlugin } from '@kysera/soft-delete'
+
+const orm = await createORM(db, [softDeletePlugin()])
+
+// Define DAL queries for complex reads
+const getDashboardStats = createQuery((ctx: DbContext<Database>, userId: number) =>
+  ctx.db
+    .selectFrom('users')
+    .innerJoin('posts', 'posts.user_id', 'users.id')
+    .innerJoin('comments', 'comments.post_id', 'posts.id')
+    .select([
+      'users.id',
+      'users.name',
+      eb => eb.fn.count('posts.id').as('post_count'),
+      eb => eb.fn.count('comments.id').as('comment_count')
+    ])
+    .where('users.id', '=', userId)
+    .groupBy(['users.id', 'users.name'])
+    .executeTakeFirst()
+)
+
+// Mix patterns in transaction
+const result = await orm.transaction(async ctx => {
+  // Bind the write to the same transaction as the DAL read.
+  const userRepo = orm.createRepository(createUserRepository)
+    .withTransaction(ctx.db as import('kysely').Transaction<Database>)
+  const user = await userRepo.create({
+    email: 'test@example.com',
+    name: 'Test User'
+  })
+
+  // DAL for complex reads (same transaction, same plugins)
+  const stats = await getDashboardStats(ctx, user.id)
+
+  return { user, stats }
+})
+```
+
+**Переваги:**
+
+- Repository для CRUD із валідацією та типобезпекою
+- DAL для складних запитів із повною гнучкістю Kysely
+- Спільні плагіни для обох патернів (soft-delete, RLS тощо)
+- Єдина транзакція для узгодженості
+
+## Керування валідацією {#validation-control}
+
+Валідація репозиторію керується **для кожного репозиторію окремо** через параметри конфігурації — змінні середовища ніколи не змінюють поведінку репозиторіїв, створених фабрикою:
+
+```typescript standalone
+import { z } from 'zod'
+import { createRepositoryFactory, zodAdapter } from '@kysera/repository'
+import type { Kysely } from 'kysely'
+
+interface Database {
+  users: { id: number; email: string; name: string }
+}
+
+const CreateUserSchema = z.object({ email: z.email(), name: z.string().min(1) })
+
+const UserSchema = CreateUserSchema.extend({ id: z.number().int() })
+
+function createUsers(db: Kysely<Database>) {
+  const factory = createRepositoryFactory(db)
+  return factory.create({
+    tableName: 'users',
+    mapRow: row => row,
+    schemas: {
+      entity: zodAdapter(UserSchema),
+      create: zodAdapter(CreateUserSchema)
+    },
+    validationStrategy: 'strict',
+    validateDbResults: true
+  })
+}
+```
+
+- **Валідація вхідних даних** (`create`, `update` та пакетні варіанти) виконується через `schemas.create` / `schemas.update`, якщо не встановлено `validationStrategy: 'none'`.
+- **Валідація вихідних даних** повторно розбирає відображені рядки за допомогою `schemas.entity` лише тоді, коли `validateDbResults` має значення `true`. Значення за замовчуванням визначається з `NODE_ENV` під час створення репозиторію (`'development'` → увімкнено, будь-що інше → вимкнено).
+
+Змінна середовища `KYSERA_VALIDATION_MODE` впливає **лише** на автономні допоміжні функції `shouldValidate()` і `createValidator().validateConditional()` — репозиторії, створені фабрикою, ніколи до неї не звертаються:
+
+```typescript standalone
+import { getValidationMode, shouldValidate } from '@kysera/repository'
+
+// KYSERA_VALIDATION_MODE=always|never|development|production (falls back to NODE_ENV)
+console.log(getValidationMode()) // 'development' | 'production' | 'always' | 'never'
+console.log(shouldValidate()) // single boolean derived from the mode
+```
+
+## Підтримка баз даних {#database-support}
+
+| Можливість     | PostgreSQL   | MySQL                       | SQLite       |
+| -------------- | ------------ | --------------------------- | ------------ |
+| RETURNING      | Нативна      | Емулюється (insert + refetch) | Нативна    |
+| Пакетна вставка | Один запит  | Рядок за рядком у транзакції | Один запит   |
+| Складені ключі | ✓            | ✓                           | ✓            |
+| UUID           | ✓            | ✓                           | ✓            |
+| Пагінація      | LIMIT/OFFSET | LIMIT/OFFSET                | LIMIT/OFFSET |
+
+**Примітки:**
+
+- Для звичайних вставок і оновлень у репозиторії MySQL Kysera повторно зчитує записи за первинним ключем (використовуючи `insertId` для автоінкрементних ключів). Ця поведінка не застосовується до [допоміжних функцій upsert](#upsert-helpers) або до `atomicStatusTransition`.
+- Пакетні вставки в MySQL виконуються рядок за рядком усередині автоматичної транзакції та відкочуються цілком у разі збою — див. [поведінку `bulkCreate`](#batch-operations).
+- `'mssql'` приймається як значення `DialectConfig`, але операції репозиторію не містять окремих шляхів виконання для MSSQL (зокрема, немає обробки конструкції OUTPUT).
+- `paginate()` і `paginateCursor()` завжди додають `ORDER BY`, за замовчуванням встановлюючи `orderBy` на першу колонку первинного ключа, якщо його не вказано. `find({ limit, offset })` не додає сортування за замовчуванням — передавайте `orderBy` або `sort` для детермінованих сторінок.
+- Булеві значення повертаються в тому вигляді, в якому їх надає драйвер (наприклад, `1`/`0` у MySQL і SQLite) — Kysera не виконує нормалізації; перетворюйте їх у `mapRow`, якщо ваша сутність використовує `boolean`.
+- Усі бази даних підтримують складені первинні ключі.
+
+Докладніше див. у розділах [Фабрика](/uk/docs/api/repository/factory), [Валідація](/uk/docs/api/repository/validation) та [Типи](/uk/docs/api/repository/types).

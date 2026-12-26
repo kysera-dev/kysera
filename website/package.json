@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "check": "lumen check",
     "sitemap": "xec --cwd .. verify --level sitemap",
+    "test:translations": "node --experimental-strip-types --test scripts/test-translations.mjs",
     "test:browser": "playwright test --workers=1"
   },
   "dependencies": {

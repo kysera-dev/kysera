@@ -10,61 +10,143 @@ import { DocLayout, LumenFooter, DocPagination, DocSectionNav } from '@omnitron-
 import { Home } from './home.tsx';
 import { kyseraTheme } from './theme.ts';
 import { SearchTrigger, ThemeSelector } from './controls.tsx';
-import { MainNavigation, MobileNavigation, manual } from './navigation.tsx';
+import { LocaleSelector } from './locale-selector.tsx';
+import { alternateRoutes, corpusIndex } from './translations.ts';
+import { MainNavigation, MobileNavigation, StaticLocaleNavigation, manualFor } from './navigation.tsx';
+import {
+  DOCUMENT_STRINGS,
+  LOCALE_INFO,
+  SITE_STRINGS,
+  SUPPORTED_LOCALES,
+  localeFromRoute,
+  localizeRoute,
+  pageHref,
+  resolveLocale,
+  stripLocalePrefix,
+  type SiteLocale,
+} from './i18n.ts';
 
 export function SiteLayout({ children, document: doc, documents, config }: LumenPageLayoutProps) {
-  const byId = new Map(documents.map((item) => [item.id, item]));
-  const byRoute = new Map(documents.map((item) => [item.routePath, item]));
-  const items = config.sidebars.docs ?? [];
+  if (!doc.routePath) throw new Error(`Page document has no public route: ${doc.id}`);
+  const locale = resolveLocale(doc.locale ?? localeFromRoute(doc.routePath));
+  const strings = SITE_STRINGS[locale];
+  const docStrings = DOCUMENT_STRINGS[locale];
+  const { byId, byRoute } = corpusIndex(documents);
+
+  const hrefs = alternateRoutes(doc, documents);
+  for (const loc of SUPPORTED_LOCALES) {
+    if (hrefs[loc] !== localizeRoute(doc.routePath, loc)) {
+      throw new Error('Inconsistent alternate for ' + doc.path);
+    }
+    hrefs[loc] = pageHref(hrefs[loc]);
+  }
+
+  const sidebarKey = locale === 'en' ? 'docs' : `${locale}-docs`;
+  const items = config.sidebars[sidebarKey] ?? [];
   const flatten = (entries: LumenSidebarItem[]): string[] =>
     entries.flatMap((item) =>
       item.type === 'doc'
         ? [item.id]
         : item.type === 'category'
           ? [...(item.href && byRoute.get(item.href) ? [byRoute.get(item.href)!.id] : []), ...flatten(item.items)]
-          : []
+          : [],
     );
   const ordered = [...new Set(flatten(items))].map((id) => byId.get(id));
   const index = ordered.findIndex((item) => item?.id === doc.id);
-  if (doc.routePath && index >= 0 && doc.routePath !== '/docs/' + doc.id.replace(/\/index$/, '')) {
-    throw new Error(`Sidebar route does not match the generated page: ${doc.id}`);
+  if (index >= 0) {
+    const docSlug = locale === 'en' ? doc.id : doc.id.slice(locale.length + 1);
+    const expectedRoute = localizeRoute('/docs/' + docSlug.replace(/\/index$/, ''), locale);
+    if (doc.routePath !== expectedRoute) {
+      throw new Error(`Sidebar route does not match the generated page: ${doc.id} (${doc.routePath} !== ${expectedRoute})`);
+    }
   }
+
   const adjacent = (item: typeof doc | undefined) =>
-    item?.routePath ? { href: item.routePath, label: item.title } : undefined;
-  const sidebarProps = { activeId: doc.routePath, title: 'Kysera documentation' };
+    item?.routePath ? { href: pageHref(item.routePath), label: item.title } : undefined;
+  const activeHref = pageHref(doc.routePath);
+  const sidebarProps = { activeId: activeHref, title: strings.manualTitle, locale };
   const headings = (doc.headers ?? [])
     .filter((item) => item.depth === 2 || item.depth === 3)
     .map((item) => ({ ...item, level: item.depth }));
+
+  const baseRoute = stripLocalePrefix(doc.routePath);
   const home = doc.frontmatter?.layout === 'home';
   const page = doc.id.startsWith('page:');
+  const isNotFound = baseRoute === '/404.html';
+  const manual = manualFor(locale);
+  const siteUrl = config.url?.replace(/\/$/, '') ?? 'https://kysera.dev';
+  const homeHref = pageHref(localizeRoute('/', locale));
+  const link = (route: string) => pageHref(localizeRoute(route, locale));
+
   return (
     <PrismProvider modeStorageKey="kysera-theme" themeOverrides={kyseraTheme}>
       <link rel="icon" href="/img/favicon.svg" type="image/svg+xml" />
+      {isNotFound && <meta name="robots" content="noindex" />}
+      {SUPPORTED_LOCALES.map((loc: SiteLocale) => (
+        <link key={loc} rel="alternate" hrefLang={LOCALE_INFO[loc].hrefLang} href={siteUrl + hrefs[loc]} />
+      ))}
+      <link rel="alternate" hrefLang="x-default" href={siteUrl + hrefs.en} />
       <PrismThemeScript modeStorageKey="kysera-theme" />
-      <div className="kysera-site">
+      <div className="kysera-site" data-locale={locale}>
         <a className="skip-link" href="#main-content">
-          Skip to content
+          {docStrings.skipToContent}
         </a>
         <header className="site-header">
-          <a className="brand" href="/" aria-label="Kysera home">
+          <a className="brand" href={homeHref} aria-label={docStrings.homeAria}>
             <img src="/img/favicon.svg" width="32" height="32" alt="" /> Kysera
           </a>
-          <MainNavigation currentPath={doc.routePath} />
+          <MainNavigation currentPath={doc.routePath} locale={locale} />
           <div className="header-actions">
-            <PortalIslandHost islandId="search" component="SearchTrigger" hydrate="load" props={{}}>
-              <SearchTrigger />
+            <PortalIslandHost
+              islandId="locale"
+              component="LocaleSelector"
+              hydrate="load"
+              props={{ locale, currentPath: doc.routePath }}
+            >
+              <LocaleSelector locale={locale} currentPath={doc.routePath} disabled />
             </PortalIslandHost>
-            <PortalIslandHost islandId="theme" component="ThemeSelector" hydrate="load" props={{}}>
-              <ThemeSelector preview />
+            <PortalIslandHost islandId="search" component="SearchTrigger" hydrate="load" props={{ locale }}>
+              <SearchTrigger locale={locale} />
             </PortalIslandHost>
-            <Button className="source-link" component="a" href="https://github.com/kysera-dev/kysera" target="_blank" rel="noopener noreferrer" size="small">
+            <PortalIslandHost islandId="theme" component="ThemeSelector" hydrate="load" props={{ locale }}>
+              <ThemeSelector preview locale={locale} />
+            </PortalIslandHost>
+            <Button
+              className="source-link"
+              component="a"
+              href="https://github.com/kysera-dev/kysera"
+              target="_blank"
+              rel="noopener noreferrer"
+              size="small"
+            >
               GitHub ↗
             </Button>
           </div>
           <div className="mobile-nav">
-            <PortalIslandHost islandId="main-navigation" component="MobileNavigation" hydrate="load"
-              props={{ activeId: doc.routePath, title: 'Navigation', label: 'Open navigation', iconOnly: true }}>
-              <MobileNavigation activeId={doc.routePath} title="Navigation" label="Open navigation" iconOnly disabled />
+            <PortalIslandHost
+              islandId="main-navigation"
+              component="MobileNavigation"
+              hydrate="load"
+              props={{
+                activeId: activeHref,
+                currentPath: doc.routePath,
+                title: strings.mobileNavTitle,
+                label: strings.openNav,
+                locale,
+                showLocales: true,
+                iconOnly: true,
+              }}
+            >
+              <MobileNavigation
+                activeId={activeHref}
+                currentPath={doc.routePath}
+                title={strings.mobileNavTitle}
+                label={strings.openNav}
+                locale={locale}
+                showLocales
+                iconOnly
+                disabled
+              />
             </PortalIslandHost>
           </div>
         </header>
@@ -85,29 +167,39 @@ export function SiteLayout({ children, document: doc, documents, config }: Lumen
               }
             }
           `}</style>
+          <StaticLocaleNavigation locale={locale} hrefs={hrefs} />
         </noscript>
         {home ? (
-          <Home />
+          <Home locale={locale} />
         ) : (
           <>
             <div className="document-context">
-              <Link href="/docs/introduction">Documentation</Link>
+              <Link href={link('/docs/introduction')}>{docStrings.documentationLabel}</Link>
               <span>/</span>
               <strong>{doc.title}</strong>
             </div>
             {!page && (
               <div className="mobile-document-nav">
-                <PortalIslandHost islandId="section-navigation" component="MobileManual" hydrate="load"
-                  props={{ ...sidebarProps, label: 'Browse documentation' }}>
-                  <MobileNavigation {...sidebarProps} items={manual} label="Browse documentation" disabled />
+                <PortalIslandHost
+                  islandId="section-navigation"
+                  component="MobileManual"
+                  hydrate="load"
+                  props={{ ...sidebarProps, label: strings.browseDocs }}
+                >
+                  <MobileNavigation {...sidebarProps} items={manual} label={strings.browseDocs} disabled />
                 </PortalIslandHost>
               </div>
             )}
             <DocLayout
               sidebar={
                 !page && (
-                  <nav aria-label="Documentation sections">
-                    <PortalIslandHost islandId="documentation-navigation" component="ManualSidebar" hydrate="load" props={sidebarProps}>
+                  <nav aria-label={strings.docSectionsAria}>
+                    <PortalIslandHost
+                      islandId="documentation-navigation"
+                      component="ManualSidebar"
+                      hydrate="load"
+                      props={sidebarProps}
+                    >
                       <DocSidebar {...sidebarProps} items={manual} />
                     </PortalIslandHost>
                   </nav>
@@ -116,18 +208,22 @@ export function SiteLayout({ children, document: doc, documents, config }: Lumen
               sectionNav={
                 headings.length > 0 && (
                   <>
-                    <p className="sidebar-label">ON THIS PAGE</p>
+                    <p className="sidebar-label">{docStrings.onThisPage}</p>
                     <PortalIslandHost
                       islandId="page-sections"
                       component="DocSectionNav"
                       hydrate="load"
-                      props={{ headings }}
+                      props={{ headings, ariaLabel: docStrings.pageSectionsAria }}
                     >
-                      <DocSectionNav headings={headings} />
+                      <DocSectionNav headings={headings} ariaLabel={docStrings.pageSectionsAria} />
                     </PortalIslandHost>
                     <div className="page-tools">
-                      <Link href={`${doc.routePath}.md`} target="_blank" rel="noopener noreferrer">Read Markdown ↗</Link>
-                      <Link href="/llms.txt" target="_blank" rel="noopener noreferrer">Agent index ↗</Link>
+                      <Link href={`${doc.routePath}.md`} target="_blank" rel="noopener noreferrer">
+                        {docStrings.readMarkdown}
+                      </Link>
+                      <Link href="/llms.txt" target="_blank" rel="noopener noreferrer">
+                        {docStrings.agentIndex}
+                      </Link>
                     </div>
                   </>
                 )
@@ -136,29 +232,52 @@ export function SiteLayout({ children, document: doc, documents, config }: Lumen
               <div id="main-content" tabIndex={-1}>
                 {children}
               </div>
-              {index >= 0 && <DocPagination prev={adjacent(ordered[index - 1])} next={adjacent(ordered[index + 1])} />}
+              {index >= 0 && (
+                <DocPagination
+                  prev={adjacent(ordered[index - 1])}
+                  next={adjacent(ordered[index + 1])}
+                  labels={{
+                    navigation: docStrings.paginationAria,
+                    previous: docStrings.previous,
+                    next: docStrings.next,
+                  }}
+                />
+              )}
             </DocLayout>
           </>
         )}
         <LumenFooter
-          copyright="Kysera · MIT"
+          copyright={docStrings.footer.copyright}
           columns={[
-            { title: 'Learn', items: [
-              { label: 'Getting started', href: '/docs/getting-started' },
-              { label: 'Core concepts', href: '/docs/core-concepts/overview' },
-              { label: 'Examples', href: '/docs/examples/overview' },
-            ] },
-            { title: 'Reference', items: [
-              { label: 'API', href: '/docs/api/overview' },
-              { label: 'CLI', href: '/docs/cli/overview' },
-              { label: 'Plugins', href: '/docs/plugins/overview' },
-            ] },
-            { title: 'Project', items: [
-              { label: 'GitHub ↗', href: 'https://github.com/kysera-dev/kysera', external: true },
-              { label: 'Kysely ↗', href: 'https://kysely.dev', external: true },
-              { label: 'Markdown index', href: '/llms.txt' },
-              { label: 'Built with Lumen ↗', href: 'https://omnitron.dev/docs/lumen/overview', external: true },
-            ] },
+            {
+              title: docStrings.footer.learnTitle,
+              items: [
+                { label: docStrings.footer.gettingStarted, href: link('/docs/getting-started') },
+                { label: docStrings.footer.coreConcepts, href: link('/docs/core-concepts/overview') },
+                { label: docStrings.footer.examples, href: link('/docs/examples/overview') },
+              ],
+            },
+            {
+              title: docStrings.footer.referenceTitle,
+              items: [
+                { label: docStrings.footer.api, href: link('/docs/api/overview') },
+                { label: docStrings.footer.cli, href: link('/docs/cli/overview') },
+                { label: docStrings.footer.plugins, href: link('/docs/plugins/overview') },
+              ],
+            },
+            {
+              title: docStrings.footer.projectTitle,
+              items: [
+                { label: docStrings.footer.github, href: 'https://github.com/kysera-dev/kysera', external: true },
+                { label: docStrings.footer.kysely, href: 'https://kysely.dev', external: true },
+                { label: docStrings.footer.markdownIndex, href: '/llms.txt' },
+                {
+                  label: docStrings.footer.builtWithLumen,
+                  href: 'https://omnitron.dev/docs/lumen/overview',
+                  external: true,
+                },
+              ],
+            },
           ]}
         />
         <div id="kysera-interactive-root" />

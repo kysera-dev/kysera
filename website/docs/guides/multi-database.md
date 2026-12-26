@@ -1,5 +1,6 @@
 ---
 title: Multi-Database Configuration
+description: Configure and operate Kysera across PostgreSQL, MySQL, SQLite, and SQL Server dialects.
 ---
 
 # Multi-Database Configuration {#multi-database-configuration}

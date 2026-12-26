@@ -471,9 +471,10 @@ summary {
 .guides h3 { display: flex; justify-content: space-between; }
 .guides h3 span { color: var(--kysera-accent); font-weight: 400; }
 .guides a:hover h3, .patterns a:hover { color: var(--kysera-accent); text-decoration: underline; text-underline-offset: 4px; }
-@media (max-width: 1180px) {
-  .site-header { padding-inline: 24px; gap: 24px; }
-  .site-header .main-navigation { gap: 4px; }
+@media (max-width: 1220px) {
+  .site-header { padding-inline: 24px; gap: 18px; }
+  .site-header .main-navigation { gap: 2px; }
+  .site-header .main-navigation a { padding-inline: 6px; }
   .lumen-doc-layout { grid-template-columns: 238px minmax(0,1fr); }
   .lumen-doc-toc, .source-link { display: none !important; }
   .lumen-doc-main { padding-inline: 28px; }
@@ -492,8 +493,8 @@ summary {
   .patterns { grid-template-columns: minmax(0,1fr); }
 }
 @media (max-width: 640px) {
-  .site-header { padding-inline: 14px; gap: 4px; height: 64px; }
-  .header-actions { gap: 0; }
+  .site-header { padding-inline: 12px; gap: 4px; height: 64px; }
+  .header-actions { gap: 2px; }
   .search-trigger kbd { display: none; }
   .kysera-site .brand { gap: 6px; font-size: 20px; }
   .brand img { width: 26px; height: 26px; }
@@ -514,9 +515,39 @@ summary {
   .lumen-footer { padding: 32px 20px; }
   .lumen-footer-columns { gap: 14px; grid-template-columns: repeat(auto-fit,minmax(110px,1fr)); }
 }
-@media (max-width: 365px) {
-  .site-header .search-trigger { min-width: 40px; font-size: 0; padding: 6px; }
+@media (max-width: 520px) {
+  .site-header .search-trigger { min-width: 36px; font-size: 0; padding: 6px; }
   .search-trigger .MuiButton-startIcon { margin: 0; }
+}
+
+.static-locales {
+  max-width: 1440px;
+  margin: auto;
+  padding: 8px 48px;
+  border-bottom: 1px solid var(--kysera-border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 12px;
+  color: var(--kysera-muted);
+}
+.static-locales a {
+  padding-block: 4px;
+  text-decoration: none;
+}
+.static-locales a:hover {
+  color: var(--kysera-text);
+  text-decoration: underline;
+}
+.static-locales a[aria-current] {
+  color: var(--kysera-accent);
+  font-weight: 700;
+}
+@media (max-width: 960px) {
+  .static-locales { padding: 8px 24px; }
+}
+@media (max-width: 640px) {
+  .static-locales { padding: 8px 14px; gap: 2px 10px; }
 }
 
 /* Allow wrapped lines to shrink below the highlighter’s intrinsic width. */
