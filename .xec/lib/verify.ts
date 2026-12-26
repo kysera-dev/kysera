@@ -188,6 +188,9 @@ export function verificationEnvironment(source: NodeJS.ProcessEnv): Record<strin
     'NODE_ENV',
     'PNPM_HOME',
     'PLAYWRIGHT_BROWSERS_PATH',
+    // The build, the native route check and the test server share one snapshot.
+    'LUMEN_OUT_DIR',
+    'LUMEN_TEST_PORT',
     'VITEST_MAX_WORKERS'
   ]) {
     const value = source[name]

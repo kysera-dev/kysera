@@ -105,6 +105,9 @@ test('verification children never inherit the CI session or credentials', () => 
     PATH: '/bin',
     CI: 'true',
     PLAYWRIGHT_BROWSERS_PATH: '/browser-cache',
+    LUMEN_OUT_DIR: '/preview/isolated site',
+    LUMEN_TEST_PORT: '41837',
+    LUMEN_REGISTRY_TOKEN: 'protected',
     NPM_CONFIG_USERCONFIG: '/private/auth.ini',
     npm_config_userconfig: '/private/auth.ini',
     OMNITRON_REGISTRY_READ_PASSWORD: 'protected',
@@ -117,6 +120,8 @@ test('verification children never inherit the CI session or credentials', () => 
   })
   assert.equal(env['PATH'], '/bin')
   assert.equal(env['PLAYWRIGHT_BROWSERS_PATH'], '/browser-cache')
+  assert.equal(env['LUMEN_OUT_DIR'], '/preview/isolated site')
+  assert.equal(env['LUMEN_TEST_PORT'], '41837')
   assert.equal(env['NPM_CONFIG_USERCONFIG'], devNull)
   assert.equal(env['npm_config_userconfig'], devNull)
   assert.doesNotMatch(JSON.stringify(env), /private|protected/)

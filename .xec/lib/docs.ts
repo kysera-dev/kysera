@@ -1728,7 +1728,7 @@ function checkLocaleSidebars(
 }
 
 export function checkRoutes(signal?: AbortSignal): void {
-  const output = resolve(website, process.env['LUMEN_OUT_DIR'] ?? 'dist')
+  const output = resolve(website, process.env['LUMEN_OUT_DIR'] || 'dist')
   const baseline = readContract()
   const sidebars = JSON.parse(readFileSync(join(website, 'src/data/sidebars.json'), 'utf8')) as Record<
     string,
