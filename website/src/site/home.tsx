@@ -64,7 +64,7 @@ export function Home() {
     <main id="main-content" className="landing" tabIndex={-1}>
       <section className="hero">
         <div className="intro">
-          <Link className="release" href="/docs/introduction">Kysera {corePackage.version} <span>TypeScript · ESM</span></Link>
+          <Link className="release" href={`https://github.com/kysera-dev/kysera/releases/tag/v${corePackage.version}`}>Kysera {corePackage.version} <span>TypeScript · ESM</span></Link>
           <h1>Type-safe data access for <em>Kysely.</em></h1>
           <p>Build repositories and queries on the same executor. Apply soft delete and row-level security where the SQL takes shape.</p>
           <div className="hero-actions">

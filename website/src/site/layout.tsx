@@ -55,7 +55,7 @@ export function SiteLayout({ children, document: doc, documents, config }: Lumen
               <SearchTrigger />
             </PortalIslandHost>
             <PortalIslandHost islandId="theme" component="ThemeSelector" hydrate="load" props={{}}>
-              <ThemeSelector />
+              <ThemeSelector preview />
             </PortalIslandHost>
             <Button className="source-link" component="a" href="https://github.com/kysera-dev/kysera" target="_blank" rel="noopener noreferrer" size="small">
               GitHub ↗
@@ -157,6 +157,7 @@ export function SiteLayout({ children, document: doc, documents, config }: Lumen
               { label: 'GitHub ↗', href: 'https://github.com/kysera-dev/kysera', external: true },
               { label: 'Kysely ↗', href: 'https://kysely.dev', external: true },
               { label: 'Markdown index', href: '/llms.txt' },
+              { label: 'Built with Lumen ↗', href: 'https://omnitron.dev/docs/lumen/overview', external: true },
             ] },
           ]}
         />

@@ -138,6 +138,11 @@ summary {
   align-items: center;
   gap: 8px;
 }
+/* Prism sets the effective scheme before paint. The menu shows the saved preference. */
+:root[data-prism-color-scheme='dark'] [data-theme-icon='light'],
+:root:not([data-prism-color-scheme='dark']) [data-theme-icon='dark'] {
+  display: none;
+}
 .search-trigger kbd {
   font: 12px var(--kysera-mono);
   min-width: 21px;
@@ -376,19 +381,14 @@ summary {
 .lumen-footer a {
   text-decoration: none;
 }
+.lumen-footer a[href="https://omnitron.dev/docs/lumen/overview"] {
+  display: inline-block;
+  color: var(--kysera-accent);
+  font-weight: 550;
+  text-wrap: balance;
+}
 .lumen-footer a:hover {
   color: var(--kysera-accent);
-}
-.site-colophon {
-  max-width: 1400px;
-  margin: auto;
-  padding: 18px 48px;
-  display: flex;
-  justify-content: space-between;
-  border-top: 1px solid var(--kysera-border);
-  font: 9px var(--kysera-mono);
-  color: var(--kysera-muted);
-  gap: 20px;
 }
 .lumen-code-block,
 .example-code pre {
@@ -413,7 +413,13 @@ summary {
 .kysera-site .lumen-doc pre code { padding: 0; }
 .kysera-site .lumen-doc :not(pre) > code { font-size: .86em; }
 .lumen-footer { font-size: 13px; }
-.lumen-footer a:focus-visible, .lumen-footer a:hover { text-decoration: underline; }
+.lumen-footer a:focus-visible, .lumen-footer a[href="https://omnitron.dev/docs/lumen/overview"] {
+  display: inline-block;
+  color: var(--kysera-accent);
+  font-weight: 550;
+  text-wrap: balance;
+}
+.lumen-footer a:hover { text-decoration: underline; }
 .landing { max-width: 1344px; padding-inline: clamp(22px, 5vw, 68px); margin: auto; }
 .hero {
   display: grid; grid-template-columns: minmax(0, .93fr) minmax(0, 1.07fr);

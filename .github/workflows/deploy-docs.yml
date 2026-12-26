@@ -20,10 +20,26 @@ permissions:
   actions: read
 
 jobs:
+  # Pages only accepts deployments from main. Never execute tag code in this job.
+  dispatch:
+    if: >-
+      github.event_name == 'release' && github.event.action == 'published' &&
+      !github.event.release.draft && !github.event.release.prerelease &&
+      github.event.repository.default_branch == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: xec-sh/xec/.github/actions/docs-release@0407f9f33256a23b63869aad932167008d350b08
+        with:
+          dispatch: 'true'
+          workflow: deploy-docs.yml
+
   build:
     if: >-
-      (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main') &&
-      (github.event_name != 'release' || (!github.event.release.draft && !github.event.release.prerelease))
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
@@ -36,8 +52,8 @@ jobs:
 
       - name: Select published documentation
         id: release
-        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
-        uses: xec-sh/xec/.github/actions/docs-release@b94c854749679ba34e6cdeabfcf1a3d1dbde2b85
+        if: github.event_name == 'workflow_dispatch'
+        uses: xec-sh/xec/.github/actions/docs-release@0407f9f33256a23b63869aad932167008d350b08
         with:
           workflow: ci.yml
 
@@ -81,7 +97,7 @@ jobs:
     needs: build
     if: >-
       needs.build.outputs.proof != '' &&
-      (github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     concurrency:
       group: pages
       cancel-in-progress: false
@@ -100,7 +116,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Recheck the release after waiting for Pages
-        uses: xec-sh/xec/.github/actions/docs-release@b94c854749679ba34e6cdeabfcf1a3d1dbde2b85
+        uses: xec-sh/xec/.github/actions/docs-release@0407f9f33256a23b63869aad932167008d350b08
         with:
           workflow: ci.yml
           expected: ${{ needs.build.outputs.proof }}

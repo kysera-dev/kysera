@@ -25,26 +25,38 @@ export function SearchTrigger({ full = false }: { full?: boolean }) {
 export function SearchPage() {
   return <SearchTrigger full />;
 }
-export function ThemeSelector() {
+export function ThemeSelector({ preview = false }: { preview?: boolean }) {
   const { settings, setMode } = usePrismContext();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const mode = settings.mode;
+  const label = preview ? 'Color theme' : `Color theme: ${mode}`;
+  const menuId = React.useId();
   return (
     <>
-      <Tooltip title={`Color theme: ${mode}`}>
+      <Tooltip title={label}>
         <IconButton
-          aria-label={`Color theme: ${mode}`}
+          aria-label={label}
+          aria-disabled={preview || undefined}
+          tabIndex={preview ? -1 : 0}
+          aria-controls={anchor ? menuId : undefined}
           aria-haspopup="menu"
           aria-expanded={Boolean(anchor)}
           onClick={(event) => setAnchor(event.currentTarget)}
         >
-          <ThemeIcon mode={mode} />
+          <ThemeIcon />
         </IconButton>
       </Tooltip>
-      <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)}>
+      <Menu
+        anchorEl={anchor}
+        open={Boolean(anchor)}
+        onClose={() => setAnchor(null)}
+        slotProps={{ list: { id: menuId, 'aria-label': 'Color theme' } }}
+      >
         {(['system', 'light', 'dark'] as ThemeMode[]).map((value) => (
           <MenuItem
             key={value}
+            role="menuitemradio"
+            aria-checked={mode === value}
             selected={mode === value}
             onClick={() => {
               setMode(value);

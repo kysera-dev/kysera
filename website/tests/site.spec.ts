@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import corePackage from '../../packages/core/package.json' with { type: 'json' }
 
 test('keyboard and copy controls use the server-rendered example', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
@@ -42,6 +43,9 @@ test('SSR exposes working navigation, code and permalinks without JS', async ({ 
   const page = await browser.newPage({ baseURL, javaScriptEnabled: false })
   try {
     await page.goto('/')
+    const release = page.locator('a.release')
+    await expect(release).toContainText('Kysera ' + corePackage.version)
+    await expect(release).toHaveAttribute('href', 'https://github.com/kysera-dev/kysera/releases/tag/v' + corePackage.version)
     await expect(page.locator('.editor pre')).toContainText('softDeletePlugin')
     await page.getByRole('link', { name: 'API reference', exact: true }).click()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('API Reference')
@@ -63,19 +67,40 @@ test('SSR exposes working navigation, code and permalinks without JS', async ({ 
 })
 
 test('theme is persistent and system mode follows the OS', async ({ page }) => {
+  const icon = (scheme: string) => page.locator(`[data-theme-icon="${scheme}"]`);
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-prism-color-scheme', 'light');
+  await expect(icon('light')).toBeVisible();
   await page.getByRole('button', { name: 'Color theme: system' }).click();
-  await page.getByRole('menuitem', { name: 'Dark', exact: true }).click();
+  await expect(page.getByRole('menuitemradio', { name: 'System' })).toBeChecked();
+  await page.getByRole('menuitemradio', { name: 'Dark', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-prism-color-scheme', 'dark');
-  await page.reload();
+
+  // Let the inline Prism initializer run, but hold the client until the SSR preview is checked.
+  let resume!: () => void;
+  const paused = new Promise<void>(resolve => { resume = resolve; });
+  await page.route('**/assets/*.js', async route => { await paused; await route.continue(); });
+  try {
+    await page.reload({ waitUntil: 'commit' });
+    await expect(page.getByRole('button', { name: 'Color theme', exact: true })).toBeDisabled();
+    await expect(icon('dark')).toBeVisible();
+    await expect(icon('light')).toBeHidden();
+  } finally {
+    resume();
+    await page.unrouteAll({ behavior: 'wait' });
+  }
   await expect(page.locator('html')).toHaveAttribute('data-prism-color-scheme', 'dark');
   await page.getByRole('button', { name: 'Color theme: dark' }).click();
-  await page.getByRole('menuitem', { name: 'System', exact: true }).click();
+  await expect(page.getByRole('menuitemradio', { name: 'Dark' })).toBeChecked();
+  await expect(icon('dark')).toBeVisible();
+  await page.getByRole('menuitemradio', { name: 'System', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-prism-color-scheme', 'light');
+  await expect(icon('light')).toBeVisible();
   await page.emulateMedia({ colorScheme: 'dark' });
   await expect(page.locator('html')).toHaveAttribute('data-prism-color-scheme', 'dark');
+  await expect(icon('dark')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Color theme: system' })).toBeVisible();
 });
 
 test('search loads the generated local index and restores focus on Escape', async ({ page }) => {
@@ -133,4 +158,30 @@ test('Mermaid diagrams are visible and searchable locally', async ({ page }) => 
   await page.keyboard.press('/')
   await expect(page.getByRole('searchbox', { name: 'Search query' })).toBeVisible()
   expect(errors).toEqual([])
+})
+
+test('Lumen credit is accessible on the home page and manual without hydration', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ baseURL, javaScriptEnabled: false })
+  try {
+    for (const url of ['/', '/docs/getting-started']) {
+      await page.goto(url)
+      const link = page.getByRole('contentinfo').getByRole('link', { name: 'Built with Lumen' })
+      await expect(link).toHaveAttribute('href', 'https://omnitron.dev/docs/lumen/overview')
+      await expect(link).toHaveAttribute('target', '_blank')
+      await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+      for (const width of [320, 1440]) {
+        await page.setViewportSize({ width, height: 760 })
+        for (const colorScheme of ['dark', 'light'] as const) {
+          await page.emulateMedia({ colorScheme })
+          await link.scrollIntoViewIfNeeded()
+          await expect(link).toBeInViewport({ ratio: 1 })
+          await link.focus()
+          await expect(link).toBeFocused()
+          expect(await link.evaluate(el => el.closest('footer')!.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+        }
+      }
+    }
+  } finally {
+    await page.close()
+  }
 })
