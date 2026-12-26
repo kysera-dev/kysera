@@ -1,3 +1,4 @@
+import { field } from '../utils/policy-fixtures.js'
 import { describe, it, expect, beforeEach } from 'vitest'
 import { MutationGuard } from '../../src/transformer/mutation.js'
 import { PolicyRegistry } from '../../src/policy/registry.js'
@@ -23,11 +24,11 @@ describe('MutationGuard', () => {
       resources: {
         policies: [
           // Allow owners to do anything
-          allow('all', ctx => ctx.auth!.userId === ctx.row?.['owner_id']),
+          allow('all', ctx => ctx.auth!.userId === field(ctx.row, 'owner_id')),
           // Allow admins to do anything
           allow('all', ctx => ctx.auth!.roles.includes('admin')),
           // Deny deletion of published resources
-          deny('delete', ctx => ctx.row?.['status'] === 'published')
+          deny('delete', ctx => field(ctx.row, 'status') === 'published')
         ]
       }
     })
@@ -430,7 +431,7 @@ describe('MutationGuard', () => {
     it('should skip RLS when user role matches skipFor', async () => {
       const schema = defineRLSSchema<TestDB>({
         resources: {
-          policies: [allow('read', ctx => ctx.auth!.userId === ctx.row?.['owner_id'])],
+          policies: [allow('read', ctx => ctx.auth!.userId === field(ctx.row, 'owner_id'))],
           skipFor: ['admin'] // Skip RLS for admin role
         }
       })
@@ -457,7 +458,7 @@ describe('MutationGuard', () => {
     it('should not skip RLS when user role does not match skipFor', async () => {
       const schema = defineRLSSchema<TestDB>({
         resources: {
-          policies: [allow('read', ctx => ctx.auth!.userId === ctx.row?.['owner_id'])],
+          policies: [allow('read', ctx => ctx.auth!.userId === field(ctx.row, 'owner_id'))],
           skipFor: ['admin', 'superuser'] // Skip RLS for admin and superuser roles
         }
       })

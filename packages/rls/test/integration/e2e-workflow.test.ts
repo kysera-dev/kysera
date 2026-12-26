@@ -23,7 +23,6 @@ import {
   deny,
   filter,
   validate,
-  rlsContext,
   withRLSContext,
   PolicyRegistry,
   // type RLSContext,

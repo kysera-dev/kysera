@@ -8,6 +8,7 @@
  * and async activation conditions are rejected with RLSSchemaError.
  */
 
+import { createLogger, field } from '../utils/policy-fixtures.js'
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { rlsPlugin } from '../../src/plugin.js'
 import { defineRLSSchema, allow, deny, filter, validate } from '../../src/policy/index.js'
@@ -69,10 +70,6 @@ interface MockRepository {
   create?: (data: unknown) => Promise<unknown>
   update?: (id: unknown, data: unknown) => Promise<unknown>
   delete?: (id: unknown) => Promise<unknown>
-}
-
-function createLogger() {
-  return { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
 }
 
 const userCtx = () => createRLSContext({ auth: { userId: 1, roles: ['user'], tenantId: 't1' } })
@@ -446,7 +443,7 @@ describe('rlsPlugin activation: mutations', () => {
       }
     })
 
-    const makeRepo = (mockDelete: ReturnType<typeof vi.fn>): MockRepository => ({
+    const makeRepo = (mockDelete: NonNullable<MockRepository['delete']>): MockRepository => ({
       tableName: 'posts',
       executor: {} as Kysely<TestDB>,
       findById: vi.fn().mockResolvedValue({ id: 1, author_id: 1, tenant_id: 't1' }),
@@ -475,7 +472,7 @@ describe('rlsPlugin activation: mutations', () => {
       posts: {
         policies: [
           allow('create', () => true),
-          validate('create', ctx => ctx.data?.['tenant_id'] === 't1', {
+          validate('create', ctx => field(ctx.data, 'tenant_id') === 't1', {
             name: 'strict-tenant',
             condition: ctx => ctx.environment === 'production'
           })
@@ -483,7 +480,7 @@ describe('rlsPlugin activation: mutations', () => {
       }
     })
 
-    const makeRepo = (mockCreate: ReturnType<typeof vi.fn>): MockRepository => ({
+    const makeRepo = (mockCreate: NonNullable<MockRepository['create']>): MockRepository => ({
       tableName: 'posts',
       executor: {} as Kysely<TestDB>,
       create: mockCreate

@@ -8,8 +8,7 @@
  * @module @kysera/rls/errors
  */
 
-import { DatabaseError } from '@kysera/core'
-import type { ErrorCode } from '@kysera/core'
+import { DatabaseError, type ErrorCode } from '@kysera/core'
 
 // ============================================================================
 // RLS Error Codes
@@ -23,23 +22,23 @@ import type { ErrorCode } from '@kysera/core'
  */
 export const RLSErrorCodes = {
   /** RLS context is missing or not set */
-  RLS_CONTEXT_MISSING: 'RLS_CONTEXT_MISSING' as ErrorCode,
+  RLS_CONTEXT_MISSING: 'RLS_CONTEXT_MISSING',
   /** RLS policy violation occurred */
-  RLS_POLICY_VIOLATION: 'RLS_POLICY_VIOLATION' as ErrorCode,
+  RLS_POLICY_VIOLATION: 'RLS_POLICY_VIOLATION',
   /** RLS policy definition is invalid */
-  RLS_POLICY_INVALID: 'RLS_POLICY_INVALID' as ErrorCode,
+  RLS_POLICY_INVALID: 'RLS_POLICY_INVALID',
   /** RLS schema definition is invalid */
-  RLS_SCHEMA_INVALID: 'RLS_SCHEMA_INVALID' as ErrorCode,
+  RLS_SCHEMA_INVALID: 'RLS_SCHEMA_INVALID',
   /** RLS context validation failed */
-  RLS_CONTEXT_INVALID: 'RLS_CONTEXT_INVALID' as ErrorCode,
+  RLS_CONTEXT_INVALID: 'RLS_CONTEXT_INVALID',
   /** RLS policy evaluation threw an error */
-  RLS_POLICY_EVALUATION_ERROR: 'RLS_POLICY_EVALUATION_ERROR' as ErrorCode
+  RLS_POLICY_EVALUATION_ERROR: 'RLS_POLICY_EVALUATION_ERROR'
 } as const
 
 /**
- * Type for RLS error codes
+ * The constructor also accepts core error codes for compatibility.
  */
-export type RLSErrorCode = (typeof RLSErrorCodes)[keyof typeof RLSErrorCodes]
+export type RLSErrorCode = ErrorCode | (typeof RLSErrorCodes)[keyof typeof RLSErrorCodes]
 
 // ============================================================================
 // Base RLS Error
@@ -57,6 +56,8 @@ export type RLSErrorCode = (typeof RLSErrorCodes)[keyof typeof RLSErrorCodes]
  * ```
  */
 export class RLSError extends DatabaseError {
+  declare readonly code: RLSErrorCode
+
   /**
    * Creates a new RLS error
    *

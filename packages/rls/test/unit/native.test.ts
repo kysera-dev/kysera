@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
+import { field } from '../utils/policy-fixtures.js'
 import { PostgresRLSGenerator, syncContextToPostgres } from '../../src/native/postgres.js'
 import { RLSMigrationGenerator } from '../../src/native/migration.js'
-import { defineRLSSchema } from '../../src/policy/index.js'
+import { defineRLSSchema, filter } from '../../src/policy/index.js'
 import type { RLSSchema } from '../../src/policy/types.js'
 import { sql as _sql } from 'kysely'
 
@@ -200,13 +201,7 @@ describe('PostgresRLSGenerator', () => {
     it('should skip filter policies (they are ORM-only)', () => {
       const schema = defineRLSSchema<TestDB>({
         users: {
-          policies: [
-            {
-              type: 'filter',
-              operation: 'read',
-              condition: ctx => ({ tenant_id: ctx.auth!.tenantId })
-            }
-          ]
+          policies: [filter('read', ctx => ({ tenant_id: ctx.auth.tenantId }))]
         }
       })
 
@@ -225,7 +220,7 @@ describe('PostgresRLSGenerator', () => {
             {
               type: 'validate',
               operation: 'create',
-              condition: ctx => !!(ctx.data as any)?.name
+              condition: ctx => !!field(ctx.data, 'name')
             }
           ]
         }

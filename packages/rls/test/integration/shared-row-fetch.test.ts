@@ -11,6 +11,7 @@
  * hook on the underlying database, so raw-db fetches (which bypass plugin
  * interception) are counted too.
  */
+import { field } from '../utils/policy-fixtures.js'
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { Kysely, SqliteDialect, type Generated } from 'kysely'
 import Database from 'better-sqlite3'
@@ -46,8 +47,8 @@ const schema = defineRLSSchema<TestDB>({
       filter('read', ctx => ({ tenant_id: ctx.auth.tenantId as string })),
       allow('create', () => true),
       // Value-based policies force the pre-mutation row fetch in rls
-      allow('update', ctx => ctx.row?.['owner_id'] === ctx.auth.userId),
-      allow('delete', ctx => ctx.row?.['owner_id'] === ctx.auth.userId)
+      allow('update', ctx => field(ctx.row, 'owner_id') === ctx.auth.userId),
+      allow('delete', ctx => field(ctx.row, 'owner_id') === ctx.auth.userId)
     ]
   }
 })

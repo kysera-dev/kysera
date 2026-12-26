@@ -151,7 +151,7 @@ describe('RLS mutation enforcement (DAL/executor path)', () => {
     // Exact auditor repro: tenant-1 user, isSystem:false.
     const { withPluginMetadata } = await import('@kysera/executor')
     const executor = await createExecutor(db, [rlsPlugin({ schema })])
-    const escaped = withPluginMetadata(executor, { skipRLS: true })
+    const escaped = withPluginMetadata<TestDB>(executor, { skipRLS: true })
 
     await rlsContext.runAsync(tenantCtx('t1'), async () => {
       const rows = await escaped.selectFrom('posts').selectAll().execute()

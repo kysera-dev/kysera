@@ -32,12 +32,6 @@ import { MutationGuard } from '../../src/transformer/mutation.js'
 
 // Import new features
 import {
-  createReBAcRegistry,
-  createReBAcTransformer,
-  shopOrgMembershipPath,
-  allowRelation
-} from '../../src/rebac/index.js'
-import {
   createFieldAccessRegistry,
   createFieldAccessProcessor,
   ownerOnly,
@@ -60,7 +54,9 @@ import {
 } from '../../src/policy/builder.js'
 import {
   createResolverManager,
-  createResolver
+  createResolver,
+  type BaseResolverContext,
+  type ResolvedData
 } from '../../src/resolvers/index.js'
 
 import {
@@ -364,7 +360,8 @@ describe.skipIf(!isPostgresAvailable)(
         return query.execute()
       })
 
-      expect(result.every(p => p.is_public === true)).toBe(true)
+      expect(result.length).toBeGreaterThan(0)
+      for (const post of result) expect(post.is_public).toBe(true)
     })
   })
 
@@ -650,35 +647,35 @@ describe.skipIf(!isPostgresAvailable)(
         organizationName: string
       }
 
-      // In a real app, this would query the database
       const orgResolver = createResolver<OrgData>({
         name: 'organization',
         resolve: async ctx => {
-          // Simulate database lookup
           const user = await db
             .selectFrom('users')
-            .select(['id', 'tenant_id'])
-            .where('id', '=', Number(ctx.auth!.userId))
-            .executeTakeFirst()
+            .select('tenant_id')
+            .where('id', '=', Number(ctx.auth.userId))
+            .executeTakeFirstOrThrow()
 
           return {
-            organizationId: user?.tenant_id ?? 0,
-            organizationName: `Org ${user?.tenant_id ?? 0}`
+            resolvedAt: new Date(),
+            organizationId: user.tenant_id,
+            organizationName: `Org ${user.tenant_id}`
           }
         }
       })
 
       manager.register(orgResolver)
 
-      const users = await db.selectFrom('users').selectAll().execute()
-      const userCtx: RLSContext = {
-        auth: { userId: String(users[0]!.id), roles: ['user'], isSystem: false }
+      const user = await db.selectFrom('users').select(['id', 'tenant_id']).executeTakeFirstOrThrow()
+      const userCtx: BaseResolverContext = {
+        auth: { userId: String(user.id), roles: ['user'], isSystem: false },
+        timestamp: new Date()
       }
 
       const result = await manager.resolveOne<OrgData>('organization', userCtx)
 
-      expect(result).toBeDefined()
-      expect(result!.organizationId).toBe(users[0]!.tenant_id)
+      expect(result?.resolvedAt).toBeInstanceOf(Date)
+      expect(result?.organizationId).toBe(user.tenant_id)
     })
 
     it('should cache resolved data', async ctx => {
@@ -692,27 +689,25 @@ describe.skipIf(!isPostgresAvailable)(
 
       const countingResolver = createResolver({
         name: 'counter',
-        cacheable: true,
-        ttl: 5000,
-        cacheKey: ctx => `user:${ctx.auth!.userId}`,
+        cacheTtl: 5,
+        cacheKey: ctx => `user:${ctx.auth.userId}`,
         resolve: async () => {
           resolveCount++
-          return { count: resolveCount }
+          return { resolvedAt: new Date(), count: resolveCount }
         }
       })
 
       manager.register(countingResolver)
 
-      const userCtx: RLSContext = {
-        auth: { userId: '1', roles: ['user'], isSystem: false }
+      const userCtx: BaseResolverContext = {
+        auth: { userId: '1', roles: ['user'], isSystem: false },
+        timestamp: new Date()
       }
 
-      // First resolve
-      await manager.resolveOne('counter', userCtx)
+      const first = await manager.resolveOne('counter', userCtx)
+      expect(first).toMatchObject({ count: 1 })
+      expect(await manager.resolveOne('counter', userCtx)).toEqual(first)
       expect(resolveCount).toBe(1)
-
-      // Note: Without a real cache implementation, each call resolves fresh
-      // This test demonstrates the pattern - production would use Redis/Memcached
     })
   })
 
@@ -744,7 +739,10 @@ describe.skipIf(!isPostgresAvailable)(
         posts: {
           policies: [
             filter('read', ctx => ({ tenant_id: ctx.auth!.tenantId })),
-            allow('update', ctx => Number(ctx.auth!.userId) === ctx.row?.user_id)
+            allow('update', ({ auth, row }) =>
+              typeof row === 'object' && row !== null && 'user_id' in row &&
+              Number(auth?.userId) === row.user_id
+            )
           ]
         }
       })

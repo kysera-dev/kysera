@@ -5,6 +5,7 @@
  */
 
 import { describe, it, expect } from 'vitest'
+import { field } from '../utils/policy-fixtures.js'
 import {
   definePolicy,
   defineFilterPolicy,
@@ -23,11 +24,25 @@ import {
   // type ReusablePolicy
 } from '../../src/composition/index.js'
 import { allow, deny, filter } from '../../src/policy/builder.js'
-import type { PolicyEvaluationContext } from '../../src/policy/types.js'
+import type {
+  FilterCondition,
+  Operation,
+  PolicyCondition,
+  PolicyDefinition,
+  PolicyEvaluationContext
+} from '../../src/policy/types.js'
 
 // ============================================================================
 // Helper Functions
 // ============================================================================
+
+function evaluate(
+  policy: PolicyDefinition<Operation, PolicyCondition | FilterCondition> | undefined,
+  ctx: PolicyEvaluationContext
+) {
+  if (typeof policy?.condition !== 'function') throw new Error('Expected a callable policy condition')
+  return policy.condition(ctx)
+}
 
 function createCtx(overrides: Partial<PolicyEvaluationContext> = {}): PolicyEvaluationContext {
   return {
@@ -101,7 +116,7 @@ describe('Core Policy Builders', () => {
   describe('defineAllowPolicy', () => {
     it('should create an allow-based policy', () => {
       const policy = defineAllowPolicy('ownerAccess', 'read', ctx =>
-        ctx.auth!.userId === (ctx.row as Record<string, unknown>)?.['owner_id']
+        ctx.auth!.userId === field(ctx.row, 'owner_id')
       )
 
       expect(policy.name).toBe('ownerAccess')
@@ -129,11 +144,11 @@ describe('Core Policy Builders', () => {
 
     it('should support conditional deny', () => {
       const policy = defineDenyPolicy('noDeletePublished', 'delete', ctx =>
-        (ctx.row as Record<string, unknown>)?.['status'] === 'published'
+        field(ctx.row, 'status') === 'published'
       )
 
       const ctx = createCtx({ row: { status: 'published' } })
-      expect(policy.policies[0]?.condition?.(ctx)).toBe(true)
+      expect(evaluate(policy.policies[0], ctx)).toBe(true)
     })
 
     it('should have default priority of 100', () => {
@@ -146,7 +161,7 @@ describe('Core Policy Builders', () => {
   describe('defineValidatePolicy', () => {
     it('should create a validation policy', () => {
       const policy = defineValidatePolicy('validateCreate', 'create', ctx =>
-        (ctx.data as Record<string, unknown>)?.['name'] !== undefined
+        field(ctx.data, 'name') !== undefined
       )
 
       expect(policy.name).toBe('validateCreate')
@@ -168,14 +183,14 @@ describe('Core Policy Builders', () => {
       const policy = defineCombinedPolicy('combined', {
         filter: ctx => ({ tenant_id: ctx.auth!.tenantId }),
         allow: {
-          read: ctx => ctx.auth!.userId === (ctx.row as Record<string, unknown>)?.['owner_id']
+          read: ctx => ctx.auth!.userId === field(ctx.row, 'owner_id')
         },
         deny: {
-          delete: ctx => (ctx.row as Record<string, unknown>)?.['status'] === 'protected'
+          delete: ctx => field(ctx.row, 'status') === 'protected'
         },
         validate: {
-          create: ctx => (ctx.data as Record<string, unknown>)?.['name'] !== undefined,
-          update: ctx => (ctx.data as Record<string, unknown>)?.['id'] === undefined
+          create: ctx => field(ctx.data, 'name') !== undefined,
+          update: ctx => field(ctx.data, 'id') === undefined
         }
       })
 
@@ -219,8 +234,7 @@ describe('Common Policy Patterns', () => {
 
       expect(filterPolicy).toBeDefined()
       const ctx = createCtx()
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const condition = (filterPolicy?.condition as any)(ctx)
+      const condition = evaluate(filterPolicy, ctx)
       expect(condition).toEqual({ tenant_id: 'tenant-1' })
     })
 
@@ -229,8 +243,7 @@ describe('Common Policy Patterns', () => {
       const filterPolicy = policy.policies.find(p => p.type === 'filter')
 
       const ctx = createCtx()
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const condition = (filterPolicy?.condition as any)(ctx)
+      const condition = evaluate(filterPolicy, ctx)
       expect(condition).toEqual({ organization_id: 'tenant-1' })
     })
 
@@ -254,10 +267,10 @@ describe('Common Policy Patterns', () => {
       expect(validateCreate).toBeDefined()
 
       const validCtx = createCtx({ data: { tenant_id: 'tenant-1' } })
-      expect(validateCreate?.condition?.(validCtx)).toBe(true)
+      expect(evaluate(validateCreate, validCtx)).toBe(true)
 
       const invalidCtx = createCtx({ data: { tenant_id: 'other-tenant' } })
-      expect(validateCreate?.condition?.(invalidCtx)).toBe(false)
+      expect(evaluate(validateCreate, invalidCtx)).toBe(false)
     })
   })
 
@@ -274,10 +287,10 @@ describe('Common Policy Patterns', () => {
       const allowPolicy = policy.policies.find(p => p.type === 'allow')
 
       const ownerCtx = createCtx({ row: { owner_id: '123' } })
-      expect(allowPolicy?.condition?.(ownerCtx)).toBe(true)
+      expect(evaluate(allowPolicy, ownerCtx)).toBe(true)
 
       const nonOwnerCtx = createCtx({ row: { owner_id: '456' } })
-      expect(allowPolicy?.condition?.(nonOwnerCtx)).toBe(false)
+      expect(evaluate(allowPolicy, nonOwnerCtx)).toBe(false)
     })
 
     it('should support custom owner column', () => {
@@ -285,7 +298,7 @@ describe('Common Policy Patterns', () => {
       const allowPolicy = policy.policies.find(p => p.type === 'allow')
 
       const ownerCtx = createCtx({ row: { user_id: '123' } })
-      expect(allowPolicy?.condition?.(ownerCtx)).toBe(true)
+      expect(evaluate(allowPolicy, ownerCtx)).toBe(true)
     })
 
     it('should restrict operations when canDelete is false', () => {
@@ -311,8 +324,7 @@ describe('Common Policy Patterns', () => {
       const filterPolicy = policy.policies.find(p => p.type === 'filter')
 
       const ctx = createCtx()
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const condition = (filterPolicy?.condition as any)(ctx)
+      const condition = evaluate(filterPolicy, ctx)
       expect(condition).toEqual({ deleted_at: null })
     })
 
@@ -328,8 +340,7 @@ describe('Common Policy Patterns', () => {
       const filterPolicy = policy.policies.find(p => p.type === 'filter')
 
       const ctx = createCtx()
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const condition = (filterPolicy?.condition as any)(ctx)
+      const condition = evaluate(filterPolicy, ctx)
       expect(condition).toEqual({ is_deleted: null })
     })
 
@@ -367,10 +378,10 @@ describe('Common Policy Patterns', () => {
       const allowPolicy = policy.policies.find(p => p.type === 'allow')
 
       const publishedCtx = createCtx({ row: { status: 'published' } })
-      expect(allowPolicy?.condition?.(publishedCtx)).toBe(true)
+      expect(evaluate(allowPolicy, publishedCtx)).toBe(true)
 
       const draftCtx = createCtx({ row: { status: 'draft' } })
-      expect(allowPolicy?.condition?.(draftCtx)).toBe(false)
+      expect(evaluate(allowPolicy, draftCtx)).toBe(false)
     })
 
     it('should restrict updates to editable statuses', () => {
@@ -380,10 +391,10 @@ describe('Common Policy Patterns', () => {
       const denyPolicy = policy.policies.find(p => p.type === 'deny' && p.operation === 'update')
 
       const draftCtx = createCtx({ row: { status: 'draft' } })
-      expect(denyPolicy?.condition?.(draftCtx)).toBe(false) // not denied
+      expect(evaluate(denyPolicy, draftCtx)).toBe(false) // not denied
 
       const publishedCtx = createCtx({ row: { status: 'published' } })
-      expect(denyPolicy?.condition?.(publishedCtx)).toBe(true) // denied
+      expect(evaluate(denyPolicy, publishedCtx)).toBe(true) // denied
     })
   })
 
@@ -407,10 +418,10 @@ describe('Common Policy Patterns', () => {
           isSystem: false
         }
       })
-      expect(allowPolicy?.condition?.(adminCtx)).toBe(true)
+      expect(evaluate(allowPolicy, adminCtx)).toBe(true)
 
       const userCtx = createCtx()
-      expect(allowPolicy?.condition?.(userCtx)).toBe(false)
+      expect(evaluate(allowPolicy, userCtx)).toBe(false)
     })
 
     it('should apply to all operations', () => {
@@ -517,8 +528,7 @@ describe('Policy Composition Functions', () => {
       // Check that the filter was replaced
       const statusFilter = overridden.policies.find(p => p.name === 'status-filter')
       const ctx = createCtx()
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      expect((statusFilter?.condition as any)(ctx)).toEqual({ status: 'published' })
+      expect(evaluate(statusFilter, ctx)).toEqual({ status: 'published' })
     })
 
     it('should keep non-overridden policies intact', () => {
@@ -536,7 +546,7 @@ describe('Policy Composition Functions', () => {
 
       const readAllow = overridden.policies.find(p => p.name === 'read-allow')
       expect(readAllow).toBeDefined()
-      expect(readAllow?.condition?.(createCtx())).toBe(true)
+      expect(evaluate(readAllow, createCtx())).toBe(true)
     })
   })
 })

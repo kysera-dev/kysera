@@ -29,6 +29,15 @@ interface PermissionsData extends ResolvedData {
   isAdmin: boolean
 }
 
+function organization(userId: string | number): OrgData {
+  return {
+    resolvedAt: new Date(),
+    organizationId: `org-${userId}`,
+    organizationName: 'Test Org',
+    memberRole: 'admin'
+  }
+}
+
 // ============================================================================
 // InMemoryCacheProvider Tests
 // ============================================================================
@@ -97,11 +106,7 @@ describe('ResolverManager', () => {
     it('should register a resolver', () => {
       const resolver: ContextResolver<OrgData> = {
         name: 'organization',
-        resolve: async () => ({
-          organizationId: 'org-1',
-          organizationName: 'Test Org',
-          memberRole: 'admin'
-        })
+        resolve: async () => organization(1)
       }
 
       manager.register(resolver)
@@ -111,17 +116,14 @@ describe('ResolverManager', () => {
     it('should support resolver dependencies', () => {
       const orgResolver: ContextResolver<OrgData> = {
         name: 'organization',
-        resolve: async () => ({
-          organizationId: 'org-1',
-          organizationName: 'Test Org',
-          memberRole: 'admin'
-        })
+        resolve: async () => organization(1)
       }
 
       const permResolver: ContextResolver<PermissionsData> = {
         name: 'permissions',
         dependsOn: ['organization'],
         resolve: async () => ({
+          resolvedAt: new Date(),
           permissions: ['read', 'write'],
           isAdmin: true
         })
@@ -137,11 +139,7 @@ describe('ResolverManager', () => {
     it('should throw on duplicate registration', () => {
       const resolver: ContextResolver<OrgData> = {
         name: 'organization',
-        resolve: async () => ({
-          organizationId: 'org-1',
-          organizationName: 'Test Org',
-          memberRole: 'admin'
-        })
+        resolve: async () => organization(1)
       }
 
       manager.register(resolver)
@@ -154,16 +152,13 @@ describe('ResolverManager', () => {
     it('should resolve all registered resolvers', async () => {
       const resolver: ContextResolver<OrgData> = {
         name: 'organization',
-        resolve: async ctx => ({
-          organizationId: `org-${ctx.auth!.userId}`,
-          organizationName: 'Test Org',
-          memberRole: 'admin'
-        })
+        resolve: async ctx => organization(ctx.auth.userId)
       }
 
-      manager.register(resolver)
+      const orgManager = createResolverManager<OrgData>()
+      orgManager.register(resolver)
 
-      const result = await manager.resolve({
+      const result = await orgManager.resolve({
         auth: { userId: '123', roles: [] },
         timestamp: new Date()
       })
@@ -177,11 +172,7 @@ describe('ResolverManager', () => {
     it('should resolve a single resolver', async () => {
       const resolver: ContextResolver<OrgData> = {
         name: 'organization',
-        resolve: async ctx => ({
-          organizationId: `org-${ctx.auth!.userId}`,
-          organizationName: 'Test Org',
-          memberRole: 'admin'
-        })
+        resolve: async ctx => organization(ctx.auth.userId)
       }
 
       manager.register(resolver)
@@ -209,11 +200,11 @@ describe('ResolverManager', () => {
     it('should return all registered resolver names', () => {
       manager.register({
         name: 'org',
-        resolve: async () => ({ id: '1' })
+        resolve: async () => ({ resolvedAt: new Date(), id: '1' })
       })
       manager.register({
         name: 'perm',
-        resolve: async () => ({ perms: [] })
+        resolve: async () => ({ resolvedAt: new Date(), perms: [] })
       })
 
       const names = manager.getResolverNames()
@@ -228,7 +219,7 @@ describe('ResolverManager', () => {
     it('should unregister a resolver', () => {
       manager.register({
         name: 'test',
-        resolve: async () => ({})
+        resolve: async () => ({ resolvedAt: new Date() })
       })
 
       expect(manager.hasResolver('test')).toBe(true)
@@ -255,11 +246,7 @@ describe('createResolver', () => {
   it('should create a resolver with defaults', () => {
     const resolver = createResolver<OrgData>({
       name: 'organization',
-      resolve: async ctx => ({
-        organizationId: `org-${ctx.auth!.userId}`,
-        organizationName: 'Test Org',
-        memberRole: 'admin'
-      })
+      resolve: async ctx => organization(ctx.auth.userId)
     })
 
     expect(resolver.name).toBe('organization')
@@ -269,21 +256,15 @@ describe('createResolver', () => {
   it('should create a resolver with custom options', () => {
     const resolver = createResolver<OrgData>({
       name: 'organization',
-      resolve: async ctx => ({
-        organizationId: `org-${ctx.auth!.userId}`,
-        organizationName: 'Test Org',
-        memberRole: 'admin'
-      }),
-      cacheable: true,
-      ttl: 5000,
+      resolve: async ctx => organization(ctx.auth.userId),
+      cacheTtl: 5,
       dependsOn: ['tenant'],
-      cacheKey: ctx => `org:${ctx.auth!.userId}`
+      cacheKey: ctx => `org:${ctx.auth.userId}`
     })
 
     expect(resolver.name).toBe('organization')
-    expect((resolver as any).cacheable).toBe(true)
-    expect((resolver as any).ttl).toBe(5000)
+    expect(resolver.cacheTtl).toBe(5)
     expect(resolver.dependsOn).toEqual(['tenant'])
-    expect(resolver.cacheKey).toBeDefined()
+    expect(resolver.cacheKey?.({ auth: { userId: '123', roles: [] }, timestamp: new Date() })).toBe('org:123')
   })
 })

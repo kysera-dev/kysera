@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { field } from '../utils/policy-fixtures.js'
 import {
   allow,
   deny,
@@ -29,7 +30,7 @@ interface TestDB {
 describe('Policy Builders', () => {
   describe('allow()', () => {
     it('should create allow policy', () => {
-      const policy = allow('read', ctx => ctx.auth!.userId === ctx.row?.id)
+      const policy = allow('read', ctx => ctx.auth!.userId === field(ctx.row, 'id'))
 
       expect(policy.type).toBe('allow')
       expect(policy.operation).toBe('read')
@@ -75,7 +76,7 @@ describe('Policy Builders', () => {
 
   describe('deny()', () => {
     it('should create deny policy', () => {
-      const policy = deny('delete', ctx => ctx.row?.status === 'published')
+      const policy = deny('delete', ctx => field(ctx.row, 'status') === 'published')
 
       expect(policy.type).toBe('deny')
       expect(policy.operation).toBe('delete')
@@ -103,8 +104,8 @@ describe('Policy Builders', () => {
 
   describe('filter()', () => {
     it('should create filter policy with function', () => {
-      const policy = filter('read', _ctx => ({
-        tenant_id: ctx.auth!.tenantId
+      const policy = filter('read', ctx => ({
+        tenant_id: ctx.auth.tenantId
       }))
 
       expect(policy.type).toBe('filter')
@@ -133,7 +134,7 @@ describe('Policy Builders', () => {
 
   describe('validate()', () => {
     it('should create validate policy', () => {
-      const policy = validate('create', ctx => (ctx.data as any)?.tenant_id === ctx.auth!.tenantId)
+      const policy = validate('create', ctx => field(ctx.data, 'tenant_id') === ctx.auth!.tenantId)
 
       expect(policy.type).toBe('validate')
     })
@@ -277,8 +278,8 @@ describe('defineRLSSchema', () => {
       }
     })
 
-    expect(schema.users?.policies[0].hints?.cacheable).toBe(true)
-    expect(schema.users?.policies[0].hints?.async).toBe(true)
+    expect(schema.users?.policies[0]?.hints?.cacheable).toBe(true)
+    expect(schema.users?.policies[0]?.hints?.async).toBe(true)
   })
 })
 
@@ -386,8 +387,8 @@ describe('PolicyRegistry', () => {
     const schema = defineRLSSchema<TestDB>({
       users: {
         policies: [
-          allow('read', ctx => ctx.auth!.userId === ctx.row?.id),
-          deny('delete', ctx => ctx.row?.role === 'admin')
+          allow('read', ctx => ctx.auth!.userId === field(ctx.row, 'id')),
+          deny('delete', ctx => field(ctx.row, 'role') === 'admin')
         ]
       }
     })
@@ -437,14 +438,20 @@ describe('PolicyRegistry', () => {
   it('should get filter policies', () => {
     const schema = defineRLSSchema<TestDB>({
       resources: {
-        policies: [filter('read', _ctx => ({ tenant_id: ctx.auth!.tenantId }))]
+        policies: [filter('read', ctx => ({ tenant_id: ctx.auth.tenantId }))]
       }
     })
 
     const registry = new PolicyRegistry<TestDB>(schema)
     const filters = registry.getFilters('resources')
 
-    expect(filters.length).toBe(1)
+    expect(filters).toHaveLength(1)
+    const conditions = filters[0]?.getConditions({
+      auth: { userId: 1, roles: [], tenantId: 't1' },
+      operation: 'read',
+      table: 'resources'
+    })
+    expect(conditions).toEqual({ tenant_id: 't1' })
   })
 
   it('should sort policies by priority', () => {
@@ -461,22 +468,21 @@ describe('PolicyRegistry', () => {
     const registry = new PolicyRegistry<TestDB>(schema)
     const allows = registry.getAllows('users', 'read')
 
-    expect(allows[0].priority).toBe(100)
-    expect(allows[1].priority).toBe(50)
-    expect(allows[2].priority).toBe(10)
+    expect(allows.map(policy => policy.priority)).toEqual([100, 50, 10])
   })
 
   it('should evaluate compiled policies', async () => {
     const schema = defineRLSSchema<TestDB>({
       users: {
-        policies: [allow('read', ctx => ctx.auth!.userId === ctx.row?.id)]
+        policies: [allow('read', ctx => ctx.auth!.userId === field(ctx.row, 'id'))]
       }
     })
 
     const registry = new PolicyRegistry<TestDB>(schema)
-    const allows = registry.getAllows('users', 'read')
+    const [allowed] = registry.getAllows('users', 'read')
+    if (!allowed) throw new Error('Expected a compiled read policy for users')
 
-    const result = await allows[0].evaluate({
+    const result = await allowed.evaluate({
       auth: { userId: 1, roles: [] },
       row: { id: 1, name: 'Test', tenant_id: 't1', role: 'user' },
       table: 'users',
@@ -485,7 +491,7 @@ describe('PolicyRegistry', () => {
 
     expect(result).toBe(true)
 
-    const resultFalse = await allows[0].evaluate({
+    const resultFalse = await allowed.evaluate({
       auth: { userId: 2, roles: [] },
       row: { id: 1, name: 'Test', tenant_id: 't1', role: 'user' },
       table: 'users',
@@ -582,7 +588,7 @@ describe('PolicyRegistry', () => {
   it('should support validate policies', () => {
     const schema = defineRLSSchema<TestDB>({
       users: {
-        policies: [validate('create', ctx => !!(ctx.data as any)?.name)]
+        policies: [validate('create', ctx => !!field(ctx.data, 'name'))]
       }
     })
 

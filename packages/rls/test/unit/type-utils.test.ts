@@ -185,14 +185,14 @@ describe('Type Utils', () => {
       const executorWithRawDb = Object.assign(db, {
         __rawDb: db
       })
-      expect(hasRawDb(executorWithRawDb)).toBe(true)
+      expect(hasRawDb<TestDB>(executorWithRawDb)).toBe(true)
     })
 
     it('should return false for executor with undefined __rawDb', () => {
       const executorWithUndefinedRawDb = Object.assign({} as Kysely<TestDB>, {
         __rawDb: undefined
       })
-      expect(hasRawDb(executorWithUndefinedRawDb)).toBe(false)
+      expect(hasRawDb<TestDB>(executorWithUndefinedRawDb)).toBe(false)
     })
   })
 
@@ -224,7 +224,7 @@ describe('Type Utils', () => {
         { __rawDb: rawDb }
       )
 
-      const result = getRawDbSafe(executorWithRawDb)
+      const result = getRawDbSafe<TestDB>(executorWithRawDb)
       expect(result).toBe(rawDb)
     })
   })

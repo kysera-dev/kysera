@@ -1,3 +1,4 @@
+import { field } from '../utils/policy-fixtures.js'
 import { describe, it, expect, beforeEach } from 'vitest'
 import { MutationGuard } from '../../src/transformer/mutation.js'
 import { PolicyRegistry } from '../../src/policy/registry.js'
@@ -22,7 +23,7 @@ describe('RLS Performance', () => {
       resources: {
         policies: [
           // Simple tenant-based filtering
-          allow('read', ctx => ctx.auth!.tenantId === ctx.row?.['tenant_id']),
+          allow('read', ctx => ctx.auth!.tenantId === field(ctx.row, 'tenant_id')),
           // Allow admins to read all
           allow('all', ctx => ctx.auth!.roles.includes('admin'))
         ]

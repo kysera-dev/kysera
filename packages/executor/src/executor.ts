@@ -386,8 +386,11 @@ function buildContext(
   cteNames?: ReadonlySet<string>
 ): QueryBuilderContext | undefined {
   const parsed = parseTableReference(expression)
-  // A qualified reference still names a physical table even if a CTE shadows it.
-  if (parsed.schema === undefined && cteNames?.has(parsed.table)) return undefined
+  // Only an unqualified read can refer to the CTE. A write still targets
+  // the physical table and must keep its mutation filters.
+  if (operation === 'select' && parsed.schema === undefined && cteNames?.has(parsed.table)) {
+    return undefined
+  }
   const schema = parsed.schema ?? currentSchema
 
   return {

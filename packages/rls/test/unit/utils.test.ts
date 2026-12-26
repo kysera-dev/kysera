@@ -169,7 +169,7 @@ describe('Utils', () => {
     })
 
     it('should deep merge nested objects', () => {
-      const target = { a: 1, nested: { x: 1, y: 2 } }
+      const target: { a: number; nested: Record<string, number> } = { a: 1, nested: { x: 1, y: 2 } }
       const source = { nested: { y: 3, z: 4 } }
       const result = deepMerge(target, source)
 
@@ -177,7 +177,7 @@ describe('Utils', () => {
     })
 
     it('should not modify original objects', () => {
-      const target = { a: 1, nested: { x: 1 } }
+      const target: { a: number; nested: Record<string, number> } = { a: 1, nested: { x: 1 } }
       const source = { nested: { y: 2 } }
       const result = deepMerge(target, source)
 
@@ -195,15 +195,15 @@ describe('Utils', () => {
     })
 
     it('should handle null values in source', () => {
-      const target = { a: 1, b: { x: 1 } }
-      const source = { b: null as unknown as { x: number } }
+      const target: { a: number; b: { x: number } | null } = { a: 1, b: { x: 1 } }
+      const source = { b: null }
       const result = deepMerge(target, source)
 
       expect(result.b).toBeNull()
     })
 
     it('should ignore undefined values in source', () => {
-      const target = { a: 1, b: 2 }
+      const target: { a: number; b: number | undefined } = { a: 1, b: 2 }
       const source = { b: undefined }
       const result = deepMerge(target, source)
 
@@ -219,7 +219,7 @@ describe('Utils', () => {
     })
 
     it('should deeply merge multiple levels', () => {
-      const target = {
+      const target: { level1: { level2: { level3: Record<string, number> } } } = {
         level1: {
           level2: {
             level3: { a: 1, b: 2 }

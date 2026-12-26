@@ -399,6 +399,7 @@ describe('AuditLogger', () => {
         request: {
           requestId: 'req-123',
           ipAddress: '192.168.1.1',
+          timestamp: new Date(),
           userAgent: 'test-agent'
         }
       })

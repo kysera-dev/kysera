@@ -4,6 +4,7 @@
  * Tests for unit testing policies without database.
  */
 
+import { field } from '../utils/policy-fixtures.js'
 import { describe, it, expect, beforeEach } from 'vitest'
 import {
   PolicyTester,
@@ -48,7 +49,7 @@ const testSchema = defineRLSSchema<TestDB>({
         name: 'admin-read',
         priority: 50
       }),
-      allow('update', ctx => ctx.auth!.userId === ctx.row?.['id'], {
+      allow('update', ctx => ctx.auth!.userId === field(ctx.row, 'id'), {
         name: 'self-update'
       }),
       deny('delete', () => true, {
@@ -63,17 +64,17 @@ const testSchema = defineRLSSchema<TestDB>({
         name: 'tenant-filter',
         priority: 100
       }),
-      allow('all', ctx => ctx.auth!.userId === (ctx.row as Record<string, unknown>)?.['owner_id'], {
+      allow('all', ctx => ctx.auth!.userId === field(ctx.row, 'owner_id'), {
         name: 'owner-access',
         priority: 50
       }),
       validate('create', ctx => {
-        const data = ctx.data as Record<string, unknown> | undefined
-        return data?.['title'] !== undefined && data?.['title'] !== ''
+        const title = field(ctx.data, 'title')
+        return title !== undefined && title !== ''
       }, {
         name: 'title-required'
       }),
-      deny('delete', ctx => (ctx.row as Record<string, unknown>)?.['status'] === 'published', {
+      deny('delete', ctx => field(ctx.row, 'status') === 'published', {
         name: 'no-delete-published',
         priority: 150
       })
@@ -129,7 +130,7 @@ describe('Test Helper Functions', () => {
     })
 
     it('should allow partial rows', () => {
-      const row = createTestRow<TestDB['posts']>({ id: 1 })
+      const row = createTestRow<Partial<TestDB['posts']>>({ id: 1 })
 
       expect(row['id']).toBe(1)
       expect(row.title).toBeUndefined()
@@ -208,7 +209,7 @@ describe('PolicyTester', () => {
           tenantId: 'tenant-1',
           roles: ['admin']
         }),
-        row: createTestRow<TestDB['users']>({ id: 123 })
+        row: createTestRow<Partial<TestDB['users']>>({ id: 123 })
       }
 
       const result = await tester.evaluate('users', 'read', context)
@@ -223,7 +224,7 @@ describe('PolicyTester', () => {
           userId: '123',
           tenantId: 'tenant-1'
         }),
-        row: createTestRow<TestDB['users']>({ id: 123 })
+        row: createTestRow<Partial<TestDB['users']>>({ id: 123 })
       }
 
       const result = await tester.evaluate('users', 'delete', context)
@@ -239,7 +240,7 @@ describe('PolicyTester', () => {
           userId: 456, // Match owner_id as number
           tenantId: 'tenant-1'
         }),
-        row: createTestRow<TestDB['posts']>({ id: 1, owner_id: 456 })
+        row: createTestRow<Partial<TestDB['posts']>>({ id: 1, owner_id: 456 })
       }
 
       const result = await tester.evaluate('posts', 'update', context)
@@ -255,7 +256,7 @@ describe('PolicyTester', () => {
           userId: 789, // Different from owner_id
           tenantId: 'tenant-1'
         }),
-        row: createTestRow<TestDB['posts']>({ id: 1, owner_id: 456 })
+        row: createTestRow<Partial<TestDB['posts']>>({ id: 1, owner_id: 456 })
       }
 
       const result = await tester.evaluate('posts', 'update', context)
@@ -329,7 +330,7 @@ describe('PolicyTester', () => {
           tenantId: 'tenant-1',
           isSystem: true
         }),
-        row: createTestRow<TestDB['users']>({ id: 999 })
+        row: createTestRow<Partial<TestDB['users']>>({ id: 999 })
       }
 
       const readResult = await tester.evaluate('users', 'read', systemContext)

@@ -670,12 +670,8 @@ export async function getAvailableDatabaseTypes(): Promise<DatabaseType[]> {
  */
 export function skipIfUnavailable(type: DatabaseType) {
   return async () => {
-    if (type === 'sqlite') return
-
-    const available = await isDatabaseAvailable(type)
-    if (!available) {
-      console.warn(`Skipping ${type} tests - database not available`)
-      return 'Database not available'
-    }
+    if (type === 'sqlite' || await isDatabaseAvailable(type)) return undefined
+    console.warn(`Skipping ${type} tests - database not available`)
+    return 'Database not available'
   }
 }

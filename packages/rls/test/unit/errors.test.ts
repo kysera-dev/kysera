@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, expectTypeOf } from 'vitest'
 import {
   RLSError,
   RLSContextError,
@@ -68,6 +68,12 @@ describe('RLSError', () => {
     expect(() => {
       throw new RLSError('Test error', RLSErrorCodes.RLS_CONTEXT_MISSING)
     }).toThrow(RLSError)
+  })
+
+  it('preserves literal RLS codes and accepts existing core codes', () => {
+    expectTypeOf(RLSErrorCodes.RLS_CONTEXT_MISSING).toEqualTypeOf<'RLS_CONTEXT_MISSING'>()
+    const failure = new RLSError('Query failed', 'DB_QUERY_FAILED')
+    expect(failure.code).toBe('DB_QUERY_FAILED')
   })
 
   it('should preserve error code type', () => {

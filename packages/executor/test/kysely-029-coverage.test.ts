@@ -182,6 +182,34 @@ describe('kysely 0.29 API coverage', () => {
       expect(rows).toEqual([{ name: 'alice' }])
     })
 
+    it('still filters physical write targets shadowed by a CTE', async () => {
+      const writes: string[] = []
+      const protectDeleted: Plugin = {
+        name: 'protect-deleted',
+        version: '1',
+        interceptQuery(qb, context) {
+          if (context.operation !== 'update' && context.operation !== 'delete') return qb
+          writes.push(context.operation)
+          return (qb as unknown as AnySelect).where('deleted_at', 'is', null) as typeof qb
+        }
+      }
+      const executor = await createExecutor(db, [protectDeleted])
+      await executor
+        .with(cte => cte('users').materialized(), qc => qc.selectFrom('posts').select('id'))
+        .updateTable('users')
+        .set({ name: 'changed' })
+        .execute()
+      expect(await db.selectFrom('users').select('name').orderBy('id').execute()).toEqual([
+        { name: 'changed' }, { name: 'bob' }
+      ])
+      await executor
+        .with('users', qc => qc.selectFrom('posts').select('id'))
+        .deleteFrom('users')
+        .execute()
+      expect(await db.selectFrom('users').select('name').execute()).toEqual([{ name: 'bob' }])
+      expect(writes).toEqual(['update', 'delete'])
+    })
+
     it('with(name, callback) applies plugins inside the CTE body', async () => {
       const executor = await createExecutor(db, [softDeleteLike()])
       const rows = await executor

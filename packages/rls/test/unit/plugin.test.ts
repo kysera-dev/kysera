@@ -1,3 +1,4 @@
+import { createLogger, field } from '../utils/policy-fixtures.js'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { rlsPlugin } from '../../src/plugin.js'
 import { defineRLSSchema, allow, deny, filter } from '../../src/policy/index.js'
@@ -83,17 +84,17 @@ describe('rlsPlugin', () => {
           // Filter by tenant
           filter('read', ctx => ({ tenant_id: ctx.auth!.tenantId })),
           // Allow authors to do anything
-          allow('all', ctx => ctx.auth!.userId === ctx.row?.['author_id']),
+          allow('all', ctx => ctx.auth!.userId === field(ctx.row, 'author_id')),
           // Allow admins to do anything
           allow('all', ctx => ctx.auth!.roles.includes('admin')),
           // Deny deletion of published posts
-          deny('delete', ctx => ctx.row?.['status'] === 'published')
+          deny('delete', ctx => field(ctx.row, 'status') === 'published')
         ]
       },
       comments: {
         policies: [
           allow('all', ctx => ctx.auth!.roles.includes('moderator')),
-          allow('all', ctx => ctx.auth!.userId === ctx.row?.['author_id'])
+          allow('all', ctx => ctx.auth!.userId === field(ctx.row, 'author_id'))
         ]
       }
     })
@@ -120,12 +121,7 @@ describe('rlsPlugin', () => {
     })
 
     it('should accept all valid options', () => {
-      const logger = {
-        info: vi.fn(),
-        warn: vi.fn(),
-        error: vi.fn(),
-        debug: vi.fn()
-      }
+      const logger = createLogger()
 
       const onViolation = vi.fn()
 
@@ -153,12 +149,7 @@ describe('rlsPlugin', () => {
     })
 
     it('should log initialization when logger is provided', async () => {
-      const logger = {
-        info: vi.fn(),
-        warn: vi.fn(),
-        error: vi.fn(),
-        debug: vi.fn()
-      }
+      const logger = createLogger()
 
       const plugin = rlsPlugin({
         schema,
@@ -400,12 +391,7 @@ describe('rlsPlugin', () => {
     })
 
     it('should log debug messages when logger is provided', async () => {
-      const logger = {
-        info: vi.fn(),
-        warn: vi.fn(),
-        error: vi.fn(),
-        debug: vi.fn()
-      }
+      const logger = createLogger()
 
       const pluginWithLogger = rlsPlugin({
         schema,
@@ -684,12 +670,7 @@ describe('rlsPlugin', () => {
     })
 
     it('should respect auditDecisions option', async () => {
-      const logger = {
-        info: vi.fn(),
-        warn: vi.fn(),
-        error: vi.fn(),
-        debug: vi.fn()
-      }
+      const logger = createLogger()
 
       const plugin = rlsPlugin({
         schema,
@@ -767,12 +748,7 @@ describe('rlsPlugin', () => {
     })
 
     it('should use provided logger', async () => {
-      const logger = {
-        info: vi.fn(),
-        warn: vi.fn(),
-        error: vi.fn(),
-        debug: vi.fn()
-      }
+      const logger = createLogger()
 
       const plugin = rlsPlugin({
         schema,
@@ -795,12 +771,7 @@ describe('rlsPlugin', () => {
     })
 
     it('should handle audit decisions for create operations', async () => {
-      const logger = {
-        info: vi.fn(),
-        warn: vi.fn(),
-        error: vi.fn(),
-        debug: vi.fn()
-      }
+      const logger = createLogger()
 
       const plugin = rlsPlugin({
         schema,
@@ -837,12 +808,7 @@ describe('rlsPlugin', () => {
     })
 
     it('should handle audit decisions for failed operations', async () => {
-      const logger = {
-        info: vi.fn(),
-        warn: vi.fn(),
-        error: vi.fn(),
-        debug: vi.fn()
-      }
+      const logger = createLogger()
 
       const plugin = rlsPlugin({
         schema,
@@ -1009,12 +975,7 @@ describe('rlsPlugin', () => {
     let mockExecutor: Kysely<TestDB>
 
     beforeEach(async () => {
-      const logger = {
-        info: vi.fn(),
-        warn: vi.fn(),
-        error: vi.fn(),
-        debug: vi.fn()
-      }
+      const logger = createLogger()
 
       plugin = rlsPlugin({ schema, logger })
       mockExecutor = {} as Kysely<TestDB>
@@ -1022,12 +983,7 @@ describe('rlsPlugin', () => {
     })
 
     it('should handle errors in query transformation', async () => {
-      const logger = {
-        info: vi.fn(),
-        warn: vi.fn(),
-        error: vi.fn(),
-        debug: vi.fn()
-      }
+      const logger = createLogger()
 
       // Schema with invalid filter that throws
       const badSchema = defineRLSSchema<TestDB>({

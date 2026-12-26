@@ -13,6 +13,7 @@
  * bulkUpdate/bulkDelete (one raw batched SELECT through the per-operation
  * row cache), bounded by maxBulkRowChecks.
  */
+import { field } from '../utils/policy-fixtures.js'
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { Kysely, SqliteDialect, type Generated } from 'kysely'
 import Database from 'better-sqlite3'
@@ -46,11 +47,11 @@ const schema = defineRLSSchema<TestDB>({
     policies: [
       filter('read', ctx => ({ tenant_id: ctx.auth.tenantId as string })),
       allow('create', () => true),
-      validate('create', ctx => ctx.data?.['tenant_id'] === ctx.auth.tenantId),
+      validate('create', ctx => field(ctx.data, 'tenant_id') === ctx.auth.tenantId),
       // Value-based: only the owner may update/delete a row. Not expressible
       // as a filter for this test's purposes — must be evaluated per row.
-      allow('update', ctx => ctx.row?.['owner_id'] === ctx.auth.userId),
-      allow('delete', ctx => ctx.row?.['owner_id'] === ctx.auth.userId)
+      allow('update', ctx => field(ctx.row, 'owner_id') === ctx.auth.userId),
+      allow('delete', ctx => field(ctx.row, 'owner_id') === ctx.auth.userId)
     ]
   }
 })
@@ -87,7 +88,7 @@ async function createDb(): Promise<Kysely<TestDB>> {
   return db
 }
 
-function createRepo(db: Kysely<TestDB>, orm: Awaited<ReturnType<typeof createORM<TestDB>>>): BulkRepo {
+function createRepo(orm: Awaited<ReturnType<typeof createORM<TestDB>>>): BulkRepo {
   return orm.createRepository(executor =>
     createRepositoryFactory(executor).create({
       tableName: 'posts',
@@ -104,7 +105,7 @@ describe('bulk mutations under value-based policies (P1.4)', () => {
   beforeEach(async () => {
     db = await createDb()
     const orm = await createORM(db, [rlsPlugin({ schema })])
-    repo = createRepo(db, orm)
+    repo = createRepo(orm)
   })
 
   afterEach(async () => {
@@ -197,7 +198,7 @@ describe('bulk mutations under value-based policies (P1.4)', () => {
 
   it('batches beyond maxBulkRowChecks throw RLSPolicyEvaluationError, not silence', async () => {
     const orm = await createORM(db, [rlsPlugin({ schema, maxBulkRowChecks: 2 })])
-    const bounded = createRepo(db, orm)
+    const bounded = createRepo(orm)
 
     await rlsContext.runAsync(userCtx(1), async () => {
       const error = await bounded
@@ -247,7 +248,7 @@ describe('bulk mutations under value-based policies (P1.4)', () => {
       }
     })
     const orm = await createORM(filterDb, [rlsPlugin({ schema: filterOnlySchema })])
-    const filterRepo = createRepo(filterDb, orm)
+    const filterRepo = createRepo(orm)
 
     try {
       await rlsContext.runAsync(userCtx(1), async () => {

@@ -486,6 +486,7 @@ describe('Real-World Scenarios', () => {
           if (!maintenanceWindow) return false
 
           const now = ctx.timestamp
+          if (!now) throw new Error('Maintenance policy requires a timestamp')
           const start = new Date(maintenanceWindow.start)
           const end = new Date(maintenanceWindow.end)
 
