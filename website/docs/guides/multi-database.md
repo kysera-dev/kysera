@@ -1,12 +1,12 @@
 ---
-sidebar_position: 5
+title: Multi-Database Configuration
 ---
 
-# Multi-Database Configuration
+# Multi-Database Configuration {#multi-database-configuration}
 
 Kysera supports multiple database systems through Kysely's dialect system. This guide covers how to configure and work with PostgreSQL, MySQL, SQLite, and MSSQL.
 
-## Overview
+## Overview {#overview}
 
 Choose the dialect, driver and table types together. Query builders share an API across dialects. Each database still determines which SQL clauses it accepts and how its driver represents values.
 
@@ -15,9 +15,9 @@ Choose the dialect, driver and table types together. Query builders share an API
 - **SQLite** commonly stores flags as integers and timestamps as text. Check your SQLite version for `RETURNING` support.
 - **SQL Server** supports `OUTPUT` and requires ordering for `OFFSET/FETCH`. Use the Kysely query builder for writes that need `OUTPUT`. The repository does not generate this clause.
 
-## Database Connection Setup
+## Database Connection Setup {#database-connection-setup}
 
-### PostgreSQL
+### PostgreSQL {#postgresql}
 
 ```typescript
 import { Kysely, PostgresDialect } from 'kysely'
@@ -65,7 +65,7 @@ const pool = new Pool({
 })
 ```
 
-### MySQL
+### MySQL {#mysql}
 
 ```typescript
 import { Kysely, MysqlDialect } from 'kysely'
@@ -102,7 +102,7 @@ const pool = createPool({
 })
 ```
 
-### SQLite
+### SQLite {#sqlite}
 
 ```typescript
 import { Kysely, SqliteDialect } from 'kysely'
@@ -148,7 +148,7 @@ const database = new SQLite('mydb.sqlite', {
 })
 ```
 
-### MSSQL
+### MSSQL {#mssql}
 
 ```typescript
 import { Kysely, MssqlDialect } from 'kysely'
@@ -192,9 +192,9 @@ const db = new Kysely<Database>({
 pnpm add kysely@^0.29.10 tedious@^20.6.0 tarn@^3.1.2
 ```
 
-## Dialect-Specific Considerations
+## Dialect-Specific Considerations {#dialect-specific-considerations}
 
-### Boolean Handling
+### Boolean Handling {#boolean-handling}
 
 Kysely's table definitions describe what the driver returns. A TypeScript annotation alone cannot convert an integer to a boolean. For example, PostgreSQL generally returns booleans while SQLite and MySQL `TINYINT(1)` columns commonly return numbers. Reject unexpected values at the mapping boundary.
 
@@ -206,7 +206,7 @@ function readFlag(value: unknown): boolean {
 }
 ```
 
-### Auto-Increment Columns
+### Auto-Increment Columns {#auto-increment-columns}
 
 Each database has different syntax for auto-incrementing primary keys:
 
@@ -252,7 +252,7 @@ CREATE TABLE users (
 );
 ```
 
-### Pagination
+### Pagination {#pagination}
 
 MSSQL requires `ORDER BY` for `OFFSET`/`FETCH` pagination:
 
@@ -278,7 +278,7 @@ const rows = await db
   .execute()
 ```
 
-### Foreign Key Constraints
+### Foreign Key Constraints {#foreign-key-constraints}
 
 **MSSQL limitation:** Cannot have multiple cascade paths to the same table.
 
@@ -302,7 +302,7 @@ CREATE TABLE orders (
 );
 ```
 
-### JSON Support
+### JSON Support {#json-support}
 
 Choose the expression for your database. These examples assume a `metadata` column with a JSON object. In Kysely's expression builder, pass JSON paths as values, since a plain string in the function argument list denotes a column reference.
 
@@ -320,7 +320,7 @@ SELECT json_extract(metadata, '$.age') AS age FROM users;
 SELECT JSON_VALUE(metadata, '$.age') AS age FROM users;
 ```
 
-### Date/Time Handling
+### Date/Time Handling {#datetime-handling}
 
 Choose a representation that matches your driver. For example, a PostgreSQL driver may return a JavaScript `Date`, while `better-sqlite3` expects supported SQLite binding types such as text or numbers. When storing UTC timestamps as text, write a consistent ISO format and parse it explicitly on read. SQL Server's `timestamp` is a row version. Use `datetime2` or `datetimeoffset` for time values.
 
@@ -330,7 +330,7 @@ const parsed = new Date(timestamp)
 if (Number.isNaN(parsed.getTime())) throw new Error('Invalid timestamp')
 ```
 
-## Dialect Utilities (@kysera/dialects)
+## Dialect Utilities (@kysera/dialects) {#dialect-utilities-kyseradialects}
 
 The `@kysera/dialects` package bundles dialect-specific operations behind a unified adapter interface, so multi-database code doesn't need per-database branches:
 
@@ -338,7 +338,7 @@ The `@kysera/dialects` package bundles dialect-specific operations behind a unif
 pnpm add @kysera/dialects
 ```
 
-### Adapters
+### Adapters {#adapters}
 
 `getAdapter(dialect)` returns a `DialectAdapter` with introspection helpers and dialect-aware formatting:
 
@@ -368,7 +368,7 @@ const schemas = await pg.getSchemas(db)
 await pg.dropSchema(db, 'tenant_123', { cascade: true })
 ```
 
-### Connection URLs
+### Connection URLs {#connection-urls}
 
 Parse and build connection URLs without per-dialect string handling:
 
@@ -382,7 +382,7 @@ const url = buildConnectionUrl('postgres', { host: 'localhost', database: 'mydb'
 getDefaultPort('mysql') // 3306
 ```
 
-### Error Matchers
+### Error Matchers {#error-matchers}
 
 Detect constraint violations without memorizing per-database error codes:
 
@@ -409,7 +409,7 @@ const isDeadlock = createErrorMatcher({ codes: ['40P01'], messages: ['deadlock']
 
 `isForeignKeyError` and `isNotNullError` follow the same `(error, dialect)` signature.
 
-### Tenant Schema Helpers
+### Tenant Schema Helpers {#tenant-schema-helpers}
 
 For schema-per-tenant architectures (PostgreSQL/MSSQL):
 
@@ -433,11 +433,11 @@ const tenantIds = extractTenantIds(allSchemas) // Tenant IDs without prefix
 
 All tenant helpers accept an optional `TenantSchemaConfig` to customize the `tenant_` prefix, e.g. `getTenantSchemaName('corp', { prefix: 'org_' })`.
 
-## Environment-Based Configuration
+## Environment-Based Configuration {#environment-based-configuration}
 
 Create a flexible database configuration that switches based on environment:
 
-```typescript
+```typescript example
 // db.ts
 import { Kysely, PostgresDialect, MysqlDialect, SqliteDialect, MssqlDialect, type Generated } from 'kysely'
 import { Pool } from 'pg'
@@ -546,7 +546,7 @@ DB_NAME=mydb
 DB_POOL_MAX=10
 ```
 
-## Cross-Database Repository Example
+## Cross-Database Repository Example {#cross-database-repository-example}
 
 This example uses the table from the migration below. It relies on database defaults for inserts and normalizes the driver's flag when reading a record. PostgreSQL uses a boolean parameter. MySQL and SQLite use `1` for the integer flag. For SQL Server, use the query builder directly when the operation needs `OUTPUT`.
 
@@ -574,13 +574,13 @@ const active = detectDialect(db) === 'postgres' ? true : 1
 const users = await userRepo.find({ where: { is_active: active }, orderBy: 'id' })
 ```
 
-## Testing Across Databases
+## Testing Across Databases {#testing-across-databases}
 
-### Test Configuration
+### Test Configuration {#test-configuration}
 
 Use a separate test database per dialect. Apply the migrations before opening a test transaction. In Vitest, access the database inside a test or after `beforeEach` completes. Reading a variable during suite registration captures its value before setup.
 
-### Test Example
+### Test Example {#test-example}
 
 Use [`testInTransaction`](/docs/api/testing) for isolated DML. This example assumes the test database has the `users` table from the migration below. The helper rolls back the test transaction.
 
@@ -600,7 +600,7 @@ test('inserts and reads a user', async () => {
 })
 ```
 
-### Docker Setup
+### Docker Setup {#docker-setup}
 
 Kysera's repository contains `docker-compose.test.yml` and `scripts/test-with-docker.ts`. Run the helper only on a test host with the required ports available and no unrelated databases listening there.
 
@@ -610,15 +610,15 @@ pnpm test:docker
 
 The helper uses `/usr/local/bin/docker` and the Compose project `kysera-test`. It checks PostgreSQL on port 5432 and MySQL on port 3306 before running `pnpm test:multi-db`. If Docker is unavailable, it invokes `pnpm test`. Verify the output to see which databases actually ran.
 
-### CI/CD Matrix Testing
+### CI/CD Matrix Testing {#cicd-matrix-testing}
 
 The repository's `.github/workflows/ci.yml` provisions disposable services, applies `scripts/postgres-init.sql` and `scripts/mysql-init.sql`, and runs multi-database suites serially. SQL Server has a separate experimental step. For an application workflow, keep the fixtures isolated and set `TEST_POSTGRES=true` or `TEST_MYSQL=true` only when its service is ready. Configure private registry access before the frozen install.
 
-## Migration Considerations
+## Migration Considerations {#migration-considerations}
 
 Use Kysera's migration system with database-specific SQL when needed:
 
-```typescript
+```typescript example
 import { Kysely, sql } from 'kysely'
 import { detectDialect } from '@kysera/core'
 
@@ -658,7 +658,7 @@ export async function down(db: Kysely<any>): Promise<void> {
 }
 ```
 
-## Best Practices
+## Best Practices {#best-practices}
 
 1. **Always use ORDER BY with pagination** - Required for MSSQL, good practice for all databases
 
@@ -680,14 +680,14 @@ export async function down(db: Kysely<any>): Promise<void> {
 
 10. **Date/time zones** - Store UTC timestamps, convert in application layer
 
-## Next Steps
+## Next Steps {#next-steps}
 
 - [Migrations Guide](/docs/guides/migrations) - Database schema versioning
 - [Repository Pattern](/docs/api/repository) - Type-safe repositories
 - [DAL Pattern](/docs/api/dal) - Functional data access
 - [Plugins](/docs/plugins/overview) - Cross-database features
 
-## Resources
+## Resources {#resources}
 
 - [Kysely Dialects Documentation](https://kysely.dev/docs/dialects)
 - [PostgreSQL Dialect](https://github.com/kysely-org/kysely/tree/master/src/dialect/postgres)

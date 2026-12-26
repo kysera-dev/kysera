@@ -30,9 +30,8 @@ import ts from 'typescript'
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const DOCS_DIR = join(ROOT, 'website', 'docs')
 const CACHE_DIR = join(ROOT, 'node_modules', '.cache', 'kysera-doc-snippets')
-// MDX form is canonical (docusaurus v3 rejects raw HTML comments);
-// the HTML form is still recognized so stray legacy markers fail loudly
-// in the census rather than silently un-skipping.
+// Lumen hides HTML comments. Count legacy MDX markers as well so moving a
+// snippet between documentation versions never silently changes the census.
 const SKIP_MARKERS = ['{/* doc-snippet: skip */}', '<!-- doc-snippet: skip -->']
 
 // ---------------------------------------------------------------------------

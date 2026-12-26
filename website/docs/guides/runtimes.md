@@ -1,14 +1,13 @@
 ---
-sidebar_position: 6
 title: Node.js, Bun, and Deno
 description: Running Kysera across JavaScript runtimes — what is guaranteed, what is tested, and per-runtime setup
 ---
 
-# Node.js, Bun, and Deno
+# Node.js, Bun, and Deno {#node-js-bun-and-deno}
 
 Kysera targets all three server-side JavaScript runtimes. This guide explains what "cross-runtime" concretely means for these packages, which parts are runtime-specific (drivers, mostly), and how to bootstrap each runtime.
 
-## What Cross-Runtime Means Here
+## What Cross-Runtime Means Here {#what-cross-runtime-means-here}
 
 - **ESM-only.** Every package ships `"type": "module"` with ESM exports exclusively — no CommonJS builds.
 - **Platform-neutral builds.** Packages are bundled as plain modern ESM with no Node-specific shims or CJS interop baked in; anything runtime-specific (Node built-ins, database drivers) stays external to the bundle.
@@ -20,7 +19,7 @@ Kysera targets all three server-side JavaScript runtimes. This guide explains wh
 
 The libraries declare **Node.js >= 22** and **Bun >= 1.0**. The CLI and the projects it generates require **Node.js >= 22.18.0**. Deno has no `engines` equivalent; recent Deno versions with `npm:` specifier support are assumed.
 
-### Tested vs. Expected to Work
+### Tested vs. Expected to Work {#tested-vs-expected-to-work}
 
 Being precise about guarantees:
 
@@ -34,7 +33,7 @@ Being precise about guarantees:
 
 - Database **drivers** are exercised by the automated suite on Node only. On Bun and Deno the drivers listed below are expected to work per their own runtime support, but are not part of this repository's automated matrix.
 
-## Environment Variables: `getEnv`
+## Environment Variables: `getEnv` {#environment-variables-getenv}
 
 `getEnv` from `@kysera/core` reads environment variables on any runtime — `process.env` on Node.js and Bun, `Deno.env.get()` on Deno — and returns `undefined` (rather than throwing) in browsers or when Deno runs without `--allow-env`:
 
@@ -47,7 +46,7 @@ if (!databaseUrl) {
 }
 ```
 
-## Drivers Are the Runtime-Specific Part
+## Drivers Are the Runtime-Specific Part {#drivers-are-the-runtime-specific-part}
 
 Kysera itself is dialect-agnostic; runtime constraints come from Kysely's dialects and their underlying drivers. Kysely 0.29 ships `PostgresDialect` (`pg`), `MysqlDialect` (`mysql2`), `SqliteDialect` (`better-sqlite3`-compatible handles), and `MssqlDialect` (`tedious` + `tarn`).
 
@@ -66,11 +65,11 @@ On Bun, prefer `better-sqlite3` for SQLite — it is the driver this repository'
 
 On Deno, avoid native addons: pick a network database (PostgreSQL via `npm:pg` is the straightforward path) instead of SQLite.
 
-## Per-Runtime Bootstrap
+## Per-Runtime Bootstrap {#per-runtime-bootstrap}
 
 The same Kysera code runs everywhere; only the driver import and connection setup differ.
 
-### Node.js (PostgreSQL)
+### Node.js (PostgreSQL) {#nodejs-postgresql}
 
 ```typescript
 import { Kysely, PostgresDialect } from 'kysely'
@@ -92,7 +91,7 @@ const executor = await createExecutor(db, [])
 const users = await executor.selectFrom('users').selectAll().execute()
 ```
 
-### Bun (SQLite via better-sqlite3)
+### Bun (SQLite via better-sqlite3) {#bun-sqlite-via-better-sqlite3}
 
 ```typescript
 import { Kysely, SqliteDialect } from 'kysely'
@@ -113,7 +112,7 @@ const users = await executor.selectFrom('users').selectAll().execute()
 
 Run with `bun run app.ts` — no build step needed; Bun executes TypeScript directly.
 
-### Deno (PostgreSQL via npm: specifiers)
+### Deno (PostgreSQL via npm: specifiers) {#deno-postgresql-via-npm-specifiers}
 
 ```typescript
 // app.ts — run with: deno run --allow-env --allow-net app.ts
@@ -143,7 +142,7 @@ Two Deno notes:
 - `getEnv` needs `--allow-env`; without it, it returns `undefined` instead of throwing.
 - Deno requires the `node:` prefix on built-in imports. Kysera's published builds already guarantee this — a post-build step restores the prefixes that the bundler strips — so `@kysera/core/cursor-crypto` and `@kysera/rls` load cleanly under Deno.
 
-## Related
+## Related {#related}
 
 - [Getting Started](/docs/getting-started)
 - [Multi-Database Configuration](/docs/guides/multi-database) — per-dialect connection setup in depth

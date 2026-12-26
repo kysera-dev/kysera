@@ -1,14 +1,13 @@
 ---
-sidebar_position: 5
 title: Multi-Tenancy with RLS
 description: Tenant isolation with the RLS plugin, schema-per-tenant scoping, and native PostgreSQL RLS
 ---
 
-# Multi-Tenancy with RLS
+# Multi-Tenancy with RLS {#multi-tenancy-with-rls}
 
 This guide walks through building a multi-tenant application with Kysera: choosing an isolation architecture, enforcing row-based isolation with `@kysera/rls`, scoping by schema with `@kysera/executor`, and optionally generating native PostgreSQL RLS policies.
 
-## Choosing an Architecture
+## Choosing an Architecture {#choosing-an-architecture}
 
 **Row-based isolation** — all tenants share the same tables; every tenant-owned row carries a `tenant_id` column, and the [RLS plugin](/docs/plugins/rls) injects `WHERE tenant_id = ...` into queries automatically. One schema, one migration path, one connection pool. This is the right default for SaaS with many small tenants.
 
@@ -16,7 +15,7 @@ This guide walks through building a multi-tenant application with Kysera: choosi
 
 The two compose: you can run row-based isolation inside a handful of shared schemas.
 
-## Row-Based Isolation, End to End
+## Row-Based Isolation, End to End {#row-based-isolation-end-to-end}
 
 The examples below use this schema:
 
@@ -33,7 +32,7 @@ interface Database {
 }
 ```
 
-### 1. Define Policies
+### 1. Define Policies {#1-define-policies}
 
 `defineRLSSchema` validates and returns a per-table policy map. Policies are created with the builder functions:
 
@@ -42,7 +41,7 @@ interface Database {
 - `deny(operation, condition?, options?)` — blocks access when the condition is true; runs before allows (default priority 100). With no condition, always denies.
 - `validate('create' | 'update' | 'all', condition, options?)` — checks mutation data before execution.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { defineRLSSchema, filter, allow, deny, validate } from '@kysera/rls'
 
@@ -72,7 +71,7 @@ const rlsSchema = defineRLSSchema<Database>({
 
 Per-table config also accepts `defaultDeny: true`, which flips the fallback: an operation is rejected unless an `allow` policy explicitly matches, instead of being permitted when no policy matches.
 
-### 2. Create the Executor
+### 2. Create the Executor {#2-create-the-executor}
 
 ```typescript
 import { createExecutor } from '@kysera/executor'
@@ -88,7 +87,7 @@ const executor = await createExecutor(db, [
 
 Useful `rlsPlugin` options (all optional except `schema`): `tables` / `excludeTables` to scope which tables the plugin touches, `bypassRoles` for roles that skip RLS on **all** tables, `auditDecisions: true` to log every policy decision, `onViolation` callback, and `primaryKeyColumn` (default `'id'`) for the row lookups the mutation guards perform.
 
-### 3. Establish Request-Scoped Context
+### 3. Establish Request-Scoped Context {#3-establish-request-scoped-context}
 
 The plugin reads tenant identity from an `AsyncLocalStorage`-backed context. Wrap each request in `rlsContext.run` / `rlsContext.runAsync` so every query inside the handler — through Repository, DAL, or the executor directly — is filtered without passing tenant IDs around:
 
@@ -120,7 +119,7 @@ const orders = await executor
 
 `createRLSContext` validates that `userId` is present and `roles` is an array. The auth object also accepts `organizationIds`, `permissions`, `attributes`, and `isSystem`.
 
-### 4. What Is Enforced Where (0.9)
+### 4. What Is Enforced Where (0.9) {#4-what-is-enforced-where-09}
 
 Since v0.9, filter policies are enforced at the **SQL level for UPDATE and DELETE as well as SELECT** — a mutation issued through any path (Repository, DAL, raw executor) cannot touch rows outside the caller's filter scope, because the same predicates are appended to the statement's WHERE clause.
 
@@ -133,7 +132,7 @@ await repo.withoutRLS(() => repo.findAll())   // run one operation as system
 await repo.canAccess('update', row)           // boolean pre-flight check
 ```
 
-### 5. System Jobs
+### 5. System Jobs {#5-system-jobs}
 
 Two distinct cases:
 
@@ -159,7 +158,7 @@ await rlsContext.runAsync(systemContext, async () => {
 
 `isSystem: true` bypasses all policies; it is context-bound and visible in audit logs, unlike a raw-connection escape hatch.
 
-### 6. Test Policies Without a Database
+### 6. Test Policies Without a Database {#6-test-policies-without-a-database}
 
 The testing utilities are exported from the main `@kysera/rls` entry point:
 
@@ -188,7 +187,7 @@ policyAssertions.assertFiltersInclude(filters, { tenant_id: 't1' })
 
 `PolicyTester` also offers `testPolicy(table, policyName, context)`, `listPolicies(table)`, and `getTables()`.
 
-## Schema-Per-Tenant
+## Schema-Per-Tenant {#schema-per-tenant}
 
 For schema-based isolation, scope queries with `withSchema` — the returned instance keeps full plugin interception — and use the built-in `schemaPlugin` from `@kysera/executor` to validate and default schemas centrally:
 
@@ -214,7 +213,7 @@ Notes:
 - `withSchema` proxies are cached per executor in an LRU cache capped at **100 schemas**; beyond that, the least recently used proxy is rebuilt on demand. Calling `withSchema` per request is cheap.
 - Migrations must run once per tenant schema — budget for that in your deploy pipeline.
 
-## Native PostgreSQL RLS
+## Native PostgreSQL RLS {#native-postgresql-rls}
 
 For defense in depth on PostgreSQL you can enforce policies in the database itself, so even connections that bypass the application (psql, BI tools) are constrained. The `@kysera/rls/native` subpath generates the DDL from the same schema object.
 
@@ -257,7 +256,7 @@ generator.generateDropStatements(nativeSchema) // teardown
 
 At runtime, mirror the application context into PostgreSQL session settings. `syncContextToPostgres` uses `set_config(..., true)`, which is **transaction-scoped** — call it at the start of each transaction (or request, when using a dedicated connection):
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { clearPostgresContext } from '@kysera/rls/native'
 
@@ -276,7 +275,7 @@ await db.transaction().execute(async trx => {
 await clearPostgresContext(db)
 ```
 
-## Pitfalls
+## Pitfalls {#pitfalls}
 
 :::warning
 
@@ -287,7 +286,7 @@ await clearPostgresContext(db)
 
 :::
 
-## Related
+## Related {#related}
 
 - [RLS Plugin](/docs/plugins/rls) — full plugin documentation
 - [@kysera/rls API Reference](/docs/api/rls)

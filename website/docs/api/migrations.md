@@ -1,20 +1,19 @@
 ---
-sidebar_position: 4
 title: '@kysera/migrations'
 description: Migration system API reference
 ---
 
-# @kysera/migrations
+# @kysera/migrations {#kysera-migrations}
 
 Lightweight, type-safe database migration system.
 
-## Installation
+## Installation {#installation}
 
 ```bash
 npm install @kysera/migrations kysely zod
 ```
 
-## Overview
+## Overview {#overview}
 
 **Dependencies:** @kysera/core
 **Peer Dependencies:** kysely >=0.29.0 and zod ^4.3.6 — both required
@@ -28,23 +27,23 @@ from the package root together with their Input/Output types and the
 schemas are also available via the `@kysera/migrations/schemas` subpath export
 for tooling that validates migration configuration.
 
-## History and integrity
+## History and integrity {#history-and-integrity}
 
 `createMigrationHistory(options)` configures the SQL journal. `MigrationHistory`,
 `MigrationHistoryOptions`, `MigrationRecord` and `MigrationInspection` describe
 the adapter and read-only integrity report. The runner exposes `inspect()`,
 `baseline(names)` and `adoptChecksums()` in addition to execution and status.
 `MigrationChecksumError` identifies changed applied content; `MigrationHookError`
-identifies a failed callback after commit. See the [execution and recovery contract](../guides/migrations.md#execution-and-recovery-contract)
+identifies a failed callback after commit. See the [execution and recovery contract](/docs/guides/migrations#execution-and-recovery-contract)
 for transaction guarantees, legacy journals and safe recovery.
 
-## Creating Migrations
+## Creating Migrations {#creating-migrations}
 
-### createMigration
+### createMigration {#createmigration}
 
 Create a simple migration.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function createMigration(
   name: string,
@@ -59,7 +58,7 @@ interface Migration {
 }
 ```
 
-### Example
+### Example {#example}
 
 ```typescript
 import { createMigration } from '@kysera/migrations'
@@ -86,11 +85,11 @@ const migrations = [
 ]
 ```
 
-### createMigrationWithMeta
+### createMigrationWithMeta {#createmigrationwithmeta}
 
 Create a migration with metadata.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function createMigrationWithMeta(
   name: string,
@@ -105,20 +104,20 @@ function createMigrationWithMeta(
 ): MigrationWithMeta
 ```
 
-### defineMigrations
+### defineMigrations {#definemigrations}
 
 Define multiple migrations concisely.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function defineMigrations(definitions: MigrationDefinitions): MigrationWithMeta[]
 
 type MigrationDefinitions = Record<string, MigrationDefinition>
 ```
 
-### Example
+### Example {#example-1}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 const migrations = defineMigrations({
   '001_create_users': {
@@ -139,27 +138,27 @@ const migrations = defineMigrations({
 })
 ```
 
-## Setup
+## Setup {#setup}
 
-### setupMigrations
+### setupMigrations {#setupmigrations}
 
 Create the `migrations` bookkeeping table (`name` primary key + `executed_at`).
 Idempotent — safe to run multiple times. The migration runner calls it
 automatically before its first database access, so calling it yourself is only
 needed for custom tooling.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 async function setupMigrations(db: Kysely<unknown>): Promise<void>
 ```
 
-## Migration Runner
+## Migration Runner {#migration-runner}
 
-### createMigrationRunner
+### createMigrationRunner {#createmigrationrunner}
 
 Create a migration runner.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function createMigrationRunner(
   db: Kysely<any>,
@@ -197,9 +196,9 @@ after waiting) succeed; `-1` (timeout after `lockTimeoutMs`) throws
 `MigrationLockError`; `-2` (canceled), `-3` (deadlock victim), and `-999`
 (invalid call) throw `DatabaseError` naming the code.
 
-### Runner Methods
+### Runner Methods {#runner-methods}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 class MigrationRunner {
   // Run all pending migrations
@@ -226,7 +225,7 @@ class MigrationRunner {
 }
 ```
 
-### MigrationResult
+### MigrationResult {#migrationresult}
 
 ```typescript
 interface MigrationResult {
@@ -238,7 +237,7 @@ interface MigrationResult {
 }
 ```
 
-### MigrationStatus
+### MigrationStatus {#migrationstatus}
 
 ```typescript
 interface MigrationStatus {
@@ -248,7 +247,7 @@ interface MigrationStatus {
 }
 ```
 
-### Example
+### Example {#example-2}
 
 ```typescript
 import { createMigrationRunner } from '@kysera/migrations'
@@ -272,11 +271,11 @@ await runner.down(1)
 await runner.reset()
 ```
 
-## One-Liner Functions
+## One-Liner Functions {#one-liner-functions}
 
-### runMigrations
+### runMigrations {#runmigrations}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 async function runMigrations(
   db: Kysely<any>,
@@ -285,9 +284,9 @@ async function runMigrations(
 ): Promise<MigrationResult>
 ```
 
-### rollbackMigrations
+### rollbackMigrations {#rollbackmigrations}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 async function rollbackMigrations(
   db: Kysely<any>,
@@ -297,9 +296,9 @@ async function rollbackMigrations(
 ): Promise<MigrationResult>
 ```
 
-### getMigrationStatus
+### getMigrationStatus {#getmigrationstatus}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 async function getMigrationStatus(
   db: Kysely<any>,
@@ -308,7 +307,7 @@ async function getMigrationStatus(
 ): Promise<MigrationStatus>
 ```
 
-### Example
+### Example {#example-3}
 
 ```typescript
 // Quick usage
@@ -317,7 +316,7 @@ await rollbackMigrations(db, migrations, 1)
 const status = await getMigrationStatus(db, migrations)
 ```
 
-## Dry Run
+## Dry Run {#dry-run}
 
 Preview migrations without executing:
 
@@ -326,9 +325,9 @@ const result = await runMigrations(db, migrations, { dryRun: true })
 console.log('Would execute:', result.executed)
 ```
 
-## Plugin System
+## Plugin System {#plugin-system}
 
-### MigrationPlugin
+### MigrationPlugin {#migrationplugin}
 
 ```typescript
 interface MigrationPlugin {
@@ -349,7 +348,7 @@ interface MigrationPlugin {
 }
 ```
 
-### Built-in Plugins
+### Built-in Plugins {#built-in-plugins}
 
 ```typescript
 // Logging plugin
@@ -359,12 +358,12 @@ const loggingPlugin = createLoggingPlugin(logger)
 const metricsPlugin = createMetricsPlugin()
 ```
 
-### createMigrationRunnerWithPlugins
+### createMigrationRunnerWithPlugins {#createmigrationrunnerwithplugins}
 
 Async factory that awaits each plugin's `onInit` hook and returns a
 `MigrationRunnerWithPlugins` instance.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 async function createMigrationRunnerWithPlugins<DB = unknown>(
   db: Kysely<DB>,
@@ -378,14 +377,14 @@ interface MigrationRunnerWithPluginsOptions<DB = unknown> extends MigrationRunne
 }
 ```
 
-### MigrationRunnerWithPlugins
+### MigrationRunnerWithPlugins {#migrationrunnerwithplugins}
 
 Subclass of `MigrationRunner` that overrides `up()` and `down()` to invoke the
 plugin lifecycle hooks (`beforeMigration`, `afterMigration`,
 `onMigrationError`) around each migration. All other runner methods are
 inherited unchanged.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 class MigrationRunnerWithPlugins<DB = unknown> extends MigrationRunner<DB> {
   constructor(db: Kysely<DB>, migrations: Migration<DB>[], options?: MigrationRunnerWithPluginsOptions<DB>)
@@ -395,7 +394,7 @@ class MigrationRunnerWithPlugins<DB = unknown> extends MigrationRunner<DB> {
 }
 ```
 
-### Usage
+### Usage {#usage}
 
 ```typescript
 import { createMigrationRunnerWithPlugins, createLoggingPlugin } from '@kysera/migrations'
@@ -407,7 +406,7 @@ const runner = await createMigrationRunnerWithPlugins(db, migrations, {
 runner.getPlugins() // => [loggingPlugin]
 ```
 
-## Error Handling
+## Error Handling {#error-handling}
 
 ```typescript
 import { MigrationError, MigrationLockError } from '@kysera/migrations'
@@ -427,7 +426,7 @@ try {
 }
 ```
 
-### Error Codes
+### Error Codes {#error-codes}
 
 `MigrationError.code` uses the unified codes from `@kysera/core`:
 
@@ -439,7 +438,7 @@ MigrationErrorCodes.DOWN_FAILED       // ErrorCodes.MIGRATION_DOWN_FAILED
 MigrationErrorCodes.VALIDATION_FAILED // ErrorCodes.MIGRATION_VALIDATION_FAILED
 ```
 
-### Core Errors
+### Core Errors {#core-errors}
 
 The package root re-exports `DatabaseError`, `NotFoundError`,
 `BadRequestError`, `silentLogger`, and the `KyseraLogger` type from
@@ -449,9 +448,9 @@ throws:
 - `BadRequestError` — invalid runner options or duplicate migration names
 - `NotFoundError` — `upTo(targetName)` names a migration that doesn't exist
 
-## Best Practices
+## Best Practices {#best-practices}
 
-### 1. Name Migrations Sequentially
+### 1. Name Migrations Sequentially {#1-name-migrations-sequentially}
 
 ```
 001_create_users.ts
@@ -459,7 +458,7 @@ throws:
 003_add_email_to_users.ts
 ```
 
-### 2. Always Include Down Migration
+### 2. Always Include Down Migration {#2-always-include-down-migration}
 
 ```typescript
 createMigration(
@@ -473,7 +472,7 @@ createMigration(
 )
 ```
 
-### 3. Use Dry Run First
+### 3. Use Dry Run First {#3-use-dry-run-first}
 
 ```typescript
 // Preview changes with dry run runner
@@ -485,7 +484,7 @@ const runner = createMigrationRunner(db, migrations)
 await runner.up()
 ```
 
-### 4. Test Migrations
+### 4. Test Migrations {#4-test-migrations}
 
 ```typescript
 it('should migrate up and down', async () => {

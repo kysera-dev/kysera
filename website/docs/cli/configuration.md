@@ -1,14 +1,13 @@
 ---
-sidebar_position: 8
 title: Configuration
 description: CLI configuration reference
 ---
 
-# Configuration
+# Configuration {#configuration}
 
 Kysera CLI configuration file reference.
 
-## Precedence
+## Precedence {#precedence}
 
 Settings resolve in this order — earlier sources win:
 
@@ -23,7 +22,7 @@ Two environment variables get special treatment:
 - **`DATABASE_URL`** overrides the connection from the config file. The dialect is taken from `database.dialect` when configured, otherwise detected from the URL (`postgres://`/`postgresql://`, `mysql://`/`mysql2://`, `sqlite://` or a `.db`/`.sqlite` suffix); if neither yields a dialect, the command fails with a configuration error.
 - **`KYSERA_CONFIG`** names the configuration file to load when `--config` is not given.
 
-## Configuration File
+## Configuration File {#configuration-file}
 
 The CLI searches the current directory and then each parent directory for the first matching file:
 
@@ -40,19 +39,19 @@ Pass `--config <path>` (or set `KYSERA_CONFIG`) to use a specific file instead. 
 
 Create `kysera.config.ts` in your project root with a plain default export:
 
-```typescript
+```typescript example
 export default {
   // Configuration options
 }
 ```
 
-:::note No imports needed
+:::note{title="No imports needed"}
 `@kysera/cli` is a binary-only package — it does not export a `defineConfig` helper (or anything else). Export a plain object; the CLI validates it against its configuration schema at load time, so mistakes are reported when a command runs.
 :::
 
-## Full Configuration
+## Full Configuration {#full-configuration}
 
-```typescript
+```typescript example
 export default {
   // Database connection
   database: {
@@ -138,13 +137,13 @@ export default {
 }
 ```
 
-## Database Configuration
+## Database Configuration {#database-configuration}
 
 `connection` is the primary form and accepts a connection string or an object. When `connection` is absent, PostgreSQL and MySQL also honor the structured fields (`host`, `port`, `database`, `user`, `password`, `ssl`) directly on `database`. If both are present, `connection` wins.
 
-### Connection String
+### Connection String {#connection-string}
 
-```typescript
+```typescript example
 export default {
   database: {
     dialect: 'postgres',
@@ -155,7 +154,7 @@ export default {
 
 Environment variables are interpolated with `${VAR}` or `$VAR` syntax:
 
-```typescript
+```typescript example
 export default {
   database: {
     dialect: 'postgres',
@@ -164,9 +163,9 @@ export default {
 }
 ```
 
-### Connection Object
+### Connection Object {#connection-object}
 
-```typescript
+```typescript example
 export default {
   database: {
     dialect: 'postgres',
@@ -182,9 +181,9 @@ export default {
 }
 ```
 
-### Structured Fields (PostgreSQL/MySQL)
+### Structured Fields (PostgreSQL/MySQL) {#structured-fields-postgresqlmysql}
 
-```typescript
+```typescript example
 export default {
   database: {
     dialect: 'postgres',
@@ -200,11 +199,11 @@ export default {
 }
 ```
 
-### PostgreSQL with Schema (Multi-Tenant)
+### PostgreSQL with Schema (Multi-Tenant) {#postgresql-with-schema-multi-tenant}
 
 For multi-tenant applications using schema-per-tenant pattern:
 
-```typescript
+```typescript example
 export default {
   database: {
     dialect: 'postgres',
@@ -214,7 +213,7 @@ export default {
 }
 ```
 
-:::tip Schema Override
+:::tip{title="Schema Override"}
 The `--schema` CLI option always takes precedence over the config file setting. This allows you to run operations on different schemas without modifying config:
 
 ```bash
@@ -226,9 +225,9 @@ kysera db tables --schema auth
 ```
 :::
 
-### MySQL
+### MySQL {#mysql}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 database: {
   dialect: 'mysql',
@@ -240,9 +239,9 @@ database: {
 }
 ```
 
-### SQLite
+### SQLite {#sqlite}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 database: {
   dialect: 'sqlite',
@@ -250,9 +249,9 @@ database: {
 }
 ```
 
-## Migrations Configuration
+## Migrations Configuration {#migrations-configuration}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 migrations: {
   directory: './migrations',        // Migration file location
@@ -274,9 +273,9 @@ migrations: {
 `kysera migrate create` writes to `./migrations` or the `--dir` flag — it does not currently read `migrations.directory` from the config. All other migrate commands honor the config.
 :::
 
-## Code Generation
+## Code Generation {#code-generation}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 generate: {
   repositories: './src/repositories', // Repository output directory
@@ -297,9 +296,9 @@ generate: {
 }
 ```
 
-## Testing Configuration
+## Testing Configuration {#testing-configuration}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 testing: {
   database: '${TEST_DATABASE_URL}', // Optional dedicated test database
@@ -313,13 +312,13 @@ testing: {
 }
 ```
 
-## Plugin Configuration
+## Plugin Configuration {#plugin-configuration}
 
 Plugin keys are `softDelete`, `timestamps`, `audit`, and `rls`.
 
-### Soft Delete
+### Soft Delete {#soft-delete}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 plugins: {
   softDelete: {
@@ -330,9 +329,9 @@ plugins: {
 }
 ```
 
-### Timestamps
+### Timestamps {#timestamps}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 plugins: {
   timestamps: {
@@ -344,9 +343,9 @@ plugins: {
 }
 ```
 
-### Audit
+### Audit {#audit}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 plugins: {
   audit: {
@@ -357,9 +356,9 @@ plugins: {
 }
 ```
 
-### Row-Level Security
+### Row-Level Security {#row-level-security}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 plugins: {
   rls: {
@@ -371,9 +370,9 @@ plugins: {
 }
 ```
 
-## Logging Configuration
+## Logging Configuration {#logging-configuration}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 logging: {
   level: 'info',    // debug | info | warn | error
@@ -390,9 +389,9 @@ logging: {
 }
 ```
 
-## Health Configuration
+## Health Configuration {#health-configuration}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 health: {
   enabled: true,
@@ -403,11 +402,11 @@ health: {
 }
 ```
 
-## Environment Variables
+## Environment Variables {#environment-variables}
 
 Use environment variables for sensitive data — either via `process.env` in a TypeScript config or `${VAR}` interpolation in connection strings:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 database: {
   dialect: 'postgres',
@@ -415,7 +414,7 @@ database: {
 }
 ```
 
-:::tip .env is loaded automatically
+:::tip{title=".env is loaded automatically"}
 On startup the CLI loads a `.env` file from the current working directory (if present), so `${VAR}` interpolation and `process.env` in a TypeScript config both see its values. Variables already set in the real environment are **never overridden** by `.env` — CI-provided values always win.
 :::
 
@@ -428,10 +427,10 @@ DATABASE_URL=postgres://app:secret@localhost:5432/myapp
 
 `DATABASE_URL` overrides whatever connection the config file specifies (see [Precedence](#precedence)).
 
-## Multiple Environments
+## Multiple Environments {#multiple-environments}
 
-{/* doc-snippet: skip */}
-```typescript
+<!-- doc-snippet: skip -->
+```typescript example
 const env = process.env.NODE_ENV || 'development'
 
 const databases = {
@@ -459,7 +458,7 @@ export default {
 }
 ```
 
-## TypeScript Configuration
+## TypeScript Configuration {#typescript-configuration}
 
 The config file uses TypeScript. Ensure your `tsconfig.json` supports it:
 
@@ -472,7 +471,7 @@ The config file uses TypeScript. Ensure your `tsconfig.json` supports it:
 }
 ```
 
-## CLI Overrides
+## CLI Overrides {#cli-overrides}
 
 Command-line options override config file:
 

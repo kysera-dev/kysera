@@ -1,14 +1,13 @@
 ---
-sidebar_position: 6
 title: Migration Guide v0.6 → v0.7
 description: Upgrading from Kysera v0.6 to v0.7
 ---
 
-# Migration Guide: v0.6 → v0.7
+# Migration Guide: v0.6 → v0.7 {#migration-guide-v0-6-v0-7}
 
 This guide covers migrating from Kysera v0.6 to v0.7, which introduces the **Unified Execution Layer** - a significant architectural improvement that enables plugins to work seamlessly with both Repository and DAL patterns.
 
-## Overview
+## Overview {#overview}
 
 **Version 0.7** is a major release that introduces:
 
@@ -18,13 +17,13 @@ This guide covers migrating from Kysera v0.6 to v0.7, which introduces the **Uni
 - **Dialect-Aware Pagination** - Optimized pagination for each database dialect
 - **Improved Plugin Architecture** - Better performance and flexibility
 
-:::tip No Breaking Changes for Most Users
+:::tip{title="No Breaking Changes for Most Users"}
 If you're using Repository or DAL without plugins, **no code changes are required**. The v0.7 API is backward compatible. This guide focuses on users who want to leverage the new plugin capabilities.
 :::
 
-## What's New in v0.7
+## What's New in v0.7 {#whats-new-in-v07}
 
-### 1. Unified Execution Layer (@kysera/executor)
+### 1. Unified Execution Layer (@kysera/executor) {#1-unified-execution-layer-kyseraexecutor}
 
 The biggest change in v0.7 is the introduction of `@kysera/executor`, a new foundation package that sits between Kysely and your data access layer:
 
@@ -64,7 +63,7 @@ In v0.6 each pattern talked to Kysely directly, so plugin behavior lived (and st
 - **Type Safety** - Full TypeScript support with Kysely types preserved
 - **Transaction Propagation** - Plugins automatically work in transactions
 
-### 2. Plugin System Improvements
+### 2. Plugin System Improvements {#2-plugin-system-improvements}
 
 **v0.6 Plugin Architecture:**
 - Query interceptors only worked with Repository pattern
@@ -77,7 +76,7 @@ In v0.6 each pattern talked to Kysely directly, so plugin behavior lived (and st
 - Repository additionally supports extension plugins (restore(), softDelete(), etc.)
 - Consistent plugin behavior across all patterns
 
-### 3. MSSQL (SQL Server) Support
+### 3. MSSQL (SQL Server) Support {#3-mssql-sql-server-support}
 
 Full support for Microsoft SQL Server has been added:
 
@@ -86,7 +85,7 @@ Full support for Microsoft SQL Server has been added:
 - Proper dialect detection and SQL generation
 - All pagination functions accept optional `dialect: 'mssql'` parameter
 
-### 4. Dialect-Aware Pagination
+### 4. Dialect-Aware Pagination {#4-dialect-aware-pagination}
 
 Pagination functions are now optimized for each database:
 
@@ -97,13 +96,13 @@ Pagination functions are now optimized for each database:
 | SQLite     | `LIMIT/OFFSET`        | Standard WHERE clauses     |
 | MSSQL      | `OFFSET/FETCH NEXT`   | `TOP` clause               |
 
-## Breaking Changes
+## Breaking Changes {#breaking-changes}
 
-:::warning Breaking Changes
+:::warning{title="Breaking Changes"}
 While v0.7 is mostly backward compatible, there are a few breaking changes to be aware of.
 :::
 
-### 1. Package Dependencies
+### 1. Package Dependencies {#1-package-dependencies}
 
 `@kysera/executor` is now the foundation of the plugin system:
 
@@ -116,7 +115,7 @@ While v0.7 is mostly backward compatible, there are a few breaking changes to be
 pnpm add @kysera/executor
 ```
 
-### 2. Plugin Architecture Changes
+### 2. Plugin Architecture Changes {#2-plugin-architecture-changes}
 
 **v0.6:** Plugins were directly passed to `createORM()` or repository factories.
 
@@ -132,7 +131,7 @@ const orm = await createORM(db, [softDeletePlugin()])
 ```
 
 **After (v0.7):**
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createExecutor } from '@kysera/executor'
 import { createORM } from '@kysera/repository'
@@ -145,10 +144,10 @@ const executor = await createExecutor(db, [softDeletePlugin()])
 const orm = await createORM(executor, [])
 ```
 
-:::tip Simplified API
+:::tip{title="Simplified API"}
 Actually, in v0.7, `createORM()` still accepts plugins for convenience! Both approaches work:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Approach 1: Pass plugins to createORM (backward compatible)
 const orm = await createORM(db, [softDeletePlugin()])
@@ -161,7 +160,7 @@ const orm = await createORM(executor, [])
 Use **Approach 2** if you're using both Repository and DAL patterns with shared plugins.
 :::
 
-### 3. DAL Plugin Support
+### 3. DAL Plugin Support {#3-dal-plugin-support}
 
 **v0.6:** DAL queries had **no plugin support**. All filtering was manual.
 
@@ -200,7 +199,7 @@ const getUsers = createQuery((ctx: DbContext<Database>) =>
 await getUsers(executor) // Soft-delete filter applied automatically!
 ```
 
-### 4. MSSQL Pagination Requires ORDER BY
+### 4. MSSQL Pagination Requires ORDER BY {#4-mssql-pagination-requires-order-by}
 
 MSSQL's `OFFSET/FETCH NEXT` syntax **requires** an `ORDER BY` clause:
 
@@ -228,13 +227,13 @@ const result = await paginate(
 )
 ```
 
-:::tip Specifying the Dialect
+:::tip{title="Specifying the Dialect"}
 The `dialect` parameter is **not** auto-detected — `paginate` and `paginateCursor` emit standard `LIMIT/OFFSET` SQL unless you pass it. PostgreSQL, MySQL, and SQLite work without it; on MSSQL you must pass `dialect: 'mssql'`. To derive it at runtime, use `detectDialect(db)` from `@kysera/core`.
 :::
 
-## Migration Steps
+## Migration Steps {#migration-steps}
 
-### Step 1: Update Dependencies
+### Step 1: Update Dependencies {#step-1-update-dependencies}
 
 Update all Kysera packages to v0.7.x:
 
@@ -253,7 +252,7 @@ pnpm add @kysera/core@^0.7.3 \
 **New in v0.7:**
 - `@kysera/executor` is now required if using plugins
 
-### Step 2: Update Imports
+### Step 2: Update Imports {#step-2-update-imports}
 
 No import changes are needed for basic usage. If you're using plugins, you may want to import `createExecutor`:
 
@@ -267,7 +266,7 @@ import { createQuery, withTransaction } from '@kysera/dal'
 import { softDeletePlugin } from '@kysera/soft-delete'
 ```
 
-### Step 3: Update Repository Pattern (If Using Plugins)
+### Step 3: Update Repository Pattern (If Using Plugins) {#step-3-update-repository-pattern-if-using-plugins}
 
 If you're using the Repository pattern with plugins:
 
@@ -309,7 +308,7 @@ await userRepo.restore(1)
 ```
 
 **After (v0.7) - Option 2 (Recommended for DAL + Repository):**
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createExecutor } from '@kysera/executor'
 import { createORM } from '@kysera/repository'
@@ -334,7 +333,7 @@ await userRepo.restore(1)
 
 **Why Option 2?** If you're using both Repository and DAL patterns, Option 2 allows you to **share the same executor and plugins** across both patterns.
 
-### Step 4: Update DAL Pattern (NEW Plugin Support)
+### Step 4: Update DAL Pattern (NEW Plugin Support) {#step-4-update-dal-pattern-new-plugin-support}
 
 The DAL pattern now supports plugins via `createExecutor`:
 
@@ -381,7 +380,7 @@ await withTransaction(executor, async ctx => {
 })
 ```
 
-### Step 5: Update Pagination for MSSQL (If Applicable)
+### Step 5: Update Pagination for MSSQL (If Applicable) {#step-5-update-pagination-for-mssql-if-applicable}
 
 If you're using MSSQL, ensure all offset pagination queries include an `ORDER BY` clause:
 
@@ -425,7 +424,7 @@ const page1 = await paginateCursor(
 )
 ```
 
-### Step 6: Update Tests
+### Step 6: Update Tests {#step-6-update-tests}
 
 If you're testing with plugins, update your test setup:
 
@@ -447,7 +446,7 @@ describe('User Repository', () => {
 ```
 
 **After (v0.7):**
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createExecutor, destroyExecutor } from '@kysera/executor'
 import { createORM } from '@kysera/repository'
@@ -470,17 +469,17 @@ describe('User Repository', () => {
 })
 ```
 
-:::tip Resource Cleanup
+:::tip{title="Resource Cleanup"}
 Always call `destroyExecutor(executor)` in tests or during application shutdown to clean up plugin resources (connections, timers, etc.). `executor.destroy()` only destroys the underlying Kysely instance — it does **not** run plugin `onDestroy` hooks.
 :::
 
-## New Features in v0.7
+## New Features in v0.7 {#new-features-in-v07}
 
-### 1. CQRS-lite Pattern (Repository + DAL)
+### 1. CQRS-lite Pattern (Repository + DAL) {#1-cqrs-lite-pattern-repository--dal}
 
 You can now use both Repository and DAL patterns in the same application with **shared plugins**:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createExecutor } from '@kysera/executor'
 import { createORM } from '@kysera/repository'
@@ -534,11 +533,11 @@ await orm.transaction(async ctx => {
 - Shared plugins across both patterns
 - Single transaction spanning both patterns
 
-### 2. Executor Configuration
+### 2. Executor Configuration {#2-executor-configuration}
 
 Configure plugin behavior at runtime:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createExecutor } from '@kysera/executor'
 
@@ -553,7 +552,7 @@ const executor = await createExecutor(db, plugins, {
 })
 ```
 
-### 3. Plugin Lifecycle Hooks
+### 3. Plugin Lifecycle Hooks {#3-plugin-lifecycle-hooks}
 
 Plugins now support `onInit` and `onDestroy` lifecycle hooks:
 
@@ -588,7 +587,7 @@ await destroyExecutor(executor) // Calls onDestroy for all plugins
 await db.destroy() // Then destroy the underlying Kysely instance
 ```
 
-### 4. Plugin Validation
+### 4. Plugin Validation {#4-plugin-validation}
 
 Automatic plugin validation detects conflicts and missing dependencies:
 
@@ -614,11 +613,11 @@ try {
 - Conflicting plugins
 - Circular dependencies
 
-### 5. Raw Database Access
+### 5. Raw Database Access {#5-raw-database-access}
 
 Bypass plugin interceptors when needed:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { getRawDb } from '@kysera/executor'
 
@@ -637,7 +636,7 @@ const allUsers = await rawDb.selectFrom('users').selectAll().execute()
 - Plugin internal queries (avoid double-filtering)
 - Performance-critical queries
 
-### 6. Multi-Database Testing
+### 6. Multi-Database Testing {#6-multi-database-testing}
 
 v0.7 includes improved testing utilities for multi-database scenarios:
 
@@ -658,9 +657,9 @@ pnpm test:docker
 TEST_POSTGRES=true TEST_MYSQL=true pnpm test:multi-db
 ```
 
-## Deprecation Notices
+## Deprecation Notices {#deprecation-notices}
 
-### 1. Direct Kysely Instance with Plugins (Soft Deprecation)
+### 1. Direct Kysely Instance with Plugins (Soft Deprecation) {#1-direct-kysely-instance-with-plugins-soft-deprecation}
 
 **What's Deprecated:**
 Passing raw Kysely instances to Repository or DAL when using plugins.
@@ -671,7 +670,7 @@ Still works, but plugins won't intercept queries in DAL.
 **Recommended Approach:**
 Use `createExecutor()` for plugin support:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Deprecated (still works, but no DAL plugin support)
 const orm = await createORM(db, [softDeletePlugin()])
@@ -686,7 +685,7 @@ const orm = await createORM(executor, [])
 - v0.8: Deprecation warning in console
 - v1.0: May require executor for plugins
 
-### 2. Helper Functions in @kysera/dialects (Soft Deprecation)
+### 2. Helper Functions in @kysera/dialects (Soft Deprecation) {#2-helper-functions-in-kyseradialects-soft-deprecation}
 
 **What's Deprecated:**
 Helper functions like `tableExists(db, table, dialect)`.
@@ -694,7 +693,7 @@ Helper functions like `tableExists(db, table, dialect)`.
 **Recommended Approach:**
 Use the adapter pattern:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Deprecated (still works)
 import { tableExists } from '@kysera/dialects'
@@ -710,9 +709,9 @@ const exists = await adapter.tableExists(db, 'users')
 - v0.7: Soft deprecation (recommendation in docs)
 - Future versions: May be removed in favor of adapter pattern
 
-## Troubleshooting
+## Troubleshooting {#troubleshooting}
 
-### Issue: "Cannot find module '@kysera/executor'"
+### Issue: "Cannot find module '@kysera/executor'" {#issue-cannot-find-module-kyseraexecutor}
 
 **Cause:** Missing peer dependency.
 
@@ -722,13 +721,13 @@ const exists = await adapter.tableExists(db, 'users')
 pnpm add @kysera/executor
 ```
 
-### Issue: "MSSQL requires ORDER BY for offset pagination"
+### Issue: "MSSQL requires ORDER BY for offset pagination" {#issue-mssql-requires-order-by-for-offset-pagination}
 
 **Cause:** MSSQL's `OFFSET/FETCH NEXT` syntax requires an ORDER BY clause.
 
 **Solution:** Add `.orderBy()` to your query:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Before (fails on MSSQL)
 const result = await paginate(
@@ -743,7 +742,7 @@ const result = await paginate(
 )
 ```
 
-### Issue: Plugins Not Applying in DAL Queries
+### Issue: Plugins Not Applying in DAL Queries {#issue-plugins-not-applying-in-dal-queries}
 
 **Cause:** Passing raw Kysely instance instead of executor.
 
@@ -759,7 +758,7 @@ const executor = await createExecutor(db, [softDeletePlugin()])
 await getUsers(executor) // Plugins work!
 ```
 
-### Issue: Memory Leak in Tests
+### Issue: Memory Leak in Tests {#issue-memory-leak-in-tests}
 
 **Cause:** Not destroying executor after tests.
 
@@ -783,7 +782,7 @@ describe('Tests', () => {
 })
 ```
 
-### Issue: Type Errors After Upgrade
+### Issue: Type Errors After Upgrade {#issue-type-errors-after-upgrade}
 
 **Cause:** Outdated type definitions.
 
@@ -804,13 +803,13 @@ pnpm build
 pnpm typecheck
 ```
 
-## Performance Considerations
+## Performance Considerations {#performance-considerations}
 
-### Zero Overhead When No Plugins
+### Zero Overhead When No Plugins {#zero-overhead-when-no-plugins}
 
 The executor has **zero overhead** when no plugins are registered or when plugins don't use interceptors:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // No plugins - zero overhead (returns augmented Kysely)
 const executor = await createExecutor(db, [])
@@ -822,7 +821,7 @@ const executor = await createExecutor(db, [auditPlugin()]) // Only uses extendRe
 const executor = await createExecutor(db, [softDeletePlugin()]) // Uses interceptQuery
 ```
 
-### Plugin Interception Overhead
+### Plugin Interception Overhead {#plugin-interception-overhead}
 
 Benchmark results (relative to plain Kysely):
 
@@ -836,7 +835,7 @@ Benchmark results (relative to plain Kysely):
 
 **Optimization:** Use specific plugins only where needed, not globally.
 
-### Transaction Performance
+### Transaction Performance {#transaction-performance}
 
 Transactions inherit plugins with minimal overhead:
 
@@ -849,9 +848,9 @@ await executor.transaction().execute(async trx => {
 })
 ```
 
-## Testing Updates
+## Testing Updates {#testing-updates}
 
-### Multi-Database Testing
+### Multi-Database Testing {#multi-database-testing}
 
 Test your code against all supported databases:
 
@@ -865,11 +864,11 @@ pnpm test:docker  # Run tests
 pnpm docker:down  # Stop containers
 ```
 
-### Test Utilities
+### Test Utilities {#test-utilities}
 
 New testing utilities in v0.7:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createExecutor, destroyExecutor } from '@kysera/executor'
 import { testInTransaction } from '@kysera/testing'
@@ -898,7 +897,7 @@ describe('User Tests', () => {
 })
 ```
 
-## Next Steps
+## Next Steps {#next-steps}
 
 After migrating to v0.7:
 
@@ -908,14 +907,14 @@ After migrating to v0.7:
 4. **Try CQRS-lite Pattern:** [Repository vs DAL Guide](/docs/guides/dal-vs-repository)
 5. **Check MSSQL Support:** [Dialects API](/docs/api/dialects)
 
-## Getting Help
+## Getting Help {#getting-help}
 
 If you encounter issues during migration:
 
 - **Documentation:** Check the [API Reference](/docs/api/overview)
 - **GitHub Issues:** [Report a bug or ask a question](https://github.com/kysera-dev/kysera/issues)
 
-## See Also
+## See Also {#see-also}
 
 - [Executor API](/docs/api/executor) - Complete executor reference
 - [Repository API](/docs/api/repository) - Repository pattern reference

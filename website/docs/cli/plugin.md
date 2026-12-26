@@ -1,14 +1,13 @@
 ---
-sidebar_position: 11
 title: plugin
 description: Plugin management and configuration
 ---
 
-# kysera plugin
+# kysera plugin {#kysera-plugin}
 
 Plugin management and configuration tools for discovering, enabling, and configuring Kysera plugins.
 
-## Commands
+## Commands {#commands}
 
 | Command   | Description                          |
 | --------- | ------------------------------------ |
@@ -17,7 +16,7 @@ Plugin management and configuration tools for discovering, enabling, and configu
 | `disable` | Disable a plugin                     |
 | `config`  | Configure plugin settings            |
 
-## list
+## list {#list}
 
 The default list inspects installed packages under `node_modules/@kysera` and local `plugins/` entries. `--available` shows a built-in catalog whose example versions do not reflect the registry. If both flags are set, `--installed` takes precedence.
 
@@ -25,7 +24,7 @@ The default list inspects installed packages under `node_modules/@kysera` and lo
 kysera plugin list [options]
 ```
 
-### Options
+### Options {#options}
 
 | Option                  | Description                           |
 | ----------------------- | ------------------------------------- |
@@ -39,7 +38,7 @@ kysera plugin list [options]
 | `--json`                | Output as JSON                        |
 | `--config <path>`       | Path to configuration file            |
 
-### Plugin Categories
+### Plugin Categories {#plugin-categories}
 
 | Category     | Description                 |
 | ------------ | --------------------------- |
@@ -50,7 +49,7 @@ kysera plugin list [options]
 | `cache`      | Caching plugins             |
 | `validation` | Validation plugins          |
 
-### Examples
+### Examples {#examples}
 
 ```bash
 # List local plugins
@@ -75,11 +74,11 @@ kysera plugin list --show-details
 kysera plugin list --enabled
 ```
 
-### Output
+### Output {#output}
 
 The local list derives names and versions from package manifests. Use `--show-details` to see additional metadata where available. The indicated enabled state reflects the loaded configuration. Check the application's executor setup to verify runtime behavior.
 
-### Plugin Status
+### Plugin Status {#plugin-status}
 
 | Status    | Indicator | Description                         |
 | --------- | --------- | ----------------------------------- |
@@ -88,7 +87,7 @@ The local list derives names and versions from package manifests. Use `--show-de
 | Installed | ●         | Plugin is installed, status unknown |
 | Available | ◯         | Listed in the built-in catalog             |
 
-## enable
+## enable {#enable}
 
 Enable an installed plugin.
 
@@ -96,13 +95,13 @@ Enable an installed plugin.
 kysera plugin enable [name] [options]
 ```
 
-### Arguments
+### Arguments {#arguments}
 
 | Argument | Description                                              |
 | -------- | -------------------------------------------------------- |
 | `name`   | Plugin name (e.g., @kysera/audit); optional with `--all` |
 
-### Options
+### Options {#options-1}
 
 | Option            | Description                        |
 | ----------------- | ---------------------------------- |
@@ -113,7 +112,7 @@ kysera plugin enable [name] [options]
 | `--json`          | Output as JSON                     |
 | `--config <path>` | Path to configuration file         |
 
-### Examples
+### Examples {#examples-1}
 
 ```bash
 # Enable a plugin
@@ -126,11 +125,11 @@ kysera plugin enable @kysera/audit --configure
 kysera plugin enable --all
 ```
 
-### Effect
+### Effect {#effect}
 
 The CLI validates the plugin and saves its enabled state in the selected configuration. `--restart` prints a reminder. Apply the new configuration in your application and restart it separately when needed.
 
-## disable
+## disable {#disable}
 
 Disable an enabled plugin without uninstalling.
 
@@ -138,13 +137,13 @@ Disable an enabled plugin without uninstalling.
 kysera plugin disable [name] [options]
 ```
 
-### Arguments
+### Arguments {#arguments-1}
 
 | Argument | Description                                              |
 | -------- | -------------------------------------------------------- |
 | `name`   | Plugin name (e.g., @kysera/audit); optional with `--all` |
 
-### Options
+### Options {#options-2}
 
 | Option            | Description                             |
 | ----------------- | --------------------------------------- |
@@ -155,7 +154,7 @@ kysera plugin disable [name] [options]
 | `--json`          | Output as JSON                          |
 | `--config <path>` | Path to configuration file              |
 
-### Examples
+### Examples {#examples-2}
 
 ```bash
 # Disable a specific plugin
@@ -168,11 +167,11 @@ kysera plugin disable @kysera/audit --keep-config
 kysera plugin disable --all
 ```
 
-### Effect
+### Effect {#effect-1}
 
 The CLI saves `enabled: false` and leaves the package installed. Use `--keep-config` to retain settings. A running application continues using its existing plugins until it reloads the configuration.
 
-## config
+## config {#config}
 
 Configure plugin settings.
 
@@ -180,13 +179,13 @@ Configure plugin settings.
 kysera plugin config [name] [options]
 ```
 
-### Arguments
+### Arguments {#arguments-2}
 
 | Argument | Description                             |
 | -------- | --------------------------------------- |
 | `name`   | Plugin name (e.g., @kysera/soft-delete) |
 
-### Options
+### Options {#options-3}
 
 | Option            | Description                         |
 | ----------------- | ----------------------------------- |
@@ -205,7 +204,7 @@ kysera plugin config [name] [options]
 
 Setting a value uses the `--set <key> --value <value>` pair — one key per invocation; run the command again for each additional key.
 
-### Examples
+### Examples {#examples-3}
 
 ```bash
 # Show current configuration
@@ -224,11 +223,11 @@ kysera plugin config @kysera/audit --edit
 kysera plugin config @kysera/soft-delete --reset
 ```
 
-### Configuration in kysera.config.ts
+### Configuration in kysera.config.ts {#configuration-in-kyseraconfigts}
 
 Plugin configuration is stored in the config file under the keys `softDelete`, `timestamps`, `audit`, and `rls`:
 
-```typescript
+```typescript example
 export default {
   plugins: {
     softDelete: {
@@ -249,9 +248,9 @@ export default {
 }
 ```
 
-## Official Plugins
+## Official Plugins {#official-plugins}
 
-### @kysera/soft-delete
+### @kysera/soft-delete {#kyserasoft-delete}
 
 Soft delete support with automatic filtering.
 
@@ -260,7 +259,7 @@ kysera plugin enable @kysera/soft-delete
 kysera plugin config @kysera/soft-delete --set deletedAtColumn --value deleted_at
 ```
 
-### @kysera/timestamps
+### @kysera/timestamps {#kyseratimestamps}
 
 Automatic created_at and updated_at timestamps.
 
@@ -268,7 +267,7 @@ Automatic created_at and updated_at timestamps.
 kysera plugin enable @kysera/timestamps
 ```
 
-### @kysera/audit
+### @kysera/audit {#kyseraaudit}
 
 Comprehensive audit logging.
 
@@ -277,7 +276,7 @@ kysera plugin enable @kysera/audit
 kysera plugin config @kysera/audit --set auditTable --value audit_logs
 ```
 
-### @kysera/rls
+### @kysera/rls {#kyserarls}
 
 Row-Level Security for multi-tenant applications.
 
@@ -285,7 +284,7 @@ Row-Level Security for multi-tenant applications.
 kysera plugin enable @kysera/rls
 ```
 
-## Custom Plugins
+## Custom Plugins {#custom-plugins}
 
 You can create custom plugins in a `plugins/` directory:
 
@@ -300,7 +299,7 @@ my-project/
 
 Custom plugins are automatically discovered by `kysera plugin list`.
 
-## See Also
+## See Also {#see-also}
 
 - [Plugins Overview](/docs/plugins/overview) - Plugin architecture
 - [@kysera/soft-delete](/docs/plugins/soft-delete) - Soft delete plugin
@@ -308,7 +307,7 @@ Custom plugins are automatically discovered by `kysera plugin list`.
 - [@kysera/timestamps](/docs/plugins/timestamps) - Timestamps plugin
 - [Authoring Plugins](/docs/plugins/authoring-guide) - Create custom plugins
 
-## Non-interactive use and cancellation
+## Non-interactive use and cancellation {#non-interactive-use-and-cancellation}
 
 `plugin enable --all`, `plugin disable --all`, and `plugin config --reset`
 require a positive confirmation. In CI, pipes, or `--json` mode add `--force`

@@ -1,15 +1,14 @@
 ---
-sidebar_position: 1
 title: Overview
 description: Core concepts and architecture of Kysera
 ---
 
-# Core Concepts Overview
+# Core Concepts Overview {#core-concepts-overview}
 
 
 Kysera is a **type-safe data access toolkit** built on a layered architecture that allows you to use only what you need while maintaining full type safety and production readiness.
 
-:::info What Kysera Is NOT
+:::info{title="What Kysera Is NOT"}
 Kysera is **not a traditional ORM**. It has no:
 
 - Entity mapping or Active Record pattern
@@ -20,7 +19,7 @@ Kysera is **not a traditional ORM**. It has no:
 Instead, Kysera provides lightweight patterns (Repository, DAL) and plugins on top of Kysely's query builder.
 :::
 
-## Layered Architecture
+## Layered Architecture {#layered-architecture}
 
 ```mermaid
 flowchart TB
@@ -40,7 +39,7 @@ flowchart TB
 
 Layers are adoption levels, not package dependencies — each one is optional, and the infrastructure packages sit beside the stack rather than inside it (nothing else depends on them). See [Architecture](/docs/core-concepts/architecture) for the real dependency graph.
 
-### Layer 0: Kysely Foundation
+### Layer 0: Kysely Foundation {#layer-0-kysely-foundation}
 
 You can use Kysely directly without any Kysera wrapper:
 
@@ -53,7 +52,7 @@ const db = new Kysely<Database>({
 const users = await db.selectFrom('users').selectAll().execute()
 ```
 
-### Layer 1: Core Utilities
+### Layer 1: Core Utilities {#layer-1-core-utilities}
 
 The minimal core package (~8KB) provides essential utilities:
 
@@ -74,7 +73,7 @@ try {
 const page = await paginate(db.selectFrom('users').selectAll(), { page: 1, limit: 20 })
 ```
 
-### Layer 2: Foundation Layer - Unified Execution
+### Layer 2: Foundation Layer - Unified Execution {#layer-2-foundation-layer---unified-execution}
 
 The `@kysera/executor` package is the **foundation** for Kysera's plugin system, providing a plugin-aware wrapper around Kysely:
 
@@ -115,7 +114,7 @@ await executor.transaction().execute(async trx => {
 - **Minimal Dependencies** - Focused package that both `@kysera/dal` and `@kysera/repository` depend on
 - **Transaction Propagation** - Plugins automatically work in nested transactions
 
-### Layer 1.5: Infrastructure (Opt-in)
+### Layer 1.5: Infrastructure (Opt-in) {#layer-15-infrastructure-opt-in}
 
 Add production utilities from separate packages:
 
@@ -134,7 +133,7 @@ const health = await checkDatabaseHealth(db, metricsPool)
 const users = await withRetry(() => db.selectFrom('users').execute())
 ```
 
-### Layer 3: Data Access
+### Layer 3: Data Access {#layer-3-data-access}
 
 Choose your data access style:
 
@@ -178,7 +177,7 @@ const result = await withTransaction(executor, async ctx => {
 })
 ```
 
-:::tip Choosing Between Repository and DAL
+:::tip{title="Choosing Between Repository and DAL"}
 Both patterns now support query interceptor plugins through `@kysera/executor`:
 
 - **Repository**: Query interceptors + extension methods (e.g., `repo.softDelete()`)
@@ -190,7 +189,7 @@ Use **DAL with KyseraExecutor** when you need plugin filtering without repositor
 See [Repository vs DAL Guide](/docs/guides/dal-vs-repository) for detailed comparison.
 :::
 
-### Layer 4: Plugins
+### Layer 4: Plugins {#layer-4-plugins}
 
 Extend repository functionality with plugins:
 
@@ -202,9 +201,9 @@ import { auditPlugin } from '@kysera/audit'
 const orm = await createORM(db, [softDeletePlugin(), auditPlugin()])
 ```
 
-## Key Concepts
+## Key Concepts {#key-concepts}
 
-### Unified Execution Layer
+### Unified Execution Layer {#unified-execution-layer}
 
 The `@kysera/executor` package provides `KyseraExecutor`, a plugin-aware wrapper around Kysely:
 
@@ -246,7 +245,7 @@ await executor.transaction().execute(async trx => {
 - **Query Interceptors** (`interceptQuery`) - Work with both Repository and DAL
 - **Repository Extensions** (`extendRepository`) - Work only with Repository
 
-### Executor Pattern (Legacy)
+### Executor Pattern (Legacy) {#executor-pattern-legacy}
 
 The `Executor` type allows factories to work with both Kysely and Transaction:
 
@@ -256,7 +255,7 @@ type Executor<DB> = Kysely<DB> | Transaction<DB>
 
 This pattern is now enhanced by `KyseraExecutor`, which extends it with plugin support:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Modern approach with plugins
 const executor = await createExecutor(db, [softDeletePlugin()])
@@ -272,14 +271,14 @@ await executor.transaction().execute(async (trx) => {
 })
 ```
 
-### Smart Validation
+### Smart Validation {#smart-validation}
 
 Kysera uses a smart validation strategy for optimal performance:
 
 - **Input validation**: Always enabled (validates user data)
 - **Output validation**: Configurable (development vs production)
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { zodAdapter } from '@kysera/repository'
 
@@ -294,7 +293,7 @@ const userRepo = factory.create({
 })
 ```
 
-### Type Mapping
+### Type Mapping {#type-mapping}
 
 Kysera maintains full type safety through a three-layer type system:
 
@@ -317,7 +316,7 @@ const UserSchema = z.object({
 })
 ```
 
-## What's Next
+## What's Next {#whats-next}
 
 - [Architecture](/docs/core-concepts/architecture) - Deep dive into the architecture
 - [Repository Pattern](/docs/core-concepts/repository-pattern) - Learn about repositories

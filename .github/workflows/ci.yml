@@ -9,8 +9,7 @@
 #                    (TEST_* env forced, serialized via --concurrency=1);
 #                    mssql runs as an experimental continue-on-error step
 #   runtimes         Bun and Deno import/feature smoke over built dists
-#   website-examples website build (strict broken-link check) + tsc over
-#                    the three example apps
+#   website-examples Lumen, routes, Chromium, snippets and three example projects
 #
 # All third-party actions are pinned to full commit SHAs (supply-chain
 # hardening); dependabot keeps the pins fresh via the version comments.
@@ -44,10 +43,8 @@ jobs:
         run: node --experimental-strip-types .github/registry.ts
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Audit all locked workspace dependencies
-        run: pnpm run audit:deps
-      - name: Lint and typecheck (includes apps/cli)
-        run: pnpm turbo run lint typecheck
+      - name: Verify command types, audit dependencies, lint and typecheck
+        run: pnpm exec xec verify --level quality
 
   test:
     name: Unit tests (Node ${{ matrix.node-version }})
@@ -70,8 +67,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       # Deliberately no database services here: multi-db suites must
       # auto-skip via TCP detection (closed ports) and stay green.
-      - name: Run tests (multi-db suites skip via detection)
-        run: pnpm test
+      - name: Verify automation, release tooling and workspace tests
+        run: pnpm exec xec verify --level tests
 
   multi-db:
     name: Multi-database tests
@@ -217,12 +214,13 @@ jobs:
         run: node --experimental-strip-types .github/registry.ts
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Build website (broken links fail the build)
-        run: pnpm --filter website build
-      - name: Build packages (examples typecheck against dist types)
-        run: pnpm turbo run build --filter='./packages/*'
-      - name: Typecheck examples
-        run: |
-          pnpm --filter blog-app-example exec tsc --noEmit
-          pnpm --filter e-commerce-example exec tsc --noEmit
-          pnpm --filter multi-tenant-saas-example exec tsc --noEmit
+      - name: Install Chromium for the pinned Playwright version
+        env:
+          NPM_CONFIG_USERCONFIG: /dev/null
+          PNPM_CONFIG_HOME: ${{ runner.temp }}/website-check
+        run: pnpm --dir website exec playwright install --with-deps chromium
+      - name: Verify Lumen, browser behavior, documentation and examples
+        env:
+          NPM_CONFIG_USERCONFIG: /dev/null
+          PNPM_CONFIG_HOME: ${{ runner.temp }}/website-check
+        run: pnpm exec xec verify --level docs

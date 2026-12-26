@@ -1,14 +1,13 @@
 ---
-sidebar_position: 5
 title: db
 description: Database utility commands
 ---
 
-# kysera db
+# kysera db {#kysera-db}
 
 Database management utilities.
 
-## Commands
+## Commands {#commands}
 
 | Command      | Description                          |
 | ------------ | ------------------------------------ |
@@ -20,7 +19,7 @@ Database management utilities.
 | `introspect` | Analyze database schema         |
 | `console`    | Interactive database console    |
 
-### seed
+### seed {#seed}
 
 Run database seeders.
 
@@ -58,7 +57,7 @@ kysera db seed --fresh
 kysera db seed --dry-run
 ```
 
-### reset
+### reset {#reset}
 
 Reset the database: **drops every table** (CASCADE), then re-runs all migrations.
 
@@ -66,7 +65,7 @@ Reset the database: **drops every table** (CASCADE), then re-runs all migrations
 kysera db reset
 ```
 
-:::danger Destructive
+:::danger{title="Destructive"}
 This is not a truncate — all tables and their data are dropped, and the schema is rebuilt from migrations. There is no way to exclude tables. Take a backup first (`kysera db dump -o backup.sql`).
 :::
 
@@ -80,7 +79,7 @@ This is not a truncate — all tables and their data are dropped, and the schema
 -s, --schema <name>       PostgreSQL schema name (default: public)
 ```
 
-### tables
+### tables {#tables}
 
 List database tables.
 
@@ -119,7 +118,7 @@ posts (5 columns)
 Total: 2 tables
 ```
 
-### dump
+### dump {#dump}
 
 Export database schema and data.
 
@@ -153,7 +152,7 @@ kysera db dump --schema-only -o schema.sql
 kysera db dump --data-only --format json -o data.json
 ```
 
-### restore
+### restore {#restore}
 
 Restore database from dump.
 
@@ -181,7 +180,7 @@ kysera db restore data.json
 kysera db restore backup.sql --force
 ```
 
-### introspect
+### introspect {#introspect}
 
 Introspect database schema and generate TypeScript types.
 
@@ -217,7 +216,7 @@ kysera db introspect --json
 kysera db introspect --schema tenant_acme
 ```
 
-### console
+### console {#console}
 
 Interactive database console (REPL).
 
@@ -257,9 +256,9 @@ kysera db console
 kysera db console -e "SELECT * FROM users LIMIT 5"
 ```
 
-## Seed File Structure
+## Seed File Structure {#seed-file-structure}
 
-```typescript
+```typescript example
 // seeds/users.ts
 import { Kysely } from 'kysely'
 
@@ -274,15 +273,15 @@ export async function seed(db: Kysely<any>): Promise<void> {
 }
 ```
 
-## Best Practices
+## Best Practices {#best-practices}
 
-### 1. Use Transactions for Seeds
+### 1. Use Transactions for Seeds {#1-use-transactions-for-seeds}
 
 ```bash
 kysera db seed --transaction
 ```
 
-### 2. Order Seed Files
+### 2. Order Seed Files {#2-order-seed-files}
 
 ```text
 seeds/
@@ -291,7 +290,7 @@ seeds/
 └── 03_comments.ts
 ```
 
-### 3. Backup Before Reset
+### 3. Backup Before Reset {#3-backup-before-reset}
 
 ```bash
 kysera db dump -o backup.sql

@@ -1,14 +1,13 @@
 ---
-sidebar_position: 9
 title: query
 description: Database query utilities and tools
 ---
 
-# kysera query
+# kysera query {#kysera-query}
 
 Database query utilities for timestamp-based queries, soft-deleted records, and query analysis.
 
-## Commands
+## Commands {#commands}
 
 | Command        | Description                       |
 | -------------- | --------------------------------- |
@@ -17,7 +16,7 @@ Database query utilities for timestamp-based queries, soft-deleted records, and 
 | `analyze`      | Analyze query performance         |
 | `explain`      | Show query execution plan         |
 
-## by-timestamp
+## by-timestamp {#by-timestamp}
 
 Query records by timestamp with flexible date ranges.
 
@@ -25,7 +24,7 @@ Query records by timestamp with flexible date ranges.
 kysera query by-timestamp [options]
 ```
 
-### Options
+### Options {#options}
 
 | Option                | Description                                            |
 | --------------------- | ------------------------------------------------------ |
@@ -39,7 +38,7 @@ kysera query by-timestamp [options]
 | `--json`              | Output as JSON                                         |
 | `--config <path>`     | Path to configuration file                             |
 
-### Duration Format
+### Duration Format {#duration-format}
 
 The `--last` option accepts these formats:
 
@@ -48,7 +47,7 @@ The `--last` option accepts these formats:
 - `Nw` - Last N weeks (e.g., `2w`)
 - `Nm` - Last N months (e.g., `1m`)
 
-### Examples
+### Examples {#examples}
 
 ```bash
 # Query users created in the last 24 hours
@@ -74,11 +73,11 @@ kysera query by-timestamp --table logs --last 24h --order asc
 kysera query by-timestamp --table events --last 1h --json
 ```
 
-### Output
+### Output {#output}
 
 Results are displayed in a formatted table showing all columns from the queried table. NULL values are shown in gray, dates are formatted as ISO strings.
 
-## soft-deleted
+## soft-deleted {#soft-deleted}
 
 Manage soft-deleted records in tables using the @kysera/soft-delete plugin.
 
@@ -86,7 +85,7 @@ Manage soft-deleted records in tables using the @kysera/soft-delete plugin.
 kysera query soft-deleted [options]
 ```
 
-### Options
+### Options {#options-1}
 
 | Option                | Description                                   |
 | --------------------- | --------------------------------------------- |
@@ -100,7 +99,7 @@ kysera query soft-deleted [options]
 | `--config <path>`     | Path to configuration file                    |
 | `-s, --schema <name>` | PostgreSQL schema name (default: public)      |
 
-### Examples
+### Examples {#examples-1}
 
 ```bash
 # List soft-deleted users
@@ -119,7 +118,7 @@ kysera query soft-deleted -t users --purge
 kysera query soft-deleted -t users --purge --force
 ```
 
-## analyze
+## analyze {#analyze}
 
 Analyze query performance and identify optimization opportunities.
 
@@ -129,7 +128,7 @@ kysera query analyze [options]
 
 The query is passed via `-q/--query` or read from a file with `-f/--file` — there is no positional argument.
 
-### Options
+### Options {#options-2}
 
 | Option                   | Description                                       |
 | ------------------------ | ------------------------------------------------- |
@@ -143,7 +142,7 @@ The query is passed via `-q/--query` or read from a file with `-f/--file` — th
 | `--json`                 | Output results as JSON (same as `--format json`)  |
 | `-c, --config <path>`    | Path to configuration file                        |
 
-### Examples
+### Examples {#examples-2}
 
 ```bash
 # Analyze a SELECT query
@@ -162,7 +161,7 @@ kysera query analyze -q "SELECT * FROM users" -b 10
 kysera query analyze -q "SELECT * FROM users" --format json
 ```
 
-### Output
+### Output {#output-1}
 
 Analysis includes:
 
@@ -172,7 +171,7 @@ Analysis includes:
 - Potential performance issues
 - Optimization suggestions
 
-## explain
+## explain {#explain}
 
 Show query execution plan from the database.
 
@@ -182,7 +181,7 @@ kysera query explain [options]
 
 Like `analyze`, the query comes from `-q/--query` or `-f/--file` — there is no positional argument.
 
-### Options
+### Options {#options-3}
 
 | Option                | Description                                            |
 | --------------------- | ------------------------------------------------------ |
@@ -199,7 +198,7 @@ Like `analyze`, the query comes from `-q/--query` or `-f/--file` — there is no
 | `-c, --config <path>` | Path to configuration file                             |
 | `-s, --schema <name>` | PostgreSQL schema name (default: public)               |
 
-### Examples
+### Examples {#examples-3}
 
 ```bash
 # Basic execution plan
@@ -212,7 +211,7 @@ kysera query explain --query "SELECT * FROM orders WHERE user_id = 5" --analyze
 kysera query explain --query "SELECT * FROM products" --format tree --buffers
 ```
 
-### Database-Specific Plans
+### Database-Specific Plans {#database-specific-plans}
 
 **PostgreSQL:**
 
@@ -232,9 +231,9 @@ EXPLAIN <query>
 EXPLAIN QUERY PLAN <query>
 ```
 
-## Use Cases
+## Use Cases {#use-cases}
 
-### Auditing Recent Activity
+### Auditing Recent Activity {#auditing-recent-activity}
 
 ```bash
 # Find all changes in the last hour
@@ -244,7 +243,7 @@ kysera query by-timestamp --table audit_logs --last 1h
 kysera query by-timestamp --table users --column updated_at --last 24h
 ```
 
-### Managing Soft Deletes
+### Managing Soft Deletes {#managing-soft-deletes}
 
 ```bash
 # Review soft-deleted records
@@ -257,7 +256,7 @@ kysera query soft-deleted -t orders --restore 123
 kysera query soft-deleted -t orders --purge --force
 ```
 
-### Performance Troubleshooting
+### Performance Troubleshooting {#performance-troubleshooting}
 
 ```bash
 # Check if a slow query uses indexes
@@ -267,11 +266,11 @@ kysera query explain --query "SELECT * FROM orders WHERE status = 'pending'" --a
 kysera query analyze --query "SELECT * FROM users WHERE email LIKE '%@gmail.com'"
 ```
 
-## Configuration
+## Configuration {#configuration}
 
 Query commands use the database configuration from `kysera.config.ts`:
 
-```typescript
+```typescript example
 export default {
   database: {
     dialect: 'postgres',
@@ -280,7 +279,7 @@ export default {
 }
 ```
 
-## See Also
+## See Also {#see-also}
 
 - [Debug Commands](/docs/cli/debug) - Query debugging and profiling
 - [@kysera/soft-delete](/docs/plugins/soft-delete) - Soft delete plugin

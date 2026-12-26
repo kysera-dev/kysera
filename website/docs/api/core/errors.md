@@ -1,20 +1,19 @@
 ---
-sidebar_position: 1
 title: Errors
 description: Error handling API reference
 ---
 
-# Error Handling
+# Error Handling {#error-handling}
 
 Multi-database error parsing with typed error classes.
 
-## Error Classes
+## Error Classes {#error-classes}
 
-### DatabaseError
+### DatabaseError {#databaseerror}
 
 Base error class for all database errors.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 class DatabaseError extends Error {
   readonly code: string
@@ -26,11 +25,11 @@ class DatabaseError extends Error {
 }
 ```
 
-### UniqueConstraintError
+### UniqueConstraintError {#uniqueconstrainterror}
 
 Thrown when a UNIQUE constraint is violated.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 class UniqueConstraintError extends DatabaseError {
   constraint: string // Constraint name
@@ -41,11 +40,11 @@ class UniqueConstraintError extends DatabaseError {
 }
 ```
 
-### ForeignKeyError
+### ForeignKeyError {#foreignkeyerror}
 
 Thrown when a FOREIGN KEY constraint is violated.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 class ForeignKeyError extends DatabaseError {
   constraint: string
@@ -56,11 +55,11 @@ class ForeignKeyError extends DatabaseError {
 }
 ```
 
-### NotFoundError
+### NotFoundError {#notfounderror}
 
 Thrown when an entity is not found.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 class NotFoundError extends DatabaseError {
   constructor(entity: string, filters?: Record<string, unknown>)
@@ -76,22 +75,22 @@ throw new NotFoundError('User', { id: 123 })
 // code: 'RESOURCE_NOT_FOUND'
 ```
 
-### BadRequestError
+### BadRequestError {#badrequesterror}
 
 Thrown for invalid requests.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 class BadRequestError extends DatabaseError {
   constructor(message: string)
 }
 ```
 
-### NotNullError
+### NotNullError {#notnullerror}
 
 Thrown when a NOT NULL constraint is violated.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 class NotNullError extends DatabaseError {
   readonly column: string
@@ -101,11 +100,11 @@ class NotNullError extends DatabaseError {
 }
 ```
 
-### CheckConstraintError
+### CheckConstraintError {#checkconstrainterror}
 
 Thrown when a CHECK constraint is violated.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 class CheckConstraintError extends DatabaseError {
   readonly constraint: string
@@ -115,22 +114,22 @@ class CheckConstraintError extends DatabaseError {
 }
 ```
 
-### SoftDeleteError
+### SoftDeleteError {#softdeleteerror}
 
 Base error class for soft-delete plugin errors.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 class SoftDeleteError extends DatabaseError {
   constructor(message: string, detail?: string, code?: string)
 }
 ```
 
-### RecordNotDeletedError
+### RecordNotDeletedError {#recordnotdeletederror}
 
 Thrown when attempting to restore a record that is not soft-deleted.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 class RecordNotDeletedError extends SoftDeleteError {
   readonly recordId: string | number
@@ -140,22 +139,22 @@ class RecordNotDeletedError extends SoftDeleteError {
 }
 ```
 
-### AuditError
+### AuditError {#auditerror}
 
 Base error class for audit plugin errors.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 class AuditError extends DatabaseError {
   constructor(message: string, detail?: string, code?: string)
 }
 ```
 
-### AuditRestoreError
+### AuditRestoreError {#auditrestoreerror}
 
 Thrown when an audit restore operation fails.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 class AuditRestoreError extends AuditError {
   readonly auditId: number
@@ -166,11 +165,11 @@ class AuditRestoreError extends AuditError {
 }
 ```
 
-### AuditMissingValuesError
+### AuditMissingValuesError {#auditmissingvalueserror}
 
 Thrown when an audit log entry is missing required old values.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 class AuditMissingValuesError extends AuditError {
   readonly auditId: number
@@ -179,22 +178,22 @@ class AuditMissingValuesError extends AuditError {
 }
 ```
 
-### TimestampsError
+### TimestampsError {#timestampserror}
 
 Base error class for timestamps plugin errors.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 class TimestampsError extends DatabaseError {
   constructor(message: string, detail?: string, code?: string)
 }
 ```
 
-### TimestampColumnMissingError
+### TimestampColumnMissingError {#timestampcolumnmissingerror}
 
 Thrown when a required timestamp column is missing from the table.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 class TimestampColumnMissingError extends TimestampsError {
   readonly tableName: string
@@ -204,13 +203,13 @@ class TimestampColumnMissingError extends TimestampsError {
 }
 ```
 
-## Error Parsing
+## Error Parsing {#error-parsing}
 
-### parseDatabaseError
+### parseDatabaseError {#parsedatabaseerror}
 
 Parse raw database errors into typed errors.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function parseDatabaseError(error: unknown, dialect?: 'postgres' | 'mysql' | 'sqlite' | 'mssql'): DatabaseError
 ```
@@ -248,9 +247,9 @@ try {
 }
 ```
 
-## Error Codes
+## Error Codes {#error-codes}
 
-### Unified Error Code System
+### Unified Error Code System {#unified-error-code-system}
 
 ```typescript
 // Database errors
@@ -328,9 +327,9 @@ try {
 'NETWORK_SSL_ERROR'
 ```
 
-## Database-Specific Codes
+## Database-Specific Codes {#database-specific-codes}
 
-### PostgreSQL
+### PostgreSQL {#postgresql}
 
 | Code  | Error Type            |
 | ----- | --------------------- |
@@ -339,7 +338,7 @@ try {
 | 23502 | NotNullError          |
 | 23514 | CheckConstraintError  |
 
-### MySQL
+### MySQL {#mysql}
 
 | Code                    | Error Type            |
 | ----------------------- | --------------------- |
@@ -352,7 +351,7 @@ try {
 | ER_BAD_NULL_ERROR       | NotNullError          |
 | ER_NO_DEFAULT_FOR_FIELD | NotNullError          |
 
-### SQLite
+### SQLite {#sqlite}
 
 | Message Contains       | Error Type            |
 | ---------------------- | --------------------- |
@@ -361,7 +360,7 @@ try {
 | NOT NULL constraint    | NotNullError          |
 | CHECK constraint       | CheckConstraintError  |
 
-### MSSQL
+### MSSQL {#mssql}
 
 | Error Code | Error Type            | Description                      |
 | ---------- | --------------------- | -------------------------------- |
@@ -369,7 +368,7 @@ try {
 | 515        | NotNullError          | NOT NULL constraint violation    |
 | 547        | ForeignKeyError       | Foreign key constraint violation |
 
-## JSON Serialization
+## JSON Serialization {#json-serialization}
 
 All errors support JSON serialization:
 

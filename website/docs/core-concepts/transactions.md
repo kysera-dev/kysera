@@ -1,14 +1,13 @@
 ---
-sidebar_position: 4
 title: Transactions
 description: Comprehensive transaction management in Kysera
 ---
 
-# Transactions
+# Transactions {#transactions}
 
 Kysera provides **three transaction patterns** for different use cases, built on top of the **@kysera/executor** foundation layer. This ensures plugins automatically work in transactions through consistent plugin propagation.
 
-## Transaction Patterns Overview
+## Transaction Patterns Overview {#transaction-patterns-overview}
 
 | Pattern | Package | Best For | Savepoints | Plugins |
 |---------|---------|----------|-----------|---------|
@@ -16,22 +15,22 @@ Kysera provides **three transaction patterns** for different use cases, built on
 | **Repository ORM `transaction()`** | `@kysera/repository` | Multiple repositories, complex flows | ✅ Yes (via DAL) | ✅ Yes |
 | **Base Repository `transaction()`** | `@kysera/repository` | Single repository operations | ✅ Yes (via DAL) | ✅ Yes (via DAL) |
 
-:::tip Recommendation
+:::tip{title="Recommendation"}
 Use **Pattern 1** (DAL `withTransaction`) or **Pattern 2** (ORM `transaction()`) for most use cases. They provide savepoint support, plugin propagation, and better composability.
 :::
 
-## Pattern 1: DAL `withTransaction` (Recommended)
+## Pattern 1: DAL `withTransaction` (Recommended) {#pattern-1-dal-withtransaction-recommended}
 
 **Primary transaction API with savepoint support and plugin propagation.**
 
-### Use When
+### Use When {#use-when}
 
 - Working with functional DAL queries
 - Need nested transactions (automatic savepoints)
 - Need plugin filters in transactions
 - Maximum flexibility and control required
 
-### Features
+### Features {#features}
 
 ✅ Automatic savepoint handling for nested calls
 ✅ Plugin interception preserved
@@ -39,7 +38,7 @@ Use **Pattern 1** (DAL `withTransaction`) or **Pattern 2** (ORM `transaction()`)
 ✅ Isolation level control
 ✅ Error rollback with optional propagation
 
-### Basic Example
+### Basic Example {#basic-example}
 
 ```typescript
 import { withTransaction } from '@kysera/dal'
@@ -57,7 +56,7 @@ const result = await withTransaction(executor, async (ctx) => {
 })
 ```
 
-### Nested Transactions with Savepoints
+### Nested Transactions with Savepoints {#nested-transactions-with-savepoints}
 
 ```typescript
 await withTransaction(executor, async (ctx) => {
@@ -78,7 +77,7 @@ await withTransaction(executor, async (ctx) => {
 })
 ```
 
-### With Isolation Level
+### With Isolation Level {#with-isolation-level}
 
 ```typescript
 await withTransaction(executor, async (ctx) => {
@@ -93,27 +92,27 @@ await withTransaction(executor, async (ctx) => {
 - `repeatable read`
 - `serializable`
 
-## Pattern 2: Repository ORM `transaction()` (Recommended for Repository Pattern)
+## Pattern 2: Repository ORM `transaction()` (Recommended for Repository Pattern) {#pattern-2-repository-orm-transaction-recommended-for-repository-pattern}
 
 **High-level transaction API for working with multiple repositories.**
 
-### Use When
+### Use When {#use-when-1}
 
 - Using Repository pattern (`createORM`)
 - Need to coordinate multiple repositories
 - Want clean repository API (no executor passing)
 - Need plugins with repositories
 
-### Features
+### Features {#features-1}
 
 ✅ Internally uses `withTransaction` (savepoints + plugins)
 ✅ Clean API - no executor passing
 ✅ Works with plugin-extended repositories
 ✅ Type-safe context propagation
 
-### Example
+### Example {#example}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import type { Transaction } from 'kysely'
 import { createORM } from '@kysera/repository'
@@ -145,11 +144,11 @@ const result = await orm.transaction(async (ctx) => {
 })
 ```
 
-:::warning Repositories do not auto-join transactions
+:::warning{title="Repositories do not auto-join transactions"}
 Repositories created with `orm.createRepository()` stay bound to the base executor. Calling `userRepo.create()` directly inside `orm.transaction()` would run **outside** the transaction — the write would not roll back with it. Always rebind with `repo.withTransaction(trx)` inside the callback; the rebound repository keeps all plugins.
 :::
 
-### CQRS-lite Pattern
+### CQRS-lite Pattern {#cqrs-lite-pattern}
 
 Combine Repository (writes) with DAL (complex reads) in the same transaction:
 
@@ -168,29 +167,29 @@ await orm.transaction(async (ctx) => {
 })
 ```
 
-## Pattern 3: Base Repository `transaction()` (Simple Single-Repo Cases)
+## Pattern 3: Base Repository `transaction()` (Simple Single-Repo Cases) {#pattern-3-base-repository-transaction-simple-single-repo-cases}
 
 **Convenient transaction API for single repository operations. Internally delegates to DAL's `withTransaction`.**
 
-### Use When
+### Use When {#use-when-2}
 
 - Single repository operations
 - Need simple, clean API
 - Want automatic savepoint and plugin support
 
-### Features
+### Features {#features-2}
 
 ✅ Savepoint support (via DAL delegation)
 ✅ Plugin propagation (via DAL delegation)
 ✅ Simple callback interface
 
-:::info Implementation Detail
+:::info{title="Implementation Detail"}
 As of v0.7.3, `BaseRepository.transaction()` delegates to `@kysera/dal`'s `withTransaction()` internally, providing full savepoint and plugin support. The callback receives a raw `Transaction<DB>` for backward compatibility.
 :::
 
-### Example
+### Example {#example-1}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 const userRepo = orm.createRepository(createUserRepository)
 
@@ -207,7 +206,7 @@ await userRepo.transaction(async (trx) => {
 })
 ```
 
-### When to Use Pattern 1/2 Instead
+### When to Use Pattern 1/2 Instead {#when-to-use-pattern-12-instead}
 
 Use Pattern 1 (DAL) or Pattern 2 (ORM) when you need:
 
@@ -215,7 +214,7 @@ Use Pattern 1 (DAL) or Pattern 2 (ORM) when you need:
 - Access to the full `DbContext` with metadata
 - Explicit control over isolation levels
 
-## The Executor Pattern
+## The Executor Pattern {#the-executor-pattern}
 
 The key to Kysera's transaction support is the `Executor` type:
 
@@ -225,7 +224,7 @@ type Executor<DB> = Kysely<DB> | Transaction<DB>
 
 This allows repository factories to work with both normal database instances and transactions:
 
-```typescript
+```typescript example
 export function createUserRepository(executor: Executor<Database>) {
   return {
     async findById(id: number) {
@@ -238,11 +237,11 @@ export function createUserRepository(executor: Executor<Database>) {
 }
 ```
 
-## Repository Transaction Methods
+## Repository Transaction Methods {#repository-transaction-methods}
 
-### Method 1: Repository Bundles
+### Method 1: Repository Bundles {#method-1-repository-bundles}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 const createRepos = createRepositoriesFactory({
   users: createUserRepository,
@@ -273,11 +272,11 @@ await db.transaction().execute(async trx => {
 })
 ```
 
-### Method 2: ContextAwareRepository Pattern
+### Method 2: ContextAwareRepository Pattern {#method-2-contextawarerepository-pattern}
 
 The cleanest approach using the `ContextAwareRepository` abstract class:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { ContextAwareRepository } from '@kysera/repository'
 
@@ -322,9 +321,9 @@ await db.transaction().execute(async trx => {
 - Type-safe: `withExecutor()` returns same type
 - Custom properties preserved
 
-## Nested Transactions and Savepoints
+## Nested Transactions and Savepoints {#nested-transactions-and-savepoints}
 
-### Automatic Savepoints (Pattern 1 & 2)
+### Automatic Savepoints (Pattern 1 & 2) {#automatic-savepoints-pattern-1--2}
 
 ```typescript
 await withTransaction(db, async (ctx) => {
@@ -341,11 +340,11 @@ await withTransaction(db, async (ctx) => {
 })
 ```
 
-### Pattern 3 Also Supports Savepoints
+### Pattern 3 Also Supports Savepoints {#pattern-3-also-supports-savepoints}
 
 Since Pattern 3 now delegates to DAL's `withTransaction`, nested calls work correctly:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 await repo.transaction(async (trx1) => {
   const user = await createUser(trx1)
@@ -358,13 +357,13 @@ await repo.transaction(async (trx1) => {
 })
 ```
 
-### Savepoint Validation
+### Savepoint Validation {#savepoint-validation}
 
 - Savepoint names are generated as `kysera_sp_<N>`, where `N` comes from a process-global monotonic counter in `@kysera/dal` — unique across nesting levels by construction
 - `@kysera/dal` validates that the counter is a positive integer before building the savepoint name, and throws a descriptive error otherwise
 - Rollback errors are logged with full context for debugging
 
-### Dialect-Specific Savepoint Syntax
+### Dialect-Specific Savepoint Syntax {#dialect-specific-savepoint-syntax}
 
 Only MSSQL uses a different syntax — PostgreSQL, MySQL, and SQLite all get identical statements:
 
@@ -384,9 +383,9 @@ ROLLBACK TRANSACTION kysera_sp_1;
 
 Kysera handles these differences automatically based on the dialect.
 
-## Plugin Behavior in Transactions
+## Plugin Behavior in Transactions {#plugin-behavior-in-transactions}
 
-### With `withTransaction` or ORM `transaction()`
+### With `withTransaction` or ORM `transaction()` {#with-withtransaction-or-orm-transaction}
 
 ```typescript
 const executor = await createExecutor(db, [softDeletePlugin()])
@@ -401,9 +400,9 @@ await withTransaction(executor, async (ctx) => {
 })
 ```
 
-### With Base Repository `transaction()`
+### With Base Repository `transaction()` {#with-base-repository-transaction}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 await repo.transaction(async (trx) => {
   // Plugin filters are applied (delegates to DAL's withTransaction internally)
@@ -415,11 +414,11 @@ await repo.transaction(async (trx) => {
 })
 ```
 
-## Transaction Escape Hatch
+## Transaction Escape Hatch {#transaction-escape-hatch}
 
 Sometimes you need to bypass plugin interception in a transaction:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createExecutor, getRawDb } from '@kysera/executor'
 import { softDeletePlugin } from '@kysera/soft-delete'
@@ -442,13 +441,13 @@ await executor.transaction().execute(async (trx) => {
 - Debugging and data migration scripts
 - Audit queries that need complete data visibility
 
-## Transaction Best Practices
+## Transaction Best Practices {#transaction-best-practices}
 
-### 1. Keep Transactions Short
+### 1. Keep Transactions Short {#1-keep-transactions-short}
 
 Minimize transaction duration to avoid lock contention:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Good: Preparation outside transaction
 const userData = await validateAndPrepareUserData(input)
@@ -471,9 +470,9 @@ await db.transaction().execute(async trx => {
 })
 ```
 
-### 2. Don't Mix Executors
+### 2. Don't Mix Executors {#2-dont-mix-executors}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Bad: Mixing executors breaks atomicity
 await db.transaction().execute(async (trx) => {
@@ -492,9 +491,9 @@ await db.transaction().execute(async (trx) => {
 })
 ```
 
-### 3. Handle Rollbacks Explicitly
+### 3. Handle Rollbacks Explicitly {#3-handle-rollbacks-explicitly}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 try {
   await db.transaction().execute(async trx => {
@@ -518,9 +517,9 @@ try {
 }
 ```
 
-### 4. Use Isolation Levels Appropriately
+### 4. Use Isolation Levels Appropriately {#4-use-isolation-levels-appropriately}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Default (read committed) - most cases
 await withTransaction(executor, async (ctx) => { ... })
@@ -531,7 +530,7 @@ await withTransaction(executor, async (ctx) => {
 }, { isolationLevel: 'serializable' })
 ```
 
-### 5. Handle Nested Errors Explicitly
+### 5. Handle Nested Errors Explicitly {#5-handle-nested-errors-explicitly}
 
 ```typescript
 await withTransaction(executor, async (ctx) => {
@@ -550,11 +549,11 @@ await withTransaction(executor, async (ctx) => {
 })
 ```
 
-### 6. Avoid Mixing Patterns
+### 6. Avoid Mixing Patterns {#6-avoid-mixing-patterns}
 
 Pick one pattern per transaction scope:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // ✅ GOOD: Consistent pattern
 const userRepo = orm.createRepository(createUserRepository)
@@ -572,7 +571,7 @@ await baseRepo.transaction(async (trx) => {
 })
 ```
 
-## Transaction Context Management
+## Transaction Context Management {#transaction-context-management}
 
 When using DAL or ORM patterns, the transaction context (`DbContext`) carries the database executor and transaction state:
 
@@ -591,9 +590,9 @@ This allows you to:
 
 The shape is fixed and readonly — `DbContext` does not carry custom metadata. For per-query plugin options use `withPluginMetadata()` from `@kysera/executor`; for user/tenant context use the RLS context (`rlsContext` from `@kysera/rls`).
 
-## Error Handling and Rollbacks
+## Error Handling and Rollbacks {#error-handling-and-rollbacks}
 
-### Automatic Rollback
+### Automatic Rollback {#automatic-rollback}
 
 All transaction patterns automatically roll back on errors:
 
@@ -610,7 +609,7 @@ try {
 }
 ```
 
-### Partial Rollback with Savepoints
+### Partial Rollback with Savepoints {#partial-rollback-with-savepoints}
 
 ```typescript
 await withTransaction(executor, async (ctx) => {
@@ -630,37 +629,37 @@ await withTransaction(executor, async (ctx) => {
 })
 ```
 
-## Dialect-Specific Considerations
+## Dialect-Specific Considerations {#dialect-specific-considerations}
 
-### PostgreSQL
+### PostgreSQL {#postgresql}
 
 - Full support for all isolation levels
 - Excellent savepoint support
 - `SERIALIZABLE` isolation uses SSI (Serializable Snapshot Isolation)
 - Can handle high concurrency well
 
-### MySQL
+### MySQL {#mysql}
 
 - InnoDB engine required for transactions
 - `READ UNCOMMITTED` and `SERIALIZABLE` behave differently than PostgreSQL
 - Savepoints supported in InnoDB
 - MyISAM engine does NOT support transactions
 
-### SQLite
+### SQLite {#sqlite}
 
 - Limited isolation level support (only `SERIALIZABLE` and `READ UNCOMMITTED`)
 - Savepoints fully supported
 - Single-writer model (concurrent reads, exclusive writes)
 - Consider WAL mode for better concurrency
 
-### MSSQL (SQL Server)
+### MSSQL (SQL Server) {#mssql-sql-server}
 
 - Full transaction support with all isolation levels
 - Uses `SAVE TRANSACTION` instead of `SAVEPOINT`
 - Supports snapshot isolation (similar to PostgreSQL's MVCC)
 - Excellent support for complex nested transactions
 
-## Testing with Transactions
+## Testing with Transactions {#testing-with-transactions}
 
 Use transaction rollback for fast, isolated tests:
 
@@ -686,34 +685,34 @@ describe('User Repository', () => {
 })
 ```
 
-## When to Use Each Pattern
+## When to Use Each Pattern {#when-to-use-each-pattern}
 
-### Use DAL `withTransaction` if:
+### Use DAL `withTransaction` if: {#use-dal-withtransaction-if}
 
 ✅ Working primarily with functional queries
 ✅ Need nested transaction control
 ✅ Maximum flexibility required
 ✅ Building custom transaction workflows
 
-### Use ORM `transaction()` if:
+### Use ORM `transaction()` if: {#use-orm-transaction-if}
 
 ✅ Using Repository pattern extensively
 ✅ Coordinating multiple repositories
 ✅ Want clean, high-level API
 ✅ Need plugins with repositories
 
-### Use Base Repository `transaction()` if:
+### Use Base Repository `transaction()` if: {#use-base-repository-transaction-if}
 
 ✅ Single repository, simple operation
 ✅ Want automatic plugin propagation (delegates to DAL internally)
 ✅ Want savepoint support (via DAL delegation)
 ✅ Isolated, self-contained work
 
-## Migration Guide
+## Migration Guide {#migration-guide}
 
-### From Base Repository Pattern to DAL Pattern
+### From Base Repository Pattern to DAL Pattern {#from-base-repository-pattern-to-dal-pattern}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // BEFORE (base-repository.ts)
 async transaction<R>(fn: (trx: Transaction<DB>) => Promise<R>): Promise<R> {
@@ -733,7 +732,7 @@ This change adds:
 - ✅ Plugin propagation
 - ✅ Consistent with DAL/ORM patterns
 
-### Breaking Change Considerations
+### Breaking Change Considerations {#breaking-change-considerations}
 
 The signature change from `Transaction<DB>` to `DbContext<DB>` is minimal:
 
@@ -751,7 +750,7 @@ The signature change from `Transaction<DB>` to `DbContext<DB>` is minimal:
 
 Add `ctx.db.` prefix to transaction references - that's it!
 
-## Additional Resources
+## Additional Resources {#additional-resources}
 
 For detailed implementation examples, see:
 - DAL: `packages/dal/test/transaction.test.ts`

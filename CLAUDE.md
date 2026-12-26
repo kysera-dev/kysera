@@ -41,7 +41,7 @@ kysera/
 │   └── testing/       # Transaction isolation, factories
 ├── apps/cli/          # @kysera/cli - CLI tool
 ├── examples/          # blog-app, e-commerce, multi-tenant-saas
-├── website/           # Docusaurus documentation
+├── website/           # Lumen documentation and Prism UI
 └── scripts/           # Release & automation
 ```
 
@@ -242,18 +242,21 @@ export default defineConfig({
 ## Release Process
 
 ```bash
-pnpm release                # Full release
-pnpm release:dry            # Dry run
-pnpm release:ci             # CI release (skip tests, force)
+pnpm exec xec verify                           # Offline smoke checks
+pnpm exec xec verify --ci --dry-run            # Review CI gates
+pnpm exec xec verify --level website           # Lumen and Chromium before Pages deployment
+pnpm exec xec release "$VERSION" --dry-run     # Preview remote Git and package publication
 ```
+
+See [release and recovery](website/docs/guides/releasing.md) for the explicit `--apply` step and the separate registry-only workflow. A new release always builds and tests the candidate.
 
 ## CI/CD
 
 GitHub Actions workflows (`.github/workflows/`):
 
-- `release.yml` - Main release (Node 20.x, 22.x matrix)
+- `ci.yml` - Workspace validation (Node 22.x and 24.x)
 - `cli-release.yml` - CLI releases
-- `deploy-docs.yml` - Documentation deployment
+- `deploy-docs.yml` - Verify the Lumen site and publish its checked build to GitHub Pages
 
 ## Decision Framework
 

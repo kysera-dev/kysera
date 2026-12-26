@@ -4,6 +4,11 @@
 **/build
 **/.turbo
 **/.docusaurus
+**/.lumen
+**/test-results
+**/playwright-report
+**/blob-report
+**/playwright/.cache
 **/coverage
 **/*.tsbuildinfo
 **/.env

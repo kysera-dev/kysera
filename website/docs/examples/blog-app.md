@@ -1,14 +1,13 @@
 ---
-sidebar_position: 2
 title: Blog Application
 description: Basic CRUD example with Kysera
 ---
 
-# Blog Application
+# Blog Application {#blog-application}
 
 A foundational example demonstrating core Kysera patterns for a blog platform.
 
-## Features
+## Features {#features}
 
 - Repository pattern with Zod validation
 - Soft delete with restore capability
@@ -17,7 +16,7 @@ A foundational example demonstrating core Kysera patterns for a blog platform.
 - Transaction management
 - Error handling
 
-## Database Schema
+## Database Schema {#database-schema}
 
 The blog-app uses TypeScript types for schema definition (not SQL CREATE TABLE statements):
 
@@ -51,11 +50,11 @@ interface Database {
 }
 ```
 
-## Database Connection
+## Database Connection {#database-connection}
 
 The example uses `@kysera/infra` and `@kysera/debug` for production-ready database setup:
 
-```typescript
+```typescript example
 import { Kysely, PostgresDialect } from 'kysely'
 import { Pool } from 'pg'
 import { gracefulShutdown, createMetricsPool } from '@kysera/infra'
@@ -90,11 +89,11 @@ export const db = withDebug(baseDb, {
 })
 ```
 
-### Alternative: With Plugins
+### Alternative: With Plugins {#alternative-with-plugins}
 
 For automatic soft-delete filtering and other plugin features:
 
-```typescript
+```typescript example
 import { createExecutor } from '@kysera/executor'
 import { softDeletePlugin } from '@kysera/soft-delete'
 
@@ -108,13 +107,13 @@ const userRepo = createUserRepository(executor)
 const users = await userRepo.findAll() // WHERE deleted_at IS NULL applied automatically
 ```
 
-## Repository Implementation
+## Repository Implementation {#repository-implementation}
 
 This example demonstrates **hand-rolled repositories** with explicit Kysely queries. The example shows manual soft-delete filtering, but you can also use plugins for automatic filtering (see Alternative Pattern below):
 
-### User Repository
+### User Repository {#user-repository}
 
-```typescript
+```typescript example
 import type { Selectable } from 'kysely'
 import { z } from 'zod'
 import type { Executor } from '@kysera/core'
@@ -241,11 +240,11 @@ export function createUserRepository(executor: Executor<Database>) {
 }
 ```
 
-### Alternative Pattern: With Plugins
+### Alternative Pattern: With Plugins {#alternative-pattern-with-plugins}
 
 For automatic soft-delete filtering using `@kysera/executor`:
 
-```typescript
+```typescript example
 import { createExecutor } from '@kysera/executor'
 import { softDeletePlugin } from '@kysera/soft-delete'
 import type { Executor } from '@kysera/core'
@@ -309,11 +308,11 @@ export function createUserRepository(executor: Executor<Database>) {
 - Consistent behavior across all queries
 - Can still access raw db via `getRawDb(executor)` for internal queries
 
-## CLI Usage
+## CLI Usage {#cli-usage}
 
 The blog-app is a **CLI demonstration** showing various Kysera features:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { db, pool } from './db/connection.js'
 import { createUserRepository } from './repositories/user.repository.js'
@@ -388,7 +387,7 @@ main().catch(error => {
 })
 ```
 
-## Key Patterns Demonstrated
+## Key Patterns Demonstrated {#key-patterns-demonstrated}
 
 1. **Hand-rolled repositories** - Direct Kysely queries without wrapper abstractions
 2. **Factory pattern** - `createUserRepository(executor)` for easy dependency injection
@@ -401,7 +400,7 @@ main().catch(error => {
 9. **Debug instrumentation** - Query logging and performance tracking with `@kysera/debug`
 10. **Graceful shutdown** - Proper connection cleanup with `@kysera/infra`
 
-## Running the Example
+## Running the Example {#running-the-example}
 
 The full runnable application lives in the repository at
 [examples/blog-app](https://github.com/kysera-dev/kysera/tree/main/examples/blog-app).
@@ -433,7 +432,7 @@ The example will:
 5. List users with pagination
 6. Soft delete and restore user
 
-## Project Structure
+## Project Structure {#project-structure}
 
 ```text
 blog-app/
@@ -450,7 +449,7 @@ blog-app/
 └── tsconfig.json
 ```
 
-## What's Different from Traditional ORMs?
+## What's Different from Traditional ORMs? {#whats-different-from-traditional-orms}
 
 Kysera is not a traditional ORM. Unlike ORMs with entity mapping, Unit of Work, and Identity Map, Kysera provides:
 

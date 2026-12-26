@@ -1,14 +1,13 @@
 ---
-sidebar_position: 1
 title: Plugin Overview
 description: Overview of Kysera's plugin system
 ---
 
-# Plugin System
+# Plugin System {#plugin-system}
 
 Kysera's plugin system allows you to extend repository functionality without modifying core code. All plugins work through **@kysera/executor's** Unified Execution Layer, providing consistent behavior across both Repository and DAL patterns.
 
-## Available Plugins
+## Available Plugins {#available-plugins}
 
 | Plugin                                   | Package               | Description                              |
 | ---------------------------------------- | --------------------- | ---------------------------------------- |
@@ -17,11 +16,11 @@ Kysera's plugin system allows you to extend repository functionality without mod
 | [Timestamps](/docs/plugins/timestamps)   | `@kysera/timestamps`  | Automatic created_at/updated_at          |
 | [RLS](/docs/plugins/rls)                 | `@kysera/rls`         | Row-level security for multi-tenant apps |
 
-## Using Plugins
+## Using Plugins {#using-plugins}
 
-### Basic Setup with Repository Pattern
+### Basic Setup with Repository Pattern {#basic-setup-with-repository-pattern}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createORM } from '@kysera/repository'
 import { softDeletePlugin } from '@kysera/soft-delete'
@@ -49,7 +48,7 @@ await userRepo.getAuditHistory(userId) // From audit
 await userRepo.findRecentlyCreated() // From timestamps
 ```
 
-### Basic Setup with DAL Pattern
+### Basic Setup with DAL Pattern {#basic-setup-with-dal-pattern}
 
 ```typescript
 import { createExecutor } from '@kysera/executor'
@@ -72,15 +71,15 @@ const ctx = createContext(executor)
 const users = await getActiveUsers(ctx) // Soft-delete filter applied automatically!
 ```
 
-## Plugin Architecture
+## Plugin Architecture {#plugin-architecture}
 
 Kysera's plugin system is built on **@kysera/executor**, which provides a unified execution layer for both Repository and DAL patterns. Plugins are validated, sorted by dependencies and priority, and can extend functionality in multiple ways:
 
-### 1. Query Interception
+### 1. Query Interception {#1-query-interception}
 
 Modify query builders before execution. Works in **both Repository and DAL patterns**:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 interceptQuery(qb, context) {
   if (context.operation === 'select') {
@@ -100,11 +99,11 @@ interceptQuery(qb, context) {
 - `replaceInto` → `'replace'` (MySQL REPLACE)
 - `mergeInto` → `'merge'` (SQL MERGE, Kysely 0.28+)
 
-### 2. Repository Extension (Repository only)
+### 2. Repository Extension (Repository only) {#2-repository-extension-repository-only}
 
 Add new methods to repositories:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 extendRepository(repo) {
   return {
@@ -115,7 +114,7 @@ extendRepository(repo) {
 }
 ```
 
-### Plugin Lifecycle
+### Plugin Lifecycle {#plugin-lifecycle}
 
 Plugins go through a complete lifecycle managed by the executor:
 
@@ -125,7 +124,7 @@ Plugins go through a complete lifecycle managed by the executor:
 4. **Execution**: Query interception and repository extensions are applied
 5. **Cleanup**: `onDestroy()` is called when executor is destroyed (if implemented)
 
-### How It Works
+### How It Works {#how-it-works}
 
 1. **createORM** or **createExecutor** validates and initializes plugins
 2. **Executor** wraps Kysely with a Proxy that intercepts query-building methods
@@ -148,7 +147,7 @@ const INTERCEPTED_METHODS = [
 ] as const
 ```
 
-## Plugin Interface
+## Plugin Interface {#plugin-interface}
 
 ```typescript
 interface Plugin {
@@ -221,11 +220,11 @@ interface QueryBuilderContext {
 }
 ```
 
-:::note Aliased tables
+:::note{title="Aliased tables"}
 When adding column conditions in `interceptQuery`, qualify them with `context.alias ?? context.table` — once a table is aliased, SQL exposes only the alias as the correlation name.
 :::
 
-## Plugin Order
+## Plugin Order {#plugin-order}
 
 Plugin order is determined by the `resolvePluginOrder` algorithm:
 
@@ -249,7 +248,7 @@ const orm = await createORM(db, [
 // 4. Audit        (50) - Audit: log final state of operations
 ```
 
-:::tip Priority Guidelines
+:::tip{title="Priority Guidelines"}
 
 - **1100**: Context plugins (schema routing, request scoping) - run before security so security plugins can read the resolved context; the built-in `schemaPlugin` from `@kysera/executor` runs here
 - **1000**: Security plugins (RLS) - must enforce access policies before anything else
@@ -262,7 +261,7 @@ const orm = await createORM(db, [
 These tiers are exported as `PLUGIN_PRIORITIES` (`CONTEXT`, `SECURITY`, `FILTER`, `TRANSFORM`, `AUDIT`, `DEFAULT`, `DEBUG`) from `@kysera/core`.
 :::
 
-## Plugin Validation
+## Plugin Validation {#plugin-validation}
 
 The **@kysera/executor** package validates plugins during initialization to ensure correctness:
 
@@ -293,7 +292,7 @@ try {
 
 If a plugin's `onInit()` throws during executor creation, the failure surfaces as a `PluginValidationError` with type `'INITIALIZATION_FAILED'`.
 
-## Creating Custom Plugins
+## Creating Custom Plugins {#creating-custom-plugins}
 
 See the [Plugin Authoring Guide](/docs/plugins/authoring-guide) for detailed instructions on creating your own plugins.
 

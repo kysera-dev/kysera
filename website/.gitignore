@@ -4,7 +4,14 @@
 # Production
 /build
 
-# Generated files
+# Lumen and Playwright output
+/.lumen/
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+
+# Keep generated folders in older checkouts out of Git.
 .docusaurus
 .cache-loader
 

@@ -1,14 +1,13 @@
 ---
-sidebar_position: 1
 title: CLI Overview
 description: Kysera CLI tool overview and installation
 ---
 
-# Kysera CLI
+# Kysera CLI {#kysera-cli}
 
 Command-line interface for Kysera - database management, migrations, code generation, and more.
 
-## Installation
+## Installation {#installation}
 
 [Sign in to the Omnitron registry](/docs/getting-started#prerequisites) with a reader account and configure the `@kysera` and `@xec-sh` scopes for `https://registry.omnitron.dev/` in your user `.npmrc` so global installs and new projects both resolve those packages.
 
@@ -24,7 +23,7 @@ Requires Node.js >= 22.18 (or Bun >= 1.0). Verify the install and your environme
 kysera doctor
 ```
 
-## Quick Start
+## Quick Start {#quick-start}
 
 ```bash
 # Initialize new project
@@ -52,7 +51,7 @@ kysera generate crud users
 kysera health check
 ```
 
-## Global Options
+## Global Options {#global-options}
 
 ```
 --version              Show CLI version
@@ -70,7 +69,7 @@ Global flags are recognized **both before and after** the subcommand — `kysera
 
 The root command deliberately registers `--version` and `--quiet` as long-only flags, so single-letter shorts like `-v` and `-q` always belong to the subcommand you invoke: `kysera migrate status -v` enables verbose output, and `kysera query analyze -q "SELECT 1"` passes the query.
 
-## CLI Contracts
+## CLI Contracts {#cli-contracts}
 
 These hold across every command — build scripts against them with confidence:
 
@@ -82,9 +81,9 @@ These hold across every command — build scripts against them with confidence:
 - **Startup.** The command tree is registered eagerly and heavy dependencies load lazily.
 - **Version from the package.** `kysera --version` reports the `@kysera/cli` package version.
 
-## Command Groups
+## Command Groups {#command-groups}
 
-### [init](/docs/cli/init)
+### [init](/docs/cli/init) {#init}
 
 Omit the name to start interactive setup, or pass a name and options for a scripted run.
 
@@ -93,7 +92,7 @@ kysera init
 kysera init my-app -d postgres -t api
 ```
 
-### [doctor](/docs/cli/doctor)
+### [doctor](/docs/cli/doctor) {#doctor}
 
 Diagnose environment, configuration, driver, and database health.
 
@@ -102,7 +101,7 @@ kysera doctor
 kysera doctor --json        # { checks: [...], summary } for CI
 ```
 
-### [migrate](/docs/cli/migrate)
+### [migrate](/docs/cli/migrate) {#migrate}
 
 Database migration management, built on `@kysera/migrations` (advisory-locked, checksum-verified).
 
@@ -118,7 +117,7 @@ kysera migrate reset             # rollback everything (dangerous)
 kysera migrate fresh             # drop all tables and re-run (dangerous)
 ```
 
-### [generate](/docs/cli/generate)
+### [generate](/docs/cli/generate) {#generate}
 
 Code generation from database schema (alias: `kysera g`).
 
@@ -129,7 +128,7 @@ kysera generate repository users
 kysera generate crud users
 ```
 
-### [db](/docs/cli/db)
+### [db](/docs/cli/db) {#db}
 
 Database utilities.
 
@@ -143,7 +142,7 @@ kysera db introspect         # Introspect schema
 kysera db console            # Interactive SQL console
 ```
 
-### [schema](/docs/cli/schema)
+### [schema](/docs/cli/schema) {#schema}
 
 PostgreSQL schema management for multi-tenant architectures.
 
@@ -156,7 +155,7 @@ kysera schema clone <s> <t>  # Clone schema structure
 kysera schema compare <a> <b># Compare two schemas
 ```
 
-### [health](/docs/cli/health)
+### [health](/docs/cli/health) {#health}
 
 Health monitoring.
 
@@ -167,7 +166,7 @@ kysera health watch --log health.log
 kysera health metrics
 ```
 
-### [test](/docs/cli/test)
+### [test](/docs/cli/test) {#test}
 
 Test environment management.
 
@@ -177,7 +176,7 @@ kysera test seed
 kysera test teardown
 ```
 
-### [audit](/docs/cli/audit)
+### [audit](/docs/cli/audit) {#audit}
 
 Audit logging and history tracking.
 
@@ -190,7 +189,7 @@ kysera audit stats             # Audit statistics
 kysera audit cleanup           # Clean old logs
 ```
 
-### [rls](/docs/cli/rls)
+### [rls](/docs/cli/rls) {#rls}
 
 Native PostgreSQL Row-Level Security from a `defineRLSSchema` module.
 
@@ -199,7 +198,7 @@ kysera rls generate ./rls/schema.ts     # print CREATE POLICY statements
 kysera rls migration ./rls/schema.ts    # emit a Kysely migration
 ```
 
-### [debug](/docs/cli/debug)
+### [debug](/docs/cli/debug) {#debug}
 
 Debug and performance analysis tools.
 
@@ -211,7 +210,7 @@ kysera debug circuit-breaker   # Circuit breaker status
 kysera debug analyzer          # Query analyzer
 ```
 
-### [query](/docs/cli/query)
+### [query](/docs/cli/query) {#query}
 
 Database query utilities.
 
@@ -222,7 +221,7 @@ kysera query analyze           # Analyze query performance
 kysera query explain           # Show execution plan
 ```
 
-### [repository](/docs/cli/repository)
+### [repository](/docs/cli/repository) {#repository}
 
 Repository introspection and management.
 
@@ -233,7 +232,7 @@ kysera repository validate     # Validate schemas
 kysera repository methods      # Show available methods
 ```
 
-### [plugin](/docs/cli/plugin)
+### [plugin](/docs/cli/plugin) {#plugin}
 
 Plugin management and configuration.
 
@@ -244,11 +243,11 @@ kysera plugin disable <name>   # Disable a plugin
 kysera plugin config <name>    # Configure plugin
 ```
 
-## Configuration
+## Configuration {#configuration}
 
 Create `kysera.config.ts` in your project root (plain default export — the package has no importable helpers):
 
-```typescript
+```typescript example
 export default {
   database: {
     dialect: 'postgres',
@@ -269,7 +268,7 @@ export default {
 
 Settings resolve with the precedence **flags > environment > `.env` > config file > defaults**: a `.env` file in the working directory is loaded automatically (it never overrides variables already set in the environment), `DATABASE_URL` overrides the configured connection, and `KYSERA_CONFIG` names a config file when `--config` isn't given. See [Configuration](/docs/cli/configuration) for the full reference.
 
-## Shell Completions
+## Shell Completions {#shell-completions}
 
 Tab-completion scripts for bash, zsh, and fish are generated from the actual command tree (all 15 top-level commands and 61 subcommands, including per-subcommand options and enum values). They live in the Kysera repository under [`apps/cli/scripts/completions/`](https://github.com/kysera-dev/kysera/tree/main/apps/cli/scripts/completions) — grab the file for your shell:
 
@@ -289,7 +288,7 @@ cp kysera.fish ~/.config/fish/completions/
 
 Completion covers enumerated option values too, e.g. `kysera init --database <TAB>` offers `postgres mysql sqlite`.
 
-## Environment Support
+## Environment Support {#environment-support}
 
 - **Node.js** >= 22.18
 - **Bun** >= 1.0

@@ -1,16 +1,15 @@
 ---
-sidebar_position: 2
 title: Getting Started
 description: Quick start guide for Kysera - 5 minutes to your first query
 ---
 
-# Getting Started
+# Getting Started {#getting-started}
 
 Get up and running with Kysera in 5 minutes.
 
-## Installation
+## Installation {#installation}
 
-### Prerequisites
+### Prerequisites {#prerequisites}
 
 - **Runtime**: Node.js >=22.0.0, Bun >=1.0.0, or Deno (experimental)
 - **TypeScript**: ^6.0.3 (recommended)
@@ -27,7 +26,7 @@ npm login --auth-type=legacy --registry=https://registry.omnitron.dev/
 npm whoami --registry=https://registry.omnitron.dev/
 ```
 
-### Step 1: Install Core Dependencies
+### Step 1: Install Core Dependencies {#step-1-install-core-dependencies}
 
 ```bash
 # PostgreSQL
@@ -42,13 +41,13 @@ npm install -D @types/pg@^8.23.1
 # npm install -D @types/better-sqlite3@^9.6.0
 ```
 
-### Step 2: Install Kysera Foundation
+### Step 2: Install Kysera Foundation {#step-2-install-kysera-foundation}
 
 ```bash
 npm install @kysera/core @kysera/executor
 ```
 
-### Step 3: Choose Your Pattern (or use both)
+### Step 3: Choose Your Pattern (or use both) {#step-3-choose-your-pattern-or-use-both}
 
 ```bash
 # Repository pattern (structured CRUD with validation)
@@ -60,7 +59,7 @@ npm install @kysera/dal            # Functional DAL (~4KB)
 # Or install both for CQRS-lite pattern
 ```
 
-### Step 4: Add Validation (Optional)
+### Step 4: Add Validation (Optional) {#step-4-add-validation-optional}
 
 ```bash
 # Choose one validation library or none
@@ -69,7 +68,7 @@ npm install zod@^4.3.6                     # Popular schema validation (recommen
 # OR: npm install @sinclair/typebox        # JSON Schema based
 ```
 
-### Step 5: Add Plugins (Optional)
+### Step 5: Add Plugins (Optional) {#step-5-add-plugins-optional}
 
 ```bash
 npm install @kysera/soft-delete    # Soft delete plugin (~4KB)
@@ -78,7 +77,7 @@ npm install @kysera/timestamps     # Auto timestamps plugin (~4KB)
 npm install @kysera/rls            # Row-level security plugin (~53KB)
 ```
 
-### Step 6: Add Infrastructure (Optional)
+### Step 6: Add Infrastructure (Optional) {#step-6-add-infrastructure-optional}
 
 ```bash
 npm install @kysera/infra          # Health checks, retry, circuit breaker (~12KB)
@@ -88,11 +87,11 @@ npm install -D @kysera/testing     # Test utilities
 npm install @kysera/migrations zod@^4.3.6  # Zod is a required peer for migrations
 ```
 
-## Quick Start
+## Quick Start {#quick-start}
 
 The examples use PostgreSQL, `@kysera/soft-delete` and `@kysera/timestamps`. The repository example also uses Zod. Set `DATABASE_URL` to your database connection string.
 
-### 1. Define Your Database Schema
+### 1. Define Your Database Schema {#1-define-your-database-schema}
 
 These interfaces describe existing tables. Create them first with generated primary keys, a unique constraint on `users.email`, a foreign key from `posts.user_id` to `users.id`, timestamp defaults for `created_at` and `updated_at`, and nullable `deleted_at` columns.
 
@@ -120,7 +119,7 @@ interface Database {
 }
 ```
 
-### 2. Create Database Connection
+### 2. Create Database Connection {#2-create-database-connection}
 
 ```typescript
 import { Kysely, PostgresDialect } from 'kysely'
@@ -130,7 +129,7 @@ const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 10 })
 const db = new Kysely<Database>({ dialect: new PostgresDialect({ pool }) })
 ```
 
-### 3. Create Executor with Plugins
+### 3. Create Executor with Plugins {#3-create-executor-with-plugins}
 
 ```typescript
 import { createExecutor } from '@kysera/executor'
@@ -146,7 +145,7 @@ const executor = await createExecutor(db, [
 
 Soft delete filters eligible `selectFrom`, `updateTable` and `deleteFrom` calls through the executor. The timestamps plugin extends repository writes. Direct DAL inserts below rely on database defaults.
 
-### 4. Option A: Repository Pattern
+### 4. Option A: Repository Pattern {#4-option-a-repository-pattern}
 
 ```typescript
 import { createORM, createRepositoryFactory, zodAdapter } from '@kysera/repository'
@@ -182,7 +181,7 @@ const baseUsers = orm.createRepository(exec => {
 const userRepo = baseUsers as SoftDeleteRepository<Selectable<Database['users']>, typeof baseUsers>
 ```
 
-### 4. Option B: Functional DAL Pattern
+### 4. Option B: Functional DAL Pattern {#4-option-b-functional-dal-pattern}
 
 ```typescript
 import { createQuery, createContext, type DbContext } from '@kysera/dal'
@@ -209,9 +208,9 @@ const createPost = createQuery((
 const ctx = createContext(executor)
 ```
 
-### 5. Use Your Chosen Pattern
+### 5. Use Your Chosen Pattern {#5-use-your-chosen-pattern}
 
-#### Using Repository Pattern
+#### Using Repository Pattern {#using-repository-pattern}
 
 ```typescript
 // Create a user (timestamps added automatically)
@@ -250,7 +249,7 @@ const allUsers = await userRepo.findAllWithDeleted()
 await userRepo.restore(user.id)
 ```
 
-#### Using Functional DAL Pattern
+#### Using Functional DAL Pattern {#using-functional-dal-pattern}
 
 ```typescript
 // Use a different address if you ran the repository example too.
@@ -267,9 +266,9 @@ const users = await listUsers(ctx, 20)
 // Automatically excludes soft-deleted records
 ```
 
-## Using Transactions
+## Using Transactions {#using-transactions}
 
-### Repository Pattern with Transactions
+### Repository Pattern with Transactions {#repository-pattern-with-transactions}
 
 Use the callback's transaction for every operation. Calling `orm.createRepository()` on the outer ORM inside a callback would still bind it to the outer executor.
 
@@ -286,7 +285,7 @@ await executor.transaction().execute(async trx => {
 })
 ```
 
-### Functional DAL with Transactions
+### Functional DAL with Transactions {#functional-dal-with-transactions}
 
 ```typescript
 import { withTransaction } from '@kysera/dal'
@@ -309,7 +308,7 @@ await withTransaction(executor, async (txCtx) => {
 })
 ```
 
-## Combining Multiple Plugins
+## Combining Multiple Plugins {#combining-multiple-plugins}
 
 The executor shares query interceptors with both patterns. Repository extensions run when you create repositories through the ORM. Before enabling audit, [create the audit table](/docs/plugins/audit).
 
@@ -346,7 +345,7 @@ const ctx = createContext(executor)
 // Only the repository applies timestamp and audit extensions.
 ```
 
-### Plugin-Specific Methods
+### Plugin-Specific Methods {#plugin-specific-methods}
 
 Some plugins add methods to repositories:
 
@@ -366,7 +365,7 @@ await userRepo.restoreFromAudit(auditId) // Restore old values
 const users = await listUsers(ctx)        // Automatically excludes soft-deleted
 ```
 
-## Health Checks
+## Health Checks {#health-checks}
 
 ```typescript
 import { checkDatabaseHealth, createMetricsPool } from '@kysera/infra'
@@ -390,7 +389,7 @@ console.log(health)
 // }
 ```
 
-## Error Handling
+## Error Handling {#error-handling}
 
 ```typescript
 import { DatabaseError, UniqueConstraintError, ForeignKeyError, NotFoundError } from '@kysera/core'
@@ -416,7 +415,7 @@ try {
 }
 ```
 
-## Pagination
+## Pagination {#pagination}
 
 ```typescript
 import { paginate, paginateCursor } from '@kysera/core'
@@ -441,7 +440,7 @@ if (result.pagination.nextCursor) {
 }
 ```
 
-## CQRS-lite Pattern (Repository + DAL)
+## CQRS-lite Pattern (Repository + DAL) {#cqrs-lite-pattern-repository--dal}
 
 Reuse the executor and repository from the preceding PostgreSQL example. Apply the joined table's soft-delete condition in the join so users with no visible posts remain in the result.
 
@@ -473,7 +472,7 @@ await executor.transaction().execute(async trx => {
 })
 ```
 
-## Next Steps
+## Next Steps {#next-steps}
 
 - [Core Concepts](/docs/core-concepts/overview) - Understand the architecture
 - [Unified Execution Layer](/docs/api/executor) - Learn about @kysera/executor

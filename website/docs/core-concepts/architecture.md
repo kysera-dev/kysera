@@ -1,17 +1,16 @@
 ---
-sidebar_position: 2
 title: Architecture
 description: Understanding Kysera's architectural design and patterns
 ---
 
-# Architecture
+# Architecture {#architecture}
 
 
 Kysera follows a modular, layered architecture designed for flexibility, type safety, and production readiness. The architecture is built on three core layers: **Core Utilities** → **Executor (Foundation)** → **Data Access Patterns (DAL/Repository)**.
 
-## Design Principles
+## Design Principles {#design-principles}
 
-### 1. Minimal Core, Optional Everything
+### 1. Minimal Core, Optional Everything {#1-minimal-core-optional-everything}
 
 The core package is intentionally minimal (~8KB):
 
@@ -28,7 +27,7 @@ Infrastructure utilities (health, retry, debug, testing) are separate opt-in pac
 
 Everything else (repository pattern, plugins) is optional and tree-shakeable.
 
-### 2. Minimal External Dependencies
+### 2. Minimal External Dependencies {#2-minimal-external-dependencies}
 
 Core packages have minimal runtime dependencies:
 
@@ -54,7 +53,7 @@ This ensures:
 - Full control over code execution
 - Tree-shakeable exports
 
-### 3. ESM-Only Architecture
+### 3. ESM-Only Architecture {#3-esm-only-architecture}
 
 Kysera is ESM-only for modern environments:
 
@@ -77,7 +76,7 @@ Benefits:
 - Deno and Bun compatible
 - No CommonJS overhead
 
-### 4. TypeScript Strict Mode
+### 4. TypeScript Strict Mode {#4-typescript-strict-mode}
 
 All packages use the strictest TypeScript configuration:
 
@@ -93,7 +92,7 @@ All packages use the strictest TypeScript configuration:
 }
 ```
 
-## 3-Layer Architecture
+## 3-Layer Architecture {#3-layer-architecture}
 
 The modern architecture features **@kysera/executor** as the foundation layer:
 
@@ -147,7 +146,7 @@ The solid path is the query path: your application calls a repository or DAL que
 - **@kysera/executor** is ~8KB with zero runtime dependencies; its `KyseraExecutor` type extends `Kysely<DB>`, so it drops in anywhere a Kysely instance is expected.
 - **Utility packages** sit beside the stack, not inside the query path: `@kysera/core` (~8KB) is a runtime dependency of the pattern and plugin packages, while `@kysera/infra`, `@kysera/debug`, and `@kysera/testing` are opt-in and depended on by nothing else.
 
-### Dependency Flow
+### Dependency Flow {#dependency-flow}
 
 Arrows point from a package to what it depends on:
 
@@ -171,12 +170,12 @@ flowchart TD
 
 Two edges deserve a note: `@kysera/core` lists `@kysera/executor` as a dependency but only imports types from it, so no executor code lands in core bundles. And `@kysera/audit`, `@kysera/rls`, and `@kysera/timestamps` additionally declare `@kysera/repository` as a peer dependency for their repository extensions — `@kysera/soft-delete` does not need it.
 
-## Repository Factory Pattern
+## Repository Factory Pattern {#repository-factory-pattern}
 
 The factory pattern enables clean dependency injection:
 
-{/* doc-snippet: skip */}
-```typescript
+<!-- doc-snippet: skip -->
+```typescript example
 // Factory function - creates repository with injected executor
 export function createUserRepository(executor: Executor<Database>) {
   return {
@@ -203,11 +202,11 @@ export function createRepositories(executor: Executor<Database>) {
 }
 ```
 
-## Plugin Architecture
+## Plugin Architecture {#plugin-architecture}
 
 Plugins extend functionality through the `@kysera/executor` foundation layer:
 
-### Plugin Flow Through Executor
+### Plugin Flow Through Executor {#plugin-flow-through-executor}
 
 ```mermaid
 flowchart TB
@@ -229,11 +228,11 @@ flowchart TB
     sql --> db[(Database)]
 ```
 
-### 1. Query Interceptors (Work with Both Repository & DAL)
+### 1. Query Interceptors (Work with Both Repository & DAL) {#1-query-interceptors-work-with-both-repository--dal}
 
 Modify queries before execution through the executor:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Plugin definition
 {
@@ -255,11 +254,11 @@ const users = await executor.selectFrom('users').selectAll().execute()
 // -> SELECT * FROM users WHERE deleted_at IS NULL
 ```
 
-### 2. Repository Extensions (Work with Repository Only)
+### 2. Repository Extensions (Work with Repository Only) {#2-repository-extensions-work-with-repository-only}
 
 Add new methods to repositories:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Plugin definition
 {
@@ -286,7 +285,7 @@ const userRepo = orm.createRepository(createUserRepository)
 await userRepo.softDelete(1) // Extension method
 ```
 
-## Performance Characteristics
+## Performance Characteristics {#performance-characteristics}
 
 | Package            | Size        | Overhead                  | Dependencies |
 | ------------------ | ----------- | ------------------------- | ------------ |
@@ -300,7 +299,7 @@ await userRepo.softDelete(1) // Extension method
 | @kysera/testing    | ~6KB        | Dev-only                  | core         |
 | Plugins            | 4-12KB each | &lt;0.1ms per query          | executor, core|
 
-### Benchmarks
+### Benchmarks {#benchmarks}
 
 - Cursor pagination: 72K queries/second
 - Debug plugin: 18K queries/second with memory management

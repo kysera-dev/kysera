@@ -1,14 +1,13 @@
 ---
-sidebar_position: 1
 title: Introduction
 description: Type-safe repositories, functional queries and plugins for Kysely
 ---
 
-# Kysera
+# Kysera {#kysera}
 
 Use repositories for validated writes and functional queries for reads, sharing a single Kysely executor.
 
-## What is Kysera?
+## What is Kysera? {#what-is-kysera}
 
 Kysera builds on [Kysely](https://kysely.dev). You define table types and choose which repositories, queries and plugins to use. Kysera leaves entity tracking, lazy loading and transaction boundaries to the application.
 
@@ -21,11 +20,11 @@ Kysera builds on [Kysely](https://kysely.dev). You define table types and choose
 - **Full TypeScript** with strict mode support
 - **Cross-Runtime Compatibility** - Node.js >=22.0.0, Bun >=1.0.0, Deno (experimental)
 
-## Philosophy
+## Philosophy {#philosophy}
 
 > "Start minimal, grow as needed, stay transparent."
 
-### Core Principles
+### Core Principles {#core-principles}
 
 1. **Minimal Core, Optional Everything**
    - Core contains only essential utilities (~8KB): errors, pagination, types, logger
@@ -55,9 +54,9 @@ Kysera builds on [Kysely](https://kysely.dev). You define table types and choose
    - Circuit breaker and retry logic
    - Comprehensive error handling
 
-## Package Overview
+## Package Overview {#package-overview}
 
-### Core Packages
+### Core Packages {#core-packages}
 
 | Package                                    | Description                                 | Size  |
 | ------------------------------------------ | ------------------------------------------- | ----- |
@@ -66,7 +65,7 @@ Kysera builds on [Kysely](https://kysely.dev). You define table types and choose
 | [@kysera/repository](/docs/api/repository) | Repository pattern with validation adapters | ~22KB |
 | [@kysera/dal](/docs/api/dal)               | Functional Data Access Layer                | ~4KB  |
 
-### Infrastructure Packages (Opt-in)
+### Infrastructure Packages (Opt-in) {#infrastructure-packages-opt-in}
 
 | Package                                    | Description                                      | Size  |
 | ------------------------------------------ | ------------------------------------------------ | ----- |
@@ -76,7 +75,7 @@ Kysera builds on [Kysely](https://kysely.dev). You define table types and choose
 | [@kysera/testing](/docs/api/testing)       | Test utilities (transaction rollback, factories) | ~6KB  |
 | [@kysera/migrations](/docs/api/migrations) | Migration system with dry-run support            | ~14KB |
 
-### Plugins
+### Plugins {#plugins}
 
 | Package                                          | Description                 | Size  |
 | ------------------------------------------------ | --------------------------- | ----- |
@@ -85,7 +84,7 @@ Kysera builds on [Kysely](https://kysely.dev). You define table types and choose
 | [@kysera/timestamps](/docs/plugins/timestamps)   | Automatic timestamps plugin | ~4KB  |
 | [@kysera/rls](/docs/plugins/rls)                 | Row-level security plugin   | ~53KB |
 
-## Architecture
+## Architecture {#architecture}
 
 ```
 Layer 5: Plugins (@kysera/soft-delete, @kysera/audit, @kysera/timestamps, @kysera/rls)
@@ -101,9 +100,9 @@ Layer 1: Core Utilities (@kysera/core - minimal)
 Layer 0: Kysely Foundation (Direct usage, no wrapper)
 ```
 
-## Quick Example
+## Quick Example {#quick-example}
 
-### Repository Pattern with Plugins
+### Repository Pattern with Plugins {#repository-pattern-with-plugins}
 
 ```typescript
 import { Kysely, PostgresDialect, type Generated } from 'kysely'
@@ -172,7 +171,7 @@ await userRepo.softDelete(user.id)  // Sets deleted_at instead of hard delete
 const activeUsers = await userRepo.findAll()  // Automatically excludes soft-deleted
 ```
 
-### Functional DAL with Plugins
+### Functional DAL with Plugins {#functional-dal-with-plugins}
 
 ```typescript
 import { createQuery, createContext, withTransaction, type DbContext } from '@kysera/dal'
@@ -200,7 +199,7 @@ await withTransaction(executor, async (txCtx) => {
 })
 ```
 
-## Requirements
+## Requirements {#requirements}
 
 - **Runtime**: Node.js >=22.0.0, Bun >=1.0.0, or Deno (experimental)
 - **TypeScript**: ^6.0.3 (recommended for best type inference)
@@ -208,14 +207,14 @@ await withTransaction(executor, async (txCtx) => {
 - **Repository validation** is optional. Use Zod ^4.3.6, Valibot, TypeBox, or a custom adapter. `@kysera/migrations` requires Zod ^4.3.6.
 - **Module System**: ESM-only (no CommonJS)
 
-## Database Support
+## Database Support {#database-support}
 
 - PostgreSQL
 - MySQL
 - SQLite
 - MSSQL (SQL Server)
 
-## Next Steps
+## Next Steps {#next-steps}
 
 - [Getting Started](/docs/getting-started) - Quick 5-minute setup guide
 - [Core Concepts](/docs/core-concepts/overview) - Understand the architecture

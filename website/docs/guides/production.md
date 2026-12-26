@@ -1,10 +1,9 @@
 ---
-sidebar_position: 2
 title: Production Operations
 description: Health checks, pool metrics, retry, circuit breakers, and graceful shutdown with @kysera/infra
 ---
 
-# Production Operations
+# Production Operations {#production-operations}
 
 `@kysera/infra` packages the operational building blocks a database-backed service needs in production: health checks, connection pool metrics, retry with backoff, a circuit breaker, and graceful shutdown. It has no third-party runtime dependencies and works with any Kysely dialect.
 
@@ -27,7 +26,7 @@ Everything is available from the package root, and each module is also exposed a
 
 :::
 
-## Health Checks
+## Health Checks {#health-checks}
 
 `checkDatabaseHealth` runs a lightweight ping query (`SELECT 1`, with a 5 second timeout) and classifies the result by latency: under 100&nbsp;ms is `healthy`, under 500&nbsp;ms is `degraded`, anything slower — or any error — is `unhealthy`.
 
@@ -83,7 +82,7 @@ const result = await performHealthCheck(db, {
 })
 ```
 
-## Pool Metrics
+## Pool Metrics {#pool-metrics}
 
 `createMetricsPool` wraps a driver connection pool (without mutating it) and adds a `getMetrics()` method returning `{ total, active, idle, waiting }`. Pass the wrapped pool to the health check functions to get `poolMetrics` in results.
 
@@ -110,7 +109,7 @@ Driver detection happens once, at creation time:
 
 Every result includes `detected: boolean` — `true` when the numbers came from a recognized pool, `false` for the placeholder values. Alert on real saturation, never on `detected: false` numbers.
 
-## Continuous Monitoring
+## Continuous Monitoring {#continuous-monitoring}
 
 `HealthMonitor` runs `checkDatabaseHealth` on an interval and reports each result to a callback. Overlapping checks are skipped (if a check outlives the interval, the next tick is dropped rather than stacked).
 
@@ -146,7 +145,7 @@ monitor.destroy() // stops the interval (alias for stop())
 } // Symbol.dispose runs automatically and stops the monitor
 ```
 
-## Retry with Backoff
+## Retry with Backoff {#retry-with-backoff}
 
 `withRetry` re-executes a function on transient failures with exponential backoff and jitter:
 
@@ -199,7 +198,7 @@ const fetchUserWithRetry = createRetryWrapper(fetchUser, { maxAttempts: 3 })
 const user = await fetchUserWithRetry(42)
 ```
 
-### Retrying Whole Transactions
+### Retrying Whole Transactions {#retrying-whole-transactions}
 
 `withRetry` re-runs a *function*; that is wrong for transactions that lose a
 serialization race — the failed transaction is rolled back, and the retry
@@ -237,7 +236,7 @@ transaction that died mid-commit may have committed, so blindly re-running it
 could double-apply. Keep external side effects (emails, queue publishes)
 out of the callback: every attempt re-executes it from the top.
 
-## Circuit Breaker
+## Circuit Breaker {#circuit-breaker}
 
 `CircuitBreaker` fails fast once a failure threshold is reached, instead of hammering a database that is already down. States: `closed` (normal), `open` (rejecting immediately), `half-open` (after `resetTimeMs`, one probe request is allowed through; success closes the circuit, failure reopens it). A success while closed resets the consecutive-failure counter.
 
@@ -286,7 +285,7 @@ const rows = await breaker.execute(() =>
 )
 ```
 
-## Graceful Shutdown
+## Graceful Shutdown {#graceful-shutdown}
 
 `gracefulShutdown` runs an optional `onShutdown` hook, then `db.destroy()`, racing against a timeout (default 30 s; it rejects with a timeout error if exceeded). `registerShutdownHandlers` wires this to process signals:
 
@@ -317,7 +316,7 @@ shutdown.isShuttingDown()    // boolean
 
 `shutdownDatabase(db)` is a plain `db.destroy()` wrapper for symmetry.
 
-### What Actually Drains (and What Doesn't)
+### What Actually Drains (and What Doesn't) {#what-actually-drains-and-what-doesnt}
 
 `gracefulShutdown` adds a timeout and a hook around `db.destroy()` — the
 draining itself is the driver's behavior:
@@ -336,11 +335,11 @@ So the drain order is on you: **stop intake first** (close the HTTP server,
 stop pulling jobs), **await your in-flight work**, and only then call
 `gracefulShutdown` — exactly what the `onShutdown` hook is for.
 
-## Query Metrics
+## Query Metrics {#query-metrics}
 
 `getMetrics` from `@kysera/infra/health` aggregates real query statistics — but only from a database wrapped with `withDebug` from [`@kysera/debug`](/docs/api/debug), which is what collects per-query timings.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { withDebug } from '@kysera/debug'
 import { getMetrics, hasDatabaseMetrics } from '@kysera/infra/health'
@@ -368,11 +367,11 @@ console.log(metrics.recommendations)
 
 :::
 
-## Putting It Together
+## Putting It Together {#putting-it-together}
 
 A minimal production bootstrap combining the pieces:
 
-```typescript
+```typescript example
 import { Kysely, PostgresDialect } from 'kysely'
 import { Pool } from 'pg'
 import { createMetricsPool } from '@kysera/infra/pool'
@@ -414,7 +413,7 @@ registerShutdownHandlers(db, {
 
 Expose the health check on an endpoint (`/healthz` returning 200/503 based on `result.status`) and you have the full loop: liveness for your orchestrator, metrics for capacity planning, resilience for transient faults, and clean connection teardown on deploys.
 
-## Related
+## Related {#related}
 
 - [Best Practices](/docs/guides/best-practices) — general production patterns
 - [@kysera/infra API Reference](/docs/api/infra)

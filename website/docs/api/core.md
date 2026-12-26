@@ -1,27 +1,28 @@
 ---
-sidebar_position: 2
+symbols:
+  - CursorSecurityOptions
 title: '@kysera/core'
 description: Core utilities package API reference
 ---
 
-# @kysera/core
+# @kysera/core {#kysera-core}
 
 Minimal core utilities for database operations with Kysely.
 
 **Version:** 0.10.3
 
-## Installation
+## Installation {#installation}
 
 ```bash
 npm install @kysera/core
 ```
 
-## Overview
+## Overview {#overview}
 
 **Dependencies:** `@kysera/executor` (declared as a runtime dependency, but used for type imports only — it adds no runtime code paths) (peer: kysely >=0.29.0)
 **Database Support:** PostgreSQL, MySQL, SQLite, MSSQL
 
-## Exports
+## Exports {#exports}
 
 ```typescript
 // Error handling
@@ -52,7 +53,7 @@ export * from './plugin-base'
 export * from './version'
 ```
 
-:::info Modules Moved to Separate Packages
+:::info{title="Modules Moved to Separate Packages"}
 The following modules have been moved to dedicated packages for better tree-shaking and separation of concerns:
 
 - **Debug utilities** → [`@kysera/debug`](/docs/api/debug)
@@ -60,9 +61,9 @@ The following modules have been moved to dedicated packages for better tree-shak
 - **Testing utilities** → [`@kysera/testing`](/docs/api/testing)
   :::
 
-## Modules
+## Modules {#modules}
 
-### [Errors](/docs/api/core/errors)
+### [Errors](/docs/api/core/errors) {#errors}
 
 Multi-database error parsing with typed errors.
 
@@ -90,7 +91,7 @@ getErrorCategory('DB_TIMEOUT') // 'DB'
 - `isValidErrorCode(code)` - Type guard for unknown strings
 - `getErrorCategory(code)` - Returns the code's category prefix (e.g. `'DB'`, `'VALIDATION'`; `'UNKNOWN'` if unprefixed)
 
-### [Pagination](/docs/api/core/pagination)
+### [Pagination](/docs/api/core/pagination) {#pagination}
 
 Offset and cursor-based pagination with configurable bounds.
 
@@ -114,7 +115,7 @@ const result = await paginateCursor(query, {
 - `limit: 0` is honored as a special case: no rows are fetched (`data: []`); `paginate()` still runs the COUNT query and reports `totalPages: 0`
 - These bounds prevent excessive database load and memory usage
 
-### Query Helpers
+### Query Helpers {#query-helpers}
 
 Lightweight utility functions for common query patterns.
 
@@ -143,7 +144,7 @@ const analytics = await applyOffset(
 ).execute()
 ```
 
-### [Logger](/docs/api/core/logger)
+### [Logger](/docs/api/core/logger) {#logger}
 
 Configurable logging interface.
 
@@ -153,11 +154,11 @@ import { consoleLogger, silentLogger, createPrefixedLogger } from '@kysera/core'
 const myLogger = createPrefixedLogger('[myapp]', consoleLogger)
 ```
 
-### Cursor Security
+### Cursor Security {#cursor-security}
 
 Cryptographic functions for securing pagination cursors with HMAC signing and AES-256-GCM encryption.
 
-:::caution Secret length requirement
+:::caution{title="Secret length requirement"}
 All cursor-crypto functions **throw** if the secret is shorter than 32 characters. Generate a strong secret (e.g. `openssl rand -hex 32`) and provide it via configuration.
 :::
 
@@ -200,7 +201,7 @@ interface CursorSecurityOptions {
 }
 ```
 
-### Dialect Detection
+### Dialect Detection {#dialect-detection}
 
 Automatic database dialect detection from Kysely instances.
 
@@ -220,7 +221,7 @@ if (dialect === 'postgres') {
 - `detectDialect(executor)` - Detect database dialect from Kysely instance
 - `Dialect` - Type for supported dialects
 
-### Version
+### Version {#version}
 
 Package version information.
 
@@ -233,15 +234,15 @@ console.log(VERSION) // '0.10.3'
 **Exports:**
 - `VERSION` - Current package version constant
 
-## Types
+## Types {#types}
 
-### Executor
+### Executor {#executor}
 
 ```typescript
 type Executor<DB> = Kysely<DB> | Transaction<DB>
 ```
 
-### AnyExecutor
+### AnyExecutor {#anyexecutor}
 
 ```typescript
 type AnyExecutor<DB> = Kysely<DB> | Transaction<DB> | (Kysely<DB> & KyseraExecutorMarker<DB>)
@@ -257,7 +258,7 @@ async function findUser(db: AnyExecutor<Database>, userId: number) {
 }
 ```
 
-### Common Interfaces
+### Common Interfaces {#common-interfaces}
 
 ```typescript
 interface Timestamps {
@@ -275,7 +276,7 @@ interface AuditFields {
 }
 ```
 
-### Logger Interface
+### Logger Interface {#logger-interface}
 
 ```typescript
 interface KyseraLogger {
@@ -288,7 +289,7 @@ interface KyseraLogger {
 }
 ```
 
-### Query Helper Interfaces
+### Query Helper Interfaces {#query-helper-interfaces}
 
 ```typescript
 interface OffsetOptions {
@@ -308,13 +309,13 @@ interface DateRangeOptions {
 }
 ```
 
-## Query Helpers API
+## Query Helpers API {#query-helpers-api}
 
-### applyOffset
+### applyOffset {#applyoffset}
 
 Apply limit/offset to a query without counting total. Lightweight alternative to `paginate()`.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function applyOffset<DB, TB, O>(
   query: SelectQueryBuilder<DB, TB, O>,
@@ -331,11 +332,11 @@ function applyOffset<DB, TB, O>(
 
 **Use cases:** Infinite scroll, "Load More" buttons, simple lists without total count.
 
-### formatTimestampForDb
+### formatTimestampForDb {#formattimestampfordb}
 
 Format a `Date` as a database-compatible timestamp string.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function formatTimestampForDb(date?: Date, dialect?: Dialect): string
 ```
@@ -357,11 +358,11 @@ formatTimestampForDb(new Date(), 'postgres') // '2024-01-15T10:30:00.000Z'
 
 Use this instead of `new Date().toISOString()` when writing timestamps manually, so the format stays correct across dialects.
 
-### applyDateRange
+### applyDateRange {#applydaterange}
 
 Apply date range filter to a query.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function applyDateRange<DB, TB, O>(
   query: SelectQueryBuilder<DB, TB, O>,
@@ -376,11 +377,11 @@ function applyDateRange<DB, TB, O>(
 - Handles Date objects (converts to ISO string)
 - Returns unchanged query if neither from nor to provided
 
-### executeCount
+### executeCount {#executecount}
 
 Execute a count query and return the numeric result.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 async function executeCount<DB, TB extends keyof DB, O>(
   query: SelectQueryBuilder<DB, TB, O>
@@ -397,11 +398,11 @@ const count = await executeCount(db.selectFrom('users').where('status', '=', 'ac
 console.log(`Active users: ${count}`)
 ```
 
-### executeGroupedCount
+### executeGroupedCount {#executegroupedcount}
 
 Execute a grouped count query and return counts by group.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 async function executeGroupedCount<DB, TB extends keyof DB, O>(
   query: SelectQueryBuilder<DB, TB, O>,
@@ -419,11 +420,11 @@ const countsByStatus = await executeGroupedCount(db.selectFrom('users'), 'status
 // { active: 150, inactive: 23, pending: 12 }
 ```
 
-### paginateCursorSimple
+### paginateCursorSimple {#paginatecursorsimple}
 
 Simple cursor-based pagination that uses `id` column in ascending order. A convenience wrapper around `paginateCursor`.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 async function paginateCursorSimple<DB, TB extends keyof DB, O>(
   query: SelectQueryBuilder<DB, TB, O>,
@@ -443,11 +444,11 @@ const result = await paginateCursorSimple(db.selectFrom('posts').selectAll(), {
 // { data: [...], pagination: { limit: 20, hasNext: true, hasPrev: true, nextCursor: '...', prevCursor: '...' } }
 ```
 
-## Plugin Base Utilities
+## Plugin Base Utilities {#plugin-base-utilities}
 
 Core provides base abstractions for creating Kysera plugins, reducing boilerplate and ensuring consistent behavior across the plugin ecosystem.
 
-### BasePluginOptions
+### BasePluginOptions {#basepluginoptions}
 
 Common options shared by all Kysera plugins.
 
@@ -485,11 +486,11 @@ interface BasePluginOptionsWithPrimaryKey extends BasePluginOptions {
 }
 ```
 
-### createPluginConfig()
+### createPluginConfig() {#createpluginconfig}
 
 Creates a resolved plugin configuration with defaults applied.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createPluginConfig, type BasePluginOptionsWithPrimaryKey } from '@kysera/core'
 
@@ -522,11 +523,11 @@ interface ResolvedPluginConfig {
 }
 ```
 
-### shouldApplyToTable()
+### shouldApplyToTable() {#shouldapplytotable}
 
 Check whether a plugin should process a given table, honoring whitelist/blacklist configuration. Use this instead of hand-rolling table filtering in custom plugins.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function shouldApplyToTable(tableName: string, config: TableFilterConfig): boolean
 
@@ -542,7 +543,7 @@ interface TableFilterConfig {
 
 **Example:**
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { shouldApplyToTable, type TableFilterConfig } from '@kysera/core'
 
@@ -560,7 +561,7 @@ interceptQuery(qb, context) {
 
 Because `BasePluginOptions` extends `TableFilterConfig`, the config object produced by `createPluginConfig()` can be passed straight in.
 
-### createPluginMetadata()
+### createPluginMetadata() {#createpluginmetadata}
 
 Creates plugin metadata with optional defaults.
 
@@ -586,11 +587,11 @@ interface PluginMetadata {
 }
 ```
 
-### PLUGIN_PRIORITIES
+### PLUGIN_PRIORITIES {#plugin_priorities}
 
 Recommended priority values for different plugin types. Higher priority = runs first.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { PLUGIN_PRIORITIES, type PluginPriority } from '@kysera/core'
 
@@ -634,11 +635,11 @@ const auditMetadata = createPluginMetadata('audit', '1.0.0', {
 })
 ```
 
-## Migration Guide
+## Migration Guide {#migration-guide}
 
 If you're upgrading from an earlier version where these utilities were in `@kysera/core`:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Before (deprecated)
 import { checkDatabaseHealth, withRetry, testInTransaction } from '@kysera/core'

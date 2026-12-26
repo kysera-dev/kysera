@@ -1,18 +1,17 @@
 ---
-sidebar_position: 2
 title: Validation
 description: Validation utilities API reference
 ---
 
-# Validation
+# Validation {#validation}
 
 Utilities for input and output validation with support for multiple validation libraries.
 
-## Validation Adapters
+## Validation Adapters {#validation-adapters}
 
 Kysera supports multiple validation libraries through adapters:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { zodAdapter, valibotAdapter, typeboxAdapter, nativeAdapter } from '@kysera/repository'
 
@@ -57,19 +56,19 @@ const userRepo = factory.create({
 })
 ```
 
-:::warning No auto-wrapping
+:::warning{title="No auto-wrapping"}
 The factory never wraps raw validator schemas: `schemas` entries must implement
 the `ValidationSchema` interface (`parse` + `safeParse`), so wrap Zod schemas
 with `zodAdapter()` explicitly. The exported `normalizeSchema()` helper can wrap
 a Zod-like schema for you, but it is never called automatically.
 :::
 
-### isValidationSchema
+### isValidationSchema {#isvalidationschema}
 
 Type guard for the `ValidationSchema` interface — checks that a value has
 callable `parse` and `safeParse`:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function isValidationSchema(value: unknown): value is ValidationSchema
 ```
@@ -81,23 +80,23 @@ isValidationSchema(zodAdapter(UserSchema)) // true
 isValidationSchema({ parse: () => ({}) }) // false — safeParse missing
 ```
 
-## getValidationMode
+## getValidationMode {#getvalidationmode}
 
 Get the current validation mode from environment.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function getValidationMode(): ValidationMode
 
 type ValidationMode = 'always' | 'never' | 'development' | 'production'
 ```
 
-### Environment Variables
+### Environment Variables {#environment-variables}
 
 1. `KYSERA_VALIDATION_MODE` - Set to `'always'`, `'never'`, `'development'`, or `'production'`
 2. `NODE_ENV` - Used as fallback when `KYSERA_VALIDATION_MODE` is not set
 
-### Example
+### Example {#example}
 
 ```typescript
 import { getValidationMode } from '@kysera/repository'
@@ -106,11 +105,11 @@ const mode = getValidationMode()
 // Returns: 'always' | 'never' | 'development' | 'production'
 ```
 
-## shouldValidate
+## shouldValidate {#shouldvalidate}
 
 Determine if validation should be enabled.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function shouldValidate(options?: ValidationOptions): boolean
 
@@ -122,7 +121,7 @@ interface ValidationOptions {
 }
 ```
 
-### Example
+### Example {#example-1}
 
 ```typescript
 import { shouldValidate } from '@kysera/repository'
@@ -137,11 +136,11 @@ if (shouldValidate({ mode: 'always' })) {
 }
 ```
 
-## createValidator
+## createValidator {#createvalidator}
 
 Create a validation wrapper with multiple methods. Works with any `ValidationSchema`-compatible validator.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function createValidator<T>(schema: ValidationSchema<T>, options?: ValidationOptions): {
   validate(data: unknown): T          // Throws on error
@@ -151,9 +150,9 @@ function createValidator<T>(schema: ValidationSchema<T>, options?: ValidationOpt
 }
 ```
 
-### Example
+### Example {#example-2}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createValidator, zodAdapter } from '@kysera/repository'
 import { z } from 'zod'
@@ -181,11 +180,11 @@ if (userValidator.isValid(data)) {
 const user = userValidator.validateConditional(data)
 ```
 
-## safeParse
+## safeParse {#safeparse}
 
 Safe parsing with optional error handling. Works with any `ValidationSchema`-compatible validator.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function safeParse<T>(
   schema: ValidationSchema<T>,
@@ -198,9 +197,9 @@ function safeParse<T>(
 ): T | null
 ```
 
-### Example
+### Example {#example-3}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { safeParse, zodAdapter } from '@kysera/repository'
 
@@ -223,11 +222,11 @@ try {
 }
 ```
 
-## Validation in Repositories
+## Validation in Repositories {#validation-in-repositories}
 
-### Input Validation (On by Default)
+### Input Validation (On by Default) {#input-validation-on-by-default}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { zodAdapter } from '@kysera/repository'
 
@@ -251,9 +250,9 @@ are then passed to the database unvalidated. Keep the default `'strict'` unless
 the data is already validated at another trust boundary, and never disable it
 for untrusted input.
 
-### Output Validation (Configurable)
+### Output Validation (Configurable) {#output-validation-configurable}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { zodAdapter } from '@kysera/repository'
 
@@ -269,7 +268,7 @@ const userRepo = factory.create({
 })
 ```
 
-## Validation Modes
+## Validation Modes {#validation-modes}
 
 The `KYSERA_VALIDATION_MODE` environment variable (values: `always`, `never`,
 `development`, `production`; falls back to `NODE_ENV`) drives **only** the
@@ -290,7 +289,7 @@ behavior is set per repository: `validationStrategy` (`'strict'` default \|
 `NODE_ENV === 'development'`) controls output validation against
 `schemas.entity`.
 
-## Error Handling
+## Error Handling {#error-handling}
 
 Adapters re-throw the underlying library's error from `parse()` — with
 `zodAdapter` that is a `ZodError`:
@@ -317,7 +316,7 @@ types live in `@kysera/repository` (not `@kysera/core`, which only exports
 `ValidationErrorCodes`), and `ValidationError` is an interface — it cannot be
 used with `instanceof`:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import type { ValidationError, ValidationIssue } from '@kysera/repository'
 
@@ -334,9 +333,9 @@ interface ValidationIssue {
 }
 ```
 
-## Best Practices
+## Best Practices {#best-practices}
 
-### 1. Separate Schemas
+### 1. Separate Schemas {#1-separate-schemas}
 
 ```typescript
 // Entity schema (full record)
@@ -357,7 +356,7 @@ const CreateUserSchema = z.object({
 const UpdateUserSchema = CreateUserSchema.partial()
 ```
 
-### 2. Validate at Boundaries
+### 2. Validate at Boundaries {#2-validate-at-boundaries}
 
 ```typescript
 // API endpoint
@@ -372,12 +371,12 @@ app.post('/users', async (req, res) => {
 })
 ```
 
-### 3. Configure Validation Where It Applies
+### 3. Configure Validation Where It Applies {#3-configure-validation-where-it-applies}
 
 For repositories, use per-repository options — environment variables have no
 effect on them:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 const userRepo = factory.create({
   tableName: 'users',

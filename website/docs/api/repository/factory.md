@@ -1,18 +1,17 @@
 ---
-sidebar_position: 1
 title: Factory
 description: Repository factory API reference
 ---
 
-# Repository Factory
+# Repository Factory {#repository-factory}
 
 Factory functions for creating repositories.
 
-## createRepositoryFactory
+## createRepositoryFactory {#createrepositoryfactory}
 
 Create a typed repository factory for a database instance.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function createRepositoryFactory<DB>(executor: Executor<DB>): {
   executor: Executor<DB>
@@ -26,7 +25,7 @@ The return type is anonymous — there is no exported `RepositoryFactory`
 interface. Use `ReturnType<typeof createRepositoryFactory<DB>>` if you need to
 name it.
 
-### Usage
+### Usage {#usage}
 
 ```typescript
 import { createRepositoryFactory, zodAdapter } from '@kysera/repository'
@@ -43,11 +42,11 @@ const userRepo = factory.create({
 })
 ```
 
-## createRepositoriesFactory
+## createRepositoriesFactory {#createrepositoriesfactory}
 
 Create a factory that produces multiple repositories.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function createRepositoriesFactory<DB, Repos extends Record<string, any>>(
   factories: RepositoryFactoryMap<DB, Repos>
@@ -58,9 +57,9 @@ type RepositoryFactoryMap<DB, Repos> = {
 }
 ```
 
-### Usage
+### Usage {#usage-1}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Define factory
 const createRepos = createRepositoriesFactory({
@@ -81,11 +80,11 @@ await db.transaction().execute(async (trx) => {
 })
 ```
 
-## createSimpleRepository
+## createSimpleRepository {#createsimplerepository}
 
 Create a basic repository without factory pattern. Uses `nativeAdapter` (no validation) by default.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function createSimpleRepository<DB, TableName extends keyof DB & string, Entity, PK = number>(
   executor: Executor<DB>,
@@ -99,15 +98,15 @@ function createSimpleRepository<DB, TableName extends keyof DB & string, Entity,
 ): Repository<Entity, DB, PK>
 ```
 
-### Usage
+### Usage {#usage-2}
 
 ```typescript
 const userRepo = createSimpleRepository(db, 'users', row => row, { primaryKey: 'id' })
 ```
 
-## Repository Configuration
+## Repository Configuration {#repository-configuration}
 
-### RepositoryConfig
+### RepositoryConfig {#repositoryconfig}
 
 ```typescript
 interface RepositoryConfig<Table, Entity> {
@@ -131,19 +130,19 @@ interface RepositoryConfig<Table, Entity> {
 }
 ```
 
-:::note DialectConfig is deprecated
+:::note{title="DialectConfig is deprecated"}
 `DialectConfig` (`{ dialect: 'postgres' | 'mysql' | 'sqlite' | 'mssql' }`) is a
 legacy wrapper kept for backwards compatibility. For new code, import the
 `Dialect` union from `@kysera/core` when you need the dialect type itself.
 :::
 
-:::info ValidationSchema
+:::info{title="ValidationSchema"}
 The `schemas` property uses the `ValidationSchema` interface, not raw Zod types. Wrap Zod schemas with `zodAdapter()`, Valibot schemas with `valibotAdapter()`, TypeBox schemas with `typeboxAdapter()`, or use `nativeAdapter()` for no validation. See the [Validation API](/docs/api/repository/validation) for details.
 :::
 
-### Row Mapping
+### Row Mapping {#row-mapping}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 interface UserRow {
   id: Generated<number>
@@ -172,9 +171,9 @@ const userRepo = factory.create({
 })
 ```
 
-### Primary Key Configuration
+### Primary Key Configuration {#primary-key-configuration}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Numeric ID (default)
 { primaryKey: 'id' }
@@ -197,11 +196,11 @@ const userRepo = factory.create({
 }
 ```
 
-### Validation Configuration
+### Validation Configuration {#validation-configuration}
 
 Validation is configured per repository, not via environment variables:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 const userRepo = factory.create({
   tableName: 'users',
@@ -224,11 +223,11 @@ repositories. It only drives the standalone `shouldValidate()` /
 boolean (there is no input/output split). See the
 [Validation API](/docs/api/repository/validation) for details.
 
-## Best Practices
+## Best Practices {#best-practices}
 
-### 1. Define Repository Functions
+### 1. Define Repository Functions {#1-define-repository-functions}
 
-```typescript
+```typescript example
 // user.repository.ts
 export function createUserRepository(executor: Executor<Database>) {
   const factory = createRepositoryFactory(executor)
@@ -244,9 +243,9 @@ export function createUserRepository(executor: Executor<Database>) {
 }
 ```
 
-### 2. Create Bundle Factory
+### 2. Create Bundle Factory {#2-create-bundle-factory}
 
-```typescript
+```typescript example
 // repositories.ts
 export const createRepositories = createRepositoriesFactory({
   users: createUserRepository,
@@ -258,9 +257,9 @@ export const createRepositories = createRepositoriesFactory({
 export type Repositories = ReturnType<typeof createRepositories>
 ```
 
-### 3. Use in Services
+### 3. Use in Services {#3-use-in-services}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 class UserService {
   constructor(private repos = createRepositories(db)) {}

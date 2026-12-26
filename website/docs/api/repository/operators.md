@@ -1,18 +1,17 @@
 ---
-sidebar_position: 4
 title: 'Query Operators'
 description: MongoDB-style query operators for type-safe, expressive filtering
 ---
 
-# Query Operators
+# Query Operators {#query-operators}
 
 Kysera Repository provides MongoDB-style query operators for type-safe, expressive filtering. These operators enable complex queries while maintaining full TypeScript type safety.
 
-## Overview
+## Overview {#overview}
 
 Instead of writing raw SQL conditions, you can use intuitive operators:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Without operators (simple equality only)
 const users = await repo.find({ where: { status: 'active' } })
@@ -30,7 +29,7 @@ const users = await repo.find({
 })
 ```
 
-## FindOptions Interface
+## FindOptions Interface {#findoptions-interface}
 
 ```typescript
 interface FindOptions<Entity, Cols extends keyof Entity = keyof Entity> {
@@ -51,9 +50,9 @@ interface FindOptions<Entity, Cols extends keyof Entity = keyof Entity> {
 }
 ```
 
-## Supported Operators
+## Supported Operators {#supported-operators}
 
-### Comparison Operators
+### Comparison Operators {#comparison-operators}
 
 | Operator | SQL Equivalent | Description |
 |----------|---------------|-------------|
@@ -64,7 +63,7 @@ interface FindOptions<Entity, Cols extends keyof Entity = keyof Entity> {
 | `$lt` | `<` | Less than |
 | `$lte` | `<=` | Less than or equal |
 
-:::info MongoDB NULL semantics
+:::info{title="MongoDB NULL semantics"}
 `$ne` and `$nin` follow MongoDB semantics: rows where the column is `NULL` **match**.
 Kysera compiles `$ne` to `(col <> ? OR col IS NULL)` and `$nin` to
 `(col NOT IN (...) OR col IS NULL)` — plain SQL `<>` / `NOT IN` would silently drop
@@ -95,7 +94,7 @@ const workingAge = await repo.find({
 })
 ```
 
-### Array Operators
+### Array Operators {#array-operators}
 
 | Operator | SQL Equivalent | Description |
 |----------|---------------|-------------|
@@ -127,7 +126,7 @@ const allMatch = await repo.find({
 })
 ```
 
-### String Operators
+### String Operators {#string-operators}
 
 | Operator | SQL Equivalent | Description |
 |----------|---------------|-------------|
@@ -183,7 +182,7 @@ const pdfFiles = await repo.find({
 })
 ```
 
-### Null Operators
+### Null Operators {#null-operators}
 
 | Operator | SQL Equivalent | Description |
 |----------|---------------|-------------|
@@ -218,7 +217,7 @@ const nullMiddleName = await repo.find({
 })
 ```
 
-### Range Operator
+### Range Operator {#range-operator}
 
 | Operator | SQL Equivalent | Description |
 |----------|---------------|-------------|
@@ -247,7 +246,7 @@ const batchRecords = await repo.find({
 })
 ```
 
-### Logical Operators
+### Logical Operators {#logical-operators}
 
 | Operator | SQL Equivalent | Description |
 |----------|---------------|-------------|
@@ -294,9 +293,9 @@ const complexQuery = await repo.find({
 })
 ```
 
-## Combining Operators
+## Combining Operators {#combining-operators}
 
-### Multiple Operators on Same Field
+### Multiple Operators on Same Field {#multiple-operators-on-same-field}
 
 You can apply multiple operators to the same field:
 
@@ -317,7 +316,7 @@ const filteredProducts = await repo.find({
 })
 ```
 
-### Mixing Simple and Operator Conditions
+### Mixing Simple and Operator Conditions {#mixing-simple-and-operator-conditions}
 
 Simple equality and operators can be mixed:
 
@@ -331,7 +330,7 @@ const results = await repo.find({
 })
 ```
 
-### Complex Nested Queries
+### Complex Nested Queries {#complex-nested-queries}
 
 ```typescript
 const advancedSearch = await repo.find({
@@ -355,9 +354,9 @@ const advancedSearch = await repo.find({
 })
 ```
 
-## Sorting
+## Sorting {#sorting}
 
-### Single Column Sort
+### Single Column Sort {#single-column-sort}
 
 ```typescript
 const recentUsers = await repo.find({
@@ -367,7 +366,7 @@ const recentUsers = await repo.find({
 })
 ```
 
-### Multi-Column Sort
+### Multi-Column Sort {#multi-column-sort}
 
 ```typescript
 const sortedUsers = await repo.find({
@@ -380,9 +379,9 @@ const sortedUsers = await repo.find({
 })
 ```
 
-## Pagination
+## Pagination {#pagination}
 
-### Limit and Offset
+### Limit and Offset {#limit-and-offset}
 
 ```typescript
 // First page
@@ -402,7 +401,7 @@ const page2 = await repo.find({
 })
 ```
 
-### With findAndCount
+### With findAndCount {#with-findandcount}
 
 For pagination UI that needs total count:
 
@@ -419,7 +418,7 @@ const totalPages = Math.ceil(total / 10)
 console.log(`Showing ${items.length} of ${total} results (${totalPages} pages)`)
 ```
 
-## Column Selection
+## Column Selection {#column-selection}
 
 Select specific columns for better performance:
 
@@ -443,9 +442,9 @@ const lightweightList = await repo.find({
 })
 ```
 
-## Methods with Operator Support
+## Methods with Operator Support {#methods-with-operator-support}
 
-### find()
+### find() {#find}
 
 Returns an array of matching entities:
 
@@ -457,7 +456,7 @@ const users = await repo.find({
 })
 ```
 
-### findOne()
+### findOne() {#findone}
 
 Returns a single entity or null:
 
@@ -472,7 +471,7 @@ const user = await repo.findOne({
 })
 ```
 
-### count()
+### count() {#count}
 
 Returns the count of matching records:
 
@@ -485,7 +484,7 @@ const activeCount = await repo.count({
 })
 ```
 
-### exists()
+### exists() {#exists}
 
 Returns true if any matching record exists:
 
@@ -498,7 +497,7 @@ const hasAdmins = await repo.exists({
 })
 ```
 
-### findAndCount()
+### findAndCount() {#findandcount}
 
 Returns both items and total count (useful for pagination):
 
@@ -515,7 +514,7 @@ const { items, total } = await repo.findAndCount({
 })
 ```
 
-## Database Compatibility
+## Database Compatibility {#database-compatibility}
 
 | Operator | PostgreSQL | MySQL | SQLite | MSSQL |
 |----------|------------|-------|--------|-------|
@@ -538,7 +537,7 @@ const { items, total } = await repo.findAndCount({
 | `$or` | ✓ | ✓ | ✓ | ✓ |
 | `$and` | ✓ | ✓ | ✓ | ✓ |
 
-:::info Portable case-insensitive matching
+:::info{title="Portable case-insensitive matching"}
 The `$ilike` operator works on every supported dialect: Kysera compiles it to
 `LOWER(col) LIKE LOWER(?)` rather than relying on PostgreSQL's native `ILIKE`.
 If you specifically need native `ILIKE` (for example, to hit a PostgreSQL
@@ -546,9 +545,9 @@ trigram index), drop down to the DAL or raw Kysely and write that condition
 yourself.
 :::
 
-## Type Definitions
+## Type Definitions {#type-definitions}
 
-### WhereClause
+### WhereClause {#whereclause}
 
 ```typescript
 type WhereClause<Entity> = {
@@ -559,7 +558,7 @@ type WhereClause<Entity> = {
 }
 ```
 
-### ConditionValue
+### ConditionValue {#conditionvalue}
 
 ```typescript
 type ConditionValue<T> =
@@ -571,7 +570,7 @@ type ConditionValue<T> =
   & RangeOperator<T>
 ```
 
-### Operator Interfaces
+### Operator Interfaces {#operator-interfaces}
 
 ```typescript
 interface ComparisonOperators<T> {
@@ -606,7 +605,7 @@ interface RangeOperator<T> {
 }
 ```
 
-### FindResult
+### FindResult {#findresult}
 
 Result type of `find()` — narrows to `Pick<Entity, Columns>[]` when `select` is
 used, `Entity[]` otherwise:
@@ -617,7 +616,7 @@ type FindResult<Entity, Columns extends keyof Entity> = [Columns] extends [keyof
   : Entity[]
 ```
 
-### OperatorKey
+### OperatorKey {#operatorkey}
 
 Union of all valid operator names, derived from the exported `ALL_OPERATORS`
 constant (`COMPARISON_OPERATORS`, `ARRAY_OPERATORS`, `STRING_OPERATORS`,
@@ -630,9 +629,9 @@ type OperatorKey = (typeof ALL_OPERATORS)[number]
 // | '$isNull' | '$isNotNull' | '$between' | '$or' | '$and'
 ```
 
-## Error Handling
+## Error Handling {#error-handling}
 
-### InvalidOperatorError
+### InvalidOperatorError {#invalidoperatorerror}
 
 Thrown when an invalid operator is used:
 
@@ -654,7 +653,7 @@ try {
 }
 ```
 
-### InvalidOperatorValueError
+### InvalidOperatorValueError {#invalidoperatorvalueerror}
 
 Thrown when a valid operator receives a malformed value:
 
@@ -684,7 +683,7 @@ Malformed values fail loudly by design: silently dropping the filter (the old
 behavior) would turn a typo into an unfiltered query that returns the whole
 table — a data-exposure hazard.
 
-### Validation Helpers
+### Validation Helpers {#validation-helpers}
 
 ```typescript
 import {
@@ -715,11 +714,11 @@ hasOperators({ status: { $eq: 'active' } })  // true
 validateOperators({ age: { $gte: 18, $invalid: 5 } })  // throws InvalidOperatorError
 ```
 
-## Best Practices
+## Best Practices {#best-practices}
 
-### 1. Use Type-Safe Operators
+### 1. Use Type-Safe Operators {#1-use-type-safe-operators}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Type-safe where clause
 const where: WhereClause<User> = {
@@ -728,9 +727,9 @@ const where: WhereClause<User> = {
 }
 ```
 
-### 2. Prefer Specific Operators Over Raw LIKE
+### 2. Prefer Specific Operators Over Raw LIKE {#2-prefer-specific-operators-over-raw-like}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Good: Clear intent
 const results = await repo.find({
@@ -743,9 +742,9 @@ const results = await repo.find({
 })
 ```
 
-### 3. Use Column Selection for Performance
+### 3. Use Column Selection for Performance {#3-use-column-selection-for-performance}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Good: Only fetch needed columns
 const ids = await repo.find({
@@ -760,7 +759,7 @@ const users = await repo.find({
 const ids = users.map(u => u.id)
 ```
 
-### 4. Combine with Indexes
+### 4. Combine with Indexes {#4-combine-with-indexes}
 
 Ensure your database has appropriate indexes for columns used in operators:
 
@@ -772,7 +771,7 @@ CREATE INDEX idx_users_status ON users(status);
 CREATE INDEX idx_users_status_created ON users(status, created_at DESC);
 ```
 
-## See Also
+## See Also {#see-also}
 
 - [Repository API Reference](/docs/api/repository) - Full repository documentation
 - [Pagination Guide](/docs/guides/pagination) - Pagination patterns

@@ -1,29 +1,57 @@
 ---
-sidebar_position: 5
+symbols:
+  - ConnectionConfig
+  - DatabaseErrorLike
+  - DialectAdapter
+  - DialectAdapterOptions
+  - MSSQLAdapter
+  - MySQLAdapter
+  - PostgresAdapter
+  - SQLiteAdapter
+  - SchemaCopyOptions
+  - createMSSQLAdapter
+  - createMySQLAdapter
+  - createPostgresAdapter
+  - createSQLiteAdapter
+  - escapeIdentifier
+  - formatDate
+  - getCurrentTimestamp
+  - getDatabaseSize
+  - getTableColumns
+  - getTables
+  - isForeignKeyError
+  - isNotNullError
+  - isUniqueConstraintError
+  - mssqlAdapter
+  - mysqlAdapter
+  - postgresAdapter
+  - sqliteAdapter
+  - tableExists
+  - truncateAllTables
 title: '@kysera/dialects'
 description: Dialect-specific utilities for PostgreSQL, MySQL, SQLite, and MSSQL
 ---
 
-# @kysera/dialects
+# @kysera/dialects {#kysera-dialects}
 
 Dialect-specific utilities for Kysely database operations. Provides a unified adapter interface for PostgreSQL, MySQL, SQLite, and MSSQL with connection management, error detection, database introspection, multi-tenant schema utilities, and productivity tools.
 
-## Installation
+## Installation {#installation}
 
 ```bash
 npm install @kysera/dialects kysely
 ```
 
-## Overview
+## Overview {#overview}
 
 **Dependencies:** @kysera/core (peer: kysely >=0.29.0)
 **Database Support:** PostgreSQL, MySQL, SQLite, MSSQL
 
-:::info Package Type
+:::info{title="Package Type"}
 This is a **utility package** providing dialect-specific abstractions. It works with Kysely instances directly and is used internally by other Kysera packages (executor, repository, DAL) for cross-database compatibility.
 :::
 
-## Key Features
+## Key Features {#key-features}
 
 - **Unified Adapter Interface** - Single API for all supported dialects
 - **Connection URL Utilities** - Parse and build connection URLs
@@ -36,9 +64,9 @@ This is a **utility package** providing dialect-specific abstractions. It works 
 - **Dialect Helpers** - Identifier escaping, timestamp formatting, date handling
 - **Testing Utilities** - Truncate tables, get database size
 
-## Quick Start
+## Quick Start {#quick-start}
 
-### Using Adapters (Recommended)
+### Using Adapters (Recommended) {#using-adapters-recommended}
 
 ```typescript
 import { getAdapter } from '@kysera/dialects'
@@ -78,7 +106,7 @@ try {
 }
 ```
 
-### Using Helper Functions (Backward Compatible)
+### Using Helper Functions (Backward Compatible) {#using-helper-functions-backward-compatible}
 
 ```typescript
 import {
@@ -117,7 +145,7 @@ if (errorMatchers.postgres.uniqueConstraint(error)) {
 }
 ```
 
-## Exports
+## Exports {#exports}
 
 ```typescript
 // Types
@@ -208,9 +236,17 @@ export {
 } from './helpers'
 ```
 
-## Core Concepts
+| Export | Purpose |
+| --- | --- |
+| `DatabaseErrorLike` | Error object shape for database error detection |
+| `postgresAdapter` | Default PostgreSQL adapter instance with 'public' schema |
+| `mysqlAdapter` | Default MySQL adapter instance |
+| `sqliteAdapter` | Default SQLite adapter instance |
+| `mssqlAdapter` | Default MSSQL adapter instance with 'dbo' schema |
 
-### Adapter Pattern
+## Core Concepts {#core-concepts}
+
+### Adapter Pattern {#adapter-pattern}
 
 The `DialectAdapter` interface provides a unified API for dialect-specific operations:
 
@@ -242,7 +278,7 @@ interface DialectAdapter {
 }
 ```
 
-### SchemaOptions Interface
+### SchemaOptions Interface {#schemaoptions-interface}
 
 Options for schema-aware database operations:
 
@@ -268,15 +304,15 @@ await adapter.tableExists(db, 'users', { schema: 'auth' })
 await adapter.getTables(db, { schema: `tenant_${tenantId}` })
 ```
 
-## API Reference
+## API Reference {#api-reference}
 
-### Factory Functions
+### Factory Functions {#factory-functions}
 
-#### `getAdapter(dialect)`
+#### `getAdapter(dialect)` {#getadapterdialect}
 
 Get a singleton adapter instance for the specified dialect.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function getAdapter(dialect: Dialect): DialectAdapter
 
@@ -288,11 +324,11 @@ console.log(adapter.defaultSchema)      // 'public'
 
 **Supported dialects:** `postgres`, `mysql`, `sqlite`, `mssql`
 
-#### `createDialectAdapter(dialect, options?)`
+#### `createDialectAdapter(dialect, options?)` {#createdialectadapterdialect-options}
 
 Create a new adapter instance with custom options.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function createDialectAdapter(dialect: Dialect, options?: DialectAdapterOptions): DialectAdapter
 
@@ -301,11 +337,11 @@ const adapter = createDialectAdapter('postgres', { defaultSchema: 'auth' })
 console.log(adapter.defaultSchema)  // 'auth'
 ```
 
-#### `registerAdapter(adapter)`
+#### `registerAdapter(adapter)` {#registeradapteradapter}
 
 Register a custom dialect adapter, replacing the default instance.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function registerAdapter(adapter: DialectAdapter): void
 
@@ -314,7 +350,7 @@ const customAdapter = new PostgresAdapter({ defaultSchema: 'custom' })
 registerAdapter(customAdapter)
 ```
 
-#### `AdapterOptions` Type
+#### `AdapterOptions` Type {#adapteroptions-type}
 
 Discriminated union pairing each dialect with its adapter options - useful for storing adapter configuration as a single value:
 
@@ -330,13 +366,13 @@ const config: AdapterOptions = { dialect: 'postgres', options: { defaultSchema: 
 const adapter = createDialectAdapter(config.dialect, config.options)
 ```
 
-### Connection Utilities
+### Connection Utilities {#connection-utilities}
 
-#### `parseConnectionUrl(url)`
+#### `parseConnectionUrl(url)` {#parseconnectionurlurl}
 
 Parse database connection URL into configuration object.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function parseConnectionUrl(url: string): ConnectionConfig
 
@@ -348,11 +384,11 @@ const config2 = parseConnectionUrl('mysql://localhost/testdb')
 // { host: 'localhost', database: 'testdb' }
 ```
 
-#### `buildConnectionUrl(dialect, config)`
+#### `buildConnectionUrl(dialect, config)` {#buildconnectionurldialect-config}
 
 Build connection URL from configuration object.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function buildConnectionUrl(dialect: Dialect, config: ConnectionConfig): string
 
@@ -367,7 +403,7 @@ const url = buildConnectionUrl('postgres', {
 // 'postgresql://admin:secret@localhost:5432/mydb?ssl=true'
 ```
 
-#### `getDefaultPort(dialect)`
+#### `getDefaultPort(dialect)` {#getdefaultportdialect}
 
 Get default port for a dialect.
 
@@ -380,15 +416,15 @@ getDefaultPort('mssql')     // 1433
 
 ---
 
-## Multi-Tenant Utilities
+## Multi-Tenant Utilities {#multi-tenant-utilities}
 
 Utilities for managing schema-per-tenant multi-tenancy patterns.
 
-### `getTenantSchemaName(tenantId, config?)`
+### `getTenantSchemaName(tenantId, config?)` {#gettenantschemanametenantid-config}
 
 Generates a tenant schema name from a tenant ID.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function getTenantSchemaName(tenantId: string, config?: TenantSchemaConfig): string
 
@@ -400,11 +436,11 @@ getTenantSchemaName('corp', { prefix: 'org_' })   // 'org_corp'
 
 **Throws:** Error if resulting schema name is invalid
 
-### `parseTenantSchemaName(schemaName, config?)`
+### `parseTenantSchemaName(schemaName, config?)` {#parsetenantschemanameschemaname-config}
 
 Extracts tenant ID from a tenant schema name.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function parseTenantSchemaName(schemaName: string, config?: TenantSchemaConfig): string | null
 
@@ -415,11 +451,11 @@ parseTenantSchemaName('public')                           // null
 parseTenantSchemaName('org_corp', { prefix: 'org_' })     // 'corp'
 ```
 
-### `isTenantSchema(schemaName, config?)`
+### `isTenantSchema(schemaName, config?)` {#istenantschemaschemaname-config}
 
 Checks if a schema name matches the tenant schema pattern.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function isTenantSchema(schemaName: string, config?: TenantSchemaConfig): boolean
 
@@ -429,11 +465,11 @@ isTenantSchema('public')                           // false
 isTenantSchema('org_corp', { prefix: 'org_' })     // true
 ```
 
-### `filterTenantSchemas(schemas, config?)`
+### `filterTenantSchemas(schemas, config?)` {#filtertenantschemasschemas-config}
 
 Filters an array of schema names to only tenant schemas.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function filterTenantSchemas(schemas: string[], config?: TenantSchemaConfig): string[]
 
@@ -442,11 +478,11 @@ filterTenantSchemas(['public', 'tenant_1', 'tenant_2', 'auth'])
 // ['tenant_1', 'tenant_2']
 ```
 
-### `extractTenantIds(schemas, config?)`
+### `extractTenantIds(schemas, config?)` {#extracttenantidsschemas-config}
 
 Extracts tenant IDs from an array of schema names.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function extractTenantIds(schemas: string[], config?: TenantSchemaConfig): string[]
 
@@ -455,7 +491,7 @@ extractTenantIds(['public', 'tenant_1', 'tenant_2', 'auth'])
 // ['1', '2']
 ```
 
-### `TenantSchemaConfig` Interface
+### `TenantSchemaConfig` Interface {#tenantschemaconfig-interface}
 
 ```typescript
 interface TenantSchemaConfig {
@@ -466,15 +502,15 @@ interface TenantSchemaConfig {
 
 ---
 
-## Error Detection Utilities
+## Error Detection Utilities {#error-detection-utilities}
 
 Utilities for detecting and handling database constraint errors.
 
-### `extractErrorInfo(error)`
+### `extractErrorInfo(error)` {#extracterrorinfoerror}
 
 Extracts and normalizes error information from a database error.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function extractErrorInfo(error: unknown): ExtractedErrorInfo
 
@@ -490,7 +526,7 @@ try {
 }
 ```
 
-### `ExtractedErrorInfo` Interface
+### `ExtractedErrorInfo` Interface {#extractederrorinfo-interface}
 
 ```typescript
 interface ExtractedErrorInfo {
@@ -501,11 +537,11 @@ interface ExtractedErrorInfo {
 }
 ```
 
-### `createErrorMatcher(config)`
+### `createErrorMatcher(config)` {#createerrormatcherconfig}
 
 Creates a custom error matcher function.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function createErrorMatcher(config: ErrorMatcherConfig): (error: unknown) => boolean
 
@@ -520,7 +556,7 @@ if (isUniqueConstraint(error)) {
 }
 ```
 
-### `ErrorMatcherConfig` Interface
+### `ErrorMatcherConfig` Interface {#errormatcherconfig-interface}
 
 ```typescript
 interface ErrorMatcherConfig {
@@ -530,11 +566,11 @@ interface ErrorMatcherConfig {
 }
 ```
 
-### `errorMatchers` Object
+### `errorMatchers` Object {#errormatchers-object}
 
 Pre-built error matchers for all dialects:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 const errorMatchers = {
   postgres: {
@@ -577,13 +613,13 @@ try {
 
 ---
 
-## Schema Utilities
+## Schema Utilities {#schema-utilities}
 
-### `resolveSchema(defaultSchema, options?)`
+### `resolveSchema(defaultSchema, options?)` {#resolveschemadefaultschema-options}
 
 Resolves schema name with validation.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function resolveSchema(defaultSchema: string, options?: SchemaOptions): string
 
@@ -595,11 +631,11 @@ resolveSchema('public')                      // 'public'
 
 **Throws:** Error if schema name is invalid
 
-### `qualifyTableName(schema, tableName, escapeIdentifierFn)`
+### `qualifyTableName(schema, tableName, escapeIdentifierFn)` {#qualifytablenameschema-tablename-escapeidentifierfn}
 
 Creates a qualified table name with schema prefix.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function qualifyTableName(
   schema: string,
@@ -615,11 +651,11 @@ qualifyTableName('app', 'users', (id) => `\`${id}\``)
 // MySQL: `app`.`users`
 ```
 
-### `validateIdentifier(name)`
+### `validateIdentifier(name)` {#validateidentifiername}
 
 Validates a SQL identifier (table name, column name, schema name).
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function validateIdentifier(name: string): boolean
 
@@ -637,11 +673,11 @@ validateIdentifier('')                // false (empty)
 - Can contain letters, numbers, underscores, and dots
 - Maximum 128 characters
 
-### `assertValidIdentifier(name, context?)`
+### `assertValidIdentifier(name, context?)` {#assertvalididentifiername-context}
 
 Asserts that an identifier is valid, throwing an error if not.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function assertValidIdentifier(name: string, context?: string): void
 
@@ -652,9 +688,9 @@ assertValidIdentifier('123bad', 'table name')    // throws: "Invalid table name:
 
 ---
 
-## PostgreSQL Adapter
+## PostgreSQL Adapter {#postgresql-adapter}
 
-### PostgresAdapterOptions
+### PostgresAdapterOptions {#postgresadapteroptions}
 
 ```typescript
 interface PostgresAdapterOptions extends DialectAdapterOptions {
@@ -662,9 +698,9 @@ interface PostgresAdapterOptions extends DialectAdapterOptions {
 }
 ```
 
-### Creating an Adapter
+### Creating an Adapter {#creating-an-adapter}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createPostgresAdapter } from '@kysera/dialects'
 
@@ -681,11 +717,11 @@ const adapter = createPostgresAdapter({
 })
 ```
 
-### Schema Management Methods
+### Schema Management Methods {#schema-management-methods}
 
 PostgreSQL adapter provides full schema management capabilities:
 
-#### `schemaExists(db, schemaName)`
+#### `schemaExists(db, schemaName)` {#schemaexistsdb-schemaname}
 
 Checks if a schema exists.
 
@@ -693,7 +729,7 @@ Checks if a schema exists.
 const exists = await adapter.schemaExists(db, 'auth')
 ```
 
-#### `getSchemas(db)`
+#### `getSchemas(db)` {#getschemasdb}
 
 Gets all schemas (excludes system schemas: `pg_%`, `information_schema`).
 
@@ -702,7 +738,7 @@ const schemas = await adapter.getSchemas(db)
 // ['public', 'auth', 'admin', 'tenant_1', 'tenant_2']
 ```
 
-#### `createSchema(db, schemaName, options?)`
+#### `createSchema(db, schemaName, options?)` {#createschemadb-schemaname-options}
 
 Creates a new schema.
 
@@ -716,7 +752,7 @@ await adapter.createSchema(db, 'tenant_123', { ifNotExists: true })
 
 **Returns:** `true` if created, `false` if already exists
 
-#### `dropSchema(db, schemaName, options?)`
+#### `dropSchema(db, schemaName, options?)` {#dropschemadb-schemaname-options}
 
 Drops a schema.
 
@@ -736,9 +772,9 @@ await adapter.dropSchema(db, 'tenant_123', { ifExists: true, cascade: true })
 - `pg_catalog`
 - `information_schema`
 
-### Schema Inspection Methods
+### Schema Inspection Methods {#schema-inspection-methods}
 
-#### `getSchemaInfo(db, schemaName)`
+#### `getSchemaInfo(db, schemaName)` {#getschemainfodb-schemaname}
 
 Gets detailed information about a schema.
 
@@ -752,7 +788,7 @@ const info = await adapter.getSchemaInfo(db, 'tenant_123')
 // }
 ```
 
-#### `getSchemaIndexes(db, options?)`
+#### `getSchemaIndexes(db, options?)` {#getschemaindexesdb-options}
 
 Gets index information for all tables in a schema.
 
@@ -778,7 +814,7 @@ const indexes = await adapter.getSchemaIndexes(db, { schema: 'auth' })
 // ]
 ```
 
-#### `getSchemaForeignKeys(db, options?)`
+#### `getSchemaForeignKeys(db, options?)` {#getschemaforeignkeysdb-options}
 
 Gets foreign key relationships in a schema.
 
@@ -798,9 +834,9 @@ const fks = await adapter.getSchemaForeignKeys(db, { schema: 'public' })
 // ]
 ```
 
-### Search Path Management
+### Search Path Management {#search-path-management}
 
-#### `getSearchPath(db)`
+#### `getSearchPath(db)` {#getsearchpathdb}
 
 Gets the current search_path setting.
 
@@ -809,7 +845,7 @@ const path = await adapter.getSearchPath(db)
 // ['public', 'tenant_123']
 ```
 
-#### `setSearchPath(db, schemas)`
+#### `setSearchPath(db, schemas)` {#setsearchpathdb-schemas}
 
 Sets the search_path for the current session.
 
@@ -817,7 +853,7 @@ Sets the search_path for the current session.
 await adapter.setSearchPath(db, ['tenant_123', 'public'])
 ```
 
-#### `withSearchPath(db, schemas, fn)`
+#### `withSearchPath(db, schemas, fn)` {#withsearchpathdb-schemas-fn}
 
 Executes a function with a temporary search_path, then restores the original.
 
@@ -829,9 +865,9 @@ const result = await adapter.withSearchPath(db, ['tenant_123'], async () => {
 // Search path is automatically restored after execution
 ```
 
-### Schema Cloning Methods
+### Schema Cloning Methods {#schema-cloning-methods}
 
-#### `cloneSchema(db, sourceSchema, targetSchema, options?)`
+#### `cloneSchema(db, sourceSchema, targetSchema, options?)` {#cloneschemadb-sourceschema-targetschema-options}
 
 Clones a schema's structure (tables, indexes, constraints) to a new schema.
 
@@ -854,7 +890,7 @@ await adapter.cloneSchema(db, 'template', 'tenant_456', { excludeTables: ['logs'
 The exported `SchemaCopyOptions` type is a standalone helper type and is **not** the parameter type of `cloneSchema()` - in particular, its `includeTables` field is not supported by `cloneSchema()`.
 :::
 
-#### `compareSchemas(db, schema1, schema2)`
+#### `compareSchemas(db, schema1, schema2)` {#compareschemasdb-schema1-schema2}
 
 Compares two schemas and returns the differences.
 
@@ -869,9 +905,9 @@ const diff = await adapter.compareSchemas(db, 'template', 'tenant_123')
 
 ---
 
-## MySQL Adapter
+## MySQL Adapter {#mysql-adapter}
 
-### MySQLAdapterOptions
+### MySQLAdapterOptions {#mysqladapteroptions}
 
 ```typescript
 interface MySQLAdapterOptions extends DialectAdapterOptions {
@@ -879,13 +915,13 @@ interface MySQLAdapterOptions extends DialectAdapterOptions {
 }
 ```
 
-:::note MySQL Schema Behavior
+:::note{title="MySQL Schema Behavior"}
 In MySQL, "schema" and "database" are synonymous. The `schema` option maps to the current database context. Empty string means use current database (`DATABASE()`).
 :::
 
-### Creating an Adapter
+### Creating an Adapter {#creating-an-adapter-1}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createMySQLAdapter } from '@kysera/dialects'
 
@@ -896,7 +932,7 @@ const adapter = createMySQLAdapter()
 const adapter = createMySQLAdapter({ defaultSchema: 'my_database' })
 ```
 
-### Dialect-Specific Behavior
+### Dialect-Specific Behavior {#dialect-specific-behavior}
 
 ```typescript
 const adapter = getAdapter('mysql')
@@ -912,9 +948,9 @@ adapter.isNotNullError(e)                   // code 'ER_BAD_NULL_ERROR' or '1048
 
 ---
 
-## SQLite Adapter
+## SQLite Adapter {#sqlite-adapter}
 
-### SQLiteAdapterOptions
+### SQLiteAdapterOptions {#sqliteadapteroptions}
 
 ```typescript
 interface SQLiteAdapterOptions extends DialectAdapterOptions {
@@ -922,11 +958,11 @@ interface SQLiteAdapterOptions extends DialectAdapterOptions {
 }
 ```
 
-:::note SQLite Schema Behavior
+:::note{title="SQLite Schema Behavior"}
 The `defaultSchema` is `'main'`. A non-`'main'` schema passed via SchemaOptions targets an `ATTACH`ed database of that name - introspection queries then go through `<schema>.sqlite_master` and qualified table names. Without attached databases, only `'main'` exists.
 :::
 
-### Creating an Adapter
+### Creating an Adapter {#creating-an-adapter-2}
 
 ```typescript
 import { createSQLiteAdapter } from '@kysera/dialects'
@@ -934,7 +970,7 @@ import { createSQLiteAdapter } from '@kysera/dialects'
 const adapter = createSQLiteAdapter()
 ```
 
-### Dialect-Specific Behavior
+### Dialect-Specific Behavior {#dialect-specific-behavior-1}
 
 ```typescript
 const adapter = getAdapter('sqlite')
@@ -950,9 +986,9 @@ adapter.isNotNullError(e)                   // message 'NOT NULL constraint fail
 
 ---
 
-## MSSQL Adapter
+## MSSQL Adapter {#mssql-adapter}
 
-### MSSQLAdapterOptions
+### MSSQLAdapterOptions {#mssqladapteroptions}
 
 ```typescript
 interface MSSQLAdapterOptions extends DialectAdapterOptions {
@@ -962,9 +998,9 @@ interface MSSQLAdapterOptions extends DialectAdapterOptions {
 
 Supports SQL Server 2017+, Azure SQL Database, and Azure SQL Edge.
 
-### Creating an Adapter
+### Creating an Adapter {#creating-an-adapter-3}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createMSSQLAdapter } from '@kysera/dialects'
 
@@ -975,7 +1011,7 @@ const adapter = createMSSQLAdapter()
 const adapter = createMSSQLAdapter({ defaultSchema: 'app' })
 ```
 
-### Schema Management Methods (MSSQL)
+### Schema Management Methods (MSSQL) {#schema-management-methods-mssql}
 
 MSSQL adapter provides schema management similar to PostgreSQL:
 
@@ -1000,7 +1036,7 @@ await adapter.dropSchema(db, 'auth')
 - `INFORMATION_SCHEMA`
 - `guest`
 
-### Dialect-Specific Behavior
+### Dialect-Specific Behavior {#dialect-specific-behavior-2}
 
 ```typescript
 const adapter = getAdapter('mssql')
@@ -1023,9 +1059,9 @@ adapter.isNotNullError(e)                   // number 515
 
 ---
 
-## Use Cases and Examples
+## Use Cases and Examples {#use-cases-and-examples}
 
-### 1. Multi-Tenant SaaS Application
+### 1. Multi-Tenant SaaS Application {#1-multi-tenant-saas-application}
 
 Schema-per-tenant isolation pattern:
 
@@ -1072,7 +1108,7 @@ async function getTenantUsers(db: Kysely<any>, tenantId: string) {
 }
 ```
 
-### 2. Graceful Error Handling
+### 2. Graceful Error Handling {#2-graceful-error-handling}
 
 Detect and handle database constraint violations:
 
@@ -1100,7 +1136,7 @@ async function createUser(db: Kysely<Database>, data: UserInput) {
 }
 ```
 
-### 3. Database Schema Validation
+### 3. Database Schema Validation {#3-database-schema-validation}
 
 Validate migration state and schema consistency:
 
@@ -1140,7 +1176,7 @@ async function validateDatabase(db: Kysely<any>) {
 }
 ```
 
-### 4. Schema Drift Detection
+### 4. Schema Drift Detection {#4-schema-drift-detection}
 
 Compare schemas to detect drift:
 
@@ -1169,7 +1205,7 @@ async function detectSchemaDrift(db: Kysely<any>, tenantId: string) {
 }
 ```
 
-### 5. Testing Utilities
+### 5. Testing Utilities {#5-testing-utilities}
 
 Clean database state between tests:
 
@@ -1192,7 +1228,7 @@ describe('User Repository', () => {
 })
 ```
 
-### 6. Database Monitoring
+### 6. Database Monitoring {#6-database-monitoring}
 
 Monitor database and schema sizes:
 
@@ -1219,11 +1255,11 @@ async function monitorDatabase(db: Kysely<any>) {
 
 ---
 
-## Best Practices
+## Best Practices {#best-practices}
 
 1. **Use adapters over helper functions:**
 
-   {/* doc-snippet: skip */}
+   <!-- doc-snippet: skip -->
    ```typescript
    // ✅ Good - single adapter lookup
    const adapter = getAdapter('postgres')
@@ -1256,7 +1292,7 @@ async function monitorDatabase(db: Kysely<any>) {
 
 4. **Use multi-tenant utilities for schema naming:**
 
-   {/* doc-snippet: skip */}
+   <!-- doc-snippet: skip -->
    ```typescript
    // ✅ Good - consistent naming
    import { getTenantSchemaName } from '@kysera/dialects'
@@ -1292,7 +1328,7 @@ async function monitorDatabase(db: Kysely<any>) {
 
 ---
 
-## Performance Considerations
+## Performance Considerations {#performance-considerations}
 
 - **Adapter lookup is fast:** Singleton instances are cached
 - **Schema proxy caching:** the executor's `withSchema()` proxies are LRU-cached (up to 100 schemas) - this lives in [@kysera/executor](/docs/api/executor), not in this package
@@ -1302,11 +1338,11 @@ async function monitorDatabase(db: Kysely<any>) {
 
 ---
 
-## Cross-Runtime Support
+## Cross-Runtime Support {#cross-runtime-support}
 
 Works on Node.js >=22, Bun >=1.0, and Deno (experimental):
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Node.js with pg
 import pg from 'pg'
@@ -1324,7 +1360,7 @@ const adapter = getAdapter('postgres')
 
 ---
 
-## Related Packages
+## Related Packages {#related-packages}
 
 - [@kysera/core](/docs/api/core) - Core utilities and types
 - [@kysera/executor](/docs/api/executor) - Unified execution layer (uses dialects)

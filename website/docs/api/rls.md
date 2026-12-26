@@ -1,20 +1,80 @@
 ---
-sidebar_position: 11
+symbols:
+  - ConsoleAuditAdapter
+  - InMemoryAuditAdapter
+  - InMemoryCacheProvider
+  - PolicyDefinition
+  - PolicyEvaluationContext
+  - PolicyRegistry
+  - PostgresRLSGenerator
+  - RLSActivationOptions
+  - RLSAuthContext
+  - RLSContextValidationError
+  - RLSError
+  - RLSErrorCodes
+  - RLSMigrationGenerator
+  - RLSPluginOptionsSchema
+  - RLSRequestContext
+  - RLSSchema
+  - RLSSchemaError
+  - allowRelation
+  - clearPostgresContext
+  - composePolicies
+  - createAdminPolicy
+  - createAuditLogger
+  - createFieldAccessProcessor
+  - createFieldAccessRegistry
+  - createOwnershipPolicy
+  - createPolicyTester
+  - createReBAcRegistry
+  - createReBAcTransformer
+  - createResolverManager
+  - createSoftDeletePolicy
+  - createStatusAccessPolicy
+  - createTenantIsolationPolicy
+  - createTestAuthContext
+  - createTestRow
+  - defineAllowPolicy
+  - defineCombinedPolicy
+  - defineDenyPolicy
+  - defineFilterPolicy
+  - definePolicy
+  - defineValidatePolicy
+  - denyRelation
+  - extendPolicy
+  - maskedField
+  - neverAccessible
+  - orgMembershipPath
+  - overridePolicy
+  - ownerOnly
+  - ownerOrRoles
+  - policyAssertions
+  - publicReadRestrictedWrite
+  - readOnly
+  - rolesOnly
+  - shopOrgMembershipPath
+  - syncContextToPostgres
+  - teamHierarchyPath
+  - whenCondition
+  - whenEnvironment
+  - whenFeature
+  - whenTimeRange
+  - withRLSContextAsync
 title: '@kysera/rls'
 description: Row-Level Security plugin API reference
 ---
 
-# @kysera/rls
+# @kysera/rls {#kysera-rls}
 
 Row-Level Security plugin for Kysera - Implement declarative authorization policies for multi-tenant applications with automatic query transformation.
 
-## Installation
+## Installation {#installation}
 
 ```bash
 npm install @kysera/rls
 ```
 
-## Overview
+## Overview {#overview}
 
 | Metric                | Value                                                  |
 | --------------------- | ------------------------------------------------------ |
@@ -22,9 +82,9 @@ npm install @kysera/rls
 | **Dependencies**      | @kysera/core (workspace)                               |
 | **Peer Dependencies** | kysely >=0.29.0, @kysera/executor (**required**), @kysera/repository (optional), zod ^4.3.6 (optional) |
 
-## Exports
+## Exports {#exports}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Main plugin
 export { rlsPlugin } from './plugin'
@@ -58,16 +118,28 @@ export type {
 }
 ```
 
-## rlsPlugin
+| Export | Purpose |
+| --- | --- |
+| `createResolverManager` | Create a context resolver manager with common defaults |
+| `InMemoryCacheProvider` | In-memory cache provider implementation |
+| `createReBAcRegistry` | Create a ReBAC registry |
+| `createReBAcTransformer` | Create a ReBAC transformer |
+| `createFieldAccessRegistry` | Create a field access registry |
+| `createFieldAccessProcessor` | Create a field access processor |
+| `createAuditLogger` | Create an audit logger |
+| `createPolicyTester` | Create a policy tester |
+| `RLSErrorCodes` | RLS-specific error codes |
+
+## rlsPlugin {#rlsplugin}
 
 Creates a Row-Level Security plugin instance.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function rlsPlugin<DB = unknown>(options: RLSPluginOptions<DB>): Plugin
 ```
 
-### RLSPluginOptions
+### RLSPluginOptions {#rlspluginoptions}
 
 ```typescript
 interface RLSPluginOptions<DB = unknown> {
@@ -158,9 +230,9 @@ interface RLSActivationOptions {
 }
 ```
 
-### Configuration Examples
+### Configuration Examples {#configuration-examples}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { rlsPlugin, defineRLSSchema, filter, allow } from '@kysera/rls'
 
@@ -186,20 +258,20 @@ const plugin = rlsPlugin({
 })
 ```
 
-## Schema Definition
+## Schema Definition {#schema-definition}
 
-### defineRLSSchema
+### defineRLSSchema {#definerlsschema}
 
 Define RLS policies for your tables.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function defineRLSSchema<DB>(schema: RLSSchema<DB>): RLSSchema<DB>
 ```
 
 Table keys are type-constrained to the tables of `DB`. The schema is validated at definition time — every listed table must provide `policies` as an **array**, otherwise `RLSSchemaError` is thrown.
 
-### TableRLSConfig
+### TableRLSConfig {#tablerlsconfig}
 
 ```typescript
 interface TableRLSConfig {
@@ -221,9 +293,9 @@ interface TableRLSConfig {
 }
 ```
 
-### Schema Example
+### Schema Example {#schema-example}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 const rlsSchema = defineRLSSchema<Database>({
   users: {
@@ -264,11 +336,11 @@ const rlsSchema = defineRLSSchema<Database>({
 })
 ```
 
-### mergeRLSSchemas
+### mergeRLSSchemas {#mergerlsschemas}
 
 Combine multiple schemas into one.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function mergeRLSSchemas<DB>(...schemas: RLSSchema<DB>[]): RLSSchema<DB>
 ```
@@ -289,7 +361,7 @@ const customSchema = defineRLSSchema({
 const fullSchema = mergeRLSSchemas(tenantSchema, roleSchema, customSchema)
 ```
 
-## Policy Builders
+## Policy Builders {#policy-builders}
 
 All four builders accept an optional final `options?: PolicyOptions` argument and return a `ConditionalPolicyDefinition`:
 
@@ -302,11 +374,11 @@ interface PolicyOptions {
 }
 ```
 
-### allow
+### allow {#allow}
 
 Grant permission based on a condition.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function allow(
   operation: Operation | Operation[],
@@ -319,7 +391,7 @@ function allow(
 
 **Examples:**
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Authors can update their own posts
 allow('update', ctx => ctx.auth.userId === ctx.row?.author_id)
@@ -331,11 +403,11 @@ allow(['read', 'create', 'update', 'delete'], ctx => ctx.auth.roles?.includes('a
 allow('read', ctx => ctx.auth.roles?.includes('member'))
 ```
 
-### deny
+### deny {#deny}
 
 Explicitly deny access based on a condition.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function deny(
   operation: Operation | Operation[],
@@ -348,7 +420,7 @@ Deny policies default to priority `100`, so they run before allow policies. `den
 
 **Examples:**
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Never allow deleting system users
 deny('delete', ctx => ctx.row?.is_system === true)
@@ -357,15 +429,15 @@ deny('delete', ctx => ctx.row?.is_system === true)
 deny(['create', 'update', 'delete'], ctx => ctx.auth.roles?.includes('guest'))
 ```
 
-### filter
+### filter {#filter}
 
 Add WHERE conditions to queries automatically. Filter predicates apply to SELECT queries **and to the row scope of UPDATE and DELETE statements** — the policy registry ignores the declared operation when collecting filters, so any filter policy also narrows which rows a mutation can touch.
 
-:::warning Synchronous Only
+:::warning{title="Synchronous Only"}
 **Filter conditions must be synchronous functions.** Async filter policies are not currently supported and will result in runtime errors. Use `allow()` or `validate()` for policies that require async operations.
 :::
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function filter(
   operation: 'read' | 'all', // 'all' normalizes to 'read'
@@ -395,11 +467,11 @@ filter('read', ctx => ({
 }))
 ```
 
-### validate
+### validate {#validate}
 
 Validate input data before operations.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function validate(
   operation: 'create' | 'update' | 'all', // 'all' expands to both create and update
@@ -410,7 +482,7 @@ function validate(
 
 **Examples:**
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Users can only create posts for themselves
 validate('create', ctx => ctx.data?.author_id === ctx.auth.userId)
@@ -422,13 +494,13 @@ validate(
 )
 ```
 
-## Context Management
+## Context Management {#context-management}
 
-### rlsContext
+### rlsContext {#rlscontext}
 
 AsyncLocalStorage-based context manager for RLS authentication.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 const rlsContext: {
   // Set and run within context
@@ -454,7 +526,7 @@ const rlsContext: {
 }
 ```
 
-### RLSContext and RLSAuthContext
+### RLSContext and RLSAuthContext {#rlscontext-and-rlsauthcontext}
 
 ```typescript
 interface RLSContext<TUser = unknown, TMeta = unknown> {
@@ -532,7 +604,7 @@ interface RLSRequestContext {
 }
 ```
 
-### Setting Context
+### Setting Context {#setting-context}
 
 ```typescript
 import { rlsContext } from '@kysera/rls'
@@ -564,11 +636,11 @@ app.use(async (req, res, next) => {
 })
 ```
 
-### withRLSContext and withRLSContextAsync
+### withRLSContext and withRLSContextAsync {#withrlscontext-and-withrlscontextasync}
 
 Helper functions for wrapping operations.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function withRLSContext<T>(context: RLSContext, fn: () => T): T
 async function withRLSContextAsync<T>(context: RLSContext, fn: () => Promise<T>): Promise<T>
@@ -588,11 +660,11 @@ const result = await withRLSContextAsync(
 )
 ```
 
-### createRLSContext
+### createRLSContext {#createrlscontext}
 
 Build and validate a context object without entering a scope.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function createRLSContext<TUser = unknown, TMeta = unknown>(
   options: CreateRLSContextOptions<TUser, TMeta>
@@ -607,7 +679,7 @@ interface CreateRLSContextOptions<TUser = unknown, TMeta = unknown> {
 
 Validates the auth context (throws `RLSContextValidationError` on invalid input), defaults `isSystem` to `false`, and sets `timestamp` automatically.
 
-### System Context (Bypass)
+### System Context (Bypass) {#system-context-bypass}
 
 ```typescript
 // System operations bypass all policies
@@ -633,7 +705,7 @@ await repo.withoutRLS(async () => {
 })
 ```
 
-## Policy Evaluation Context
+## Policy Evaluation Context {#policy-evaluation-context}
 
 Context available when evaluating policies.
 
@@ -681,7 +753,7 @@ interface PolicyEvaluationContext<TAuth = unknown, TRow = unknown, TData = unkno
 }
 ```
 
-## Policy Precedence
+## Policy Precedence {#policy-precedence}
 
 At initialization the schema is compiled into a `PolicyRegistry` (also exported for advanced use), which groups each table's policies into allows, denies, filters, and validates. Policies are evaluated differently based on the operation type.
 
@@ -713,7 +785,7 @@ guarded mutation issues a single shared pre-fetch SELECT instead of one per
 plugin. The cache lives for exactly one repository call and is never shared
 across calls.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 const rlsSchema = defineRLSSchema({
   posts: {
@@ -736,9 +808,9 @@ const rlsSchema = defineRLSSchema({
 })
 ```
 
-## Bypass Options
+## Bypass Options {#bypass-options}
 
-### Global Bypass
+### Global Bypass {#global-bypass}
 
 Applied at plugin initialization, affects all tables:
 
@@ -750,11 +822,11 @@ rlsPlugin({
 })
 ```
 
-### Table-Level Bypass
+### Table-Level Bypass {#table-level-bypass}
 
 Applied per-table in schema definition:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 const rlsSchema = defineRLSSchema({
   users: {
@@ -768,11 +840,11 @@ const rlsSchema = defineRLSSchema({
 })
 ```
 
-## Error Handling
+## Error Handling {#error-handling}
 
-### Error Types
+### Error Types {#error-types}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import {
   RLSError,
@@ -812,7 +884,7 @@ class RLSContextError extends RLSError {
 
 Also exported: `RLSSchemaError` (invalid schema definition, carries `details`) and `RLSContextValidationError` (invalid context, carries `field`).
 
-### RLSPolicyViolation
+### RLSPolicyViolation {#rlspolicyviolation}
 
 Thrown when access is legitimately denied by an RLS policy.
 
@@ -848,7 +920,7 @@ try {
 }
 ```
 
-### RLSPolicyEvaluationError
+### RLSPolicyEvaluationError {#rlspolicyevaluationerror}
 
 Thrown when a policy condition throws an error during evaluation. This is distinct from `RLSPolicyViolation` - it indicates a **bug in the policy code itself**, not a legitimate access denial.
 
@@ -875,7 +947,7 @@ Thrown when a policy condition throws an error during evaluation. This is distin
 
 **Example:**
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Policy with a bug
 allow('read', ctx => {
@@ -913,7 +985,7 @@ try {
 
 **Example of fixing a policy:**
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Before (buggy):
 allow('read', ctx => {
@@ -926,7 +998,7 @@ allow('read', ctx => {
 })
 ```
 
-### RLSContextError
+### RLSContextError {#rlscontexterror}
 
 Thrown when RLS context is missing but required for an operation.
 
@@ -949,7 +1021,7 @@ try {
 }
 ```
 
-### Handling Errors
+### Handling Errors {#handling-errors}
 
 ```typescript
 try {
@@ -984,7 +1056,7 @@ try {
 }
 ```
 
-### Custom Violation Handler
+### Custom Violation Handler {#custom-violation-handler}
 
 ```typescript
 rlsPlugin({
@@ -1006,7 +1078,7 @@ rlsPlugin({
 })
 ```
 
-## How RLS Works
+## How RLS Works {#how-rls-works}
 
 The plugin implements row-level security at the **application layer** using **@kysera/executor** for query transformations:
 
@@ -1020,7 +1092,7 @@ const posts = await postRepo.findAll()
 // Filter is automatically added based on context
 ```
 
-### Architecture
+### Architecture {#architecture}
 
 1. **createORM** or **createExecutor** creates a plugin-aware executor
 2. The executor wraps Kysely with a Proxy that intercepts query methods
@@ -1030,9 +1102,9 @@ const posts = await postRepo.findAll()
 6. Value-level mutation policies (`allow`/`deny`/`validate`) remain Repository-only, applied in `extendRepository`
 7. **Works with both Repository and DAL patterns** via unified Plugin interface
 
-### Query Interception
+### Query Interception {#query-interception}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Plugin implementation (simplified)
 interceptQuery(qb, context) {
@@ -1066,25 +1138,25 @@ interceptQuery(qb, context) {
 - `updateTable` → Filter predicates appended to WHERE in `interceptQuery` (v0.9); value-level allow/validate policies remain Repository-only
 - `deleteFrom` → Filter predicates appended to WHERE in `interceptQuery` (v0.9); value-level allow/validate policies remain Repository-only
 
-### DAL Mutations
+### DAL Mutations {#dal-mutations}
 
 Because filter predicates are applied in `interceptQuery`, UPDATE and DELETE
 statements built through the DAL (or raw executor queries) are automatically
 narrowed to the rows the current context may see. Value-level policies
 (`allow`, `deny`, `validate`) still run only through repositories.
 
-:::warning INSERT via DAL is not policy-checked
+:::warning{title="INSERT via DAL is not policy-checked"}
 An INSERT statement has no WHERE clause for RLS to narrow, and builder-level
 interception cannot see the values passed later to `.values()`. Route inserts
 through repositories (where `allow`/`validate`/`deny` policies run), or add
 database-native RLS as a backstop.
 :::
 
-### getRawDb() for Internal Queries
+### getRawDb() for Internal Queries {#getrawdb-for-internal-queries}
 
 When implementing RLS policies that need to fetch existing rows (e.g., for update/delete validation), the plugin uses `getRawDb()` from `@kysera/executor` to bypass RLS filtering and prevent infinite recursion:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { getRawDb } from '@kysera/executor'
 
@@ -1101,11 +1173,11 @@ const existingRow = await rawDb
 
 This ensures that internal queries used for policy evaluation don't trigger RLS filtering themselves.
 
-## Multi-Tenant Patterns
+## Multi-Tenant Patterns {#multi-tenant-patterns}
 
-### Discriminator Column
+### Discriminator Column {#discriminator-column}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 const tenantSchema = defineRLSSchema<Database>({
   users: {
@@ -1120,7 +1192,7 @@ const tenantSchema = defineRLSSchema<Database>({
 })
 ```
 
-### Subdomain Extraction
+### Subdomain Extraction {#subdomain-extraction}
 
 ```typescript
 // Express middleware
@@ -1144,7 +1216,7 @@ app.use(async (req, res, next) => {
 })
 ```
 
-### Multi-Organization
+### Multi-Organization {#multi-organization}
 
 ```typescript
 // Pass the array directly — it compiles to an IN (...) clause;
@@ -1154,9 +1226,9 @@ filter('read', ctx => ({
 }))
 ```
 
-## Usage with Repository Pattern
+## Usage with Repository Pattern {#usage-with-repository-pattern}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createORM, createRepositoryFactory } from '@kysera/repository'
 import { rlsPlugin, defineRLSSchema, filter, allow, rlsContext } from '@kysera/rls'
@@ -1202,7 +1274,7 @@ await rlsContext.runAsync(
 )
 ```
 
-### Repository Extensions
+### Repository Extensions {#repository-extensions}
 
 RLS plugin adds these methods to repositories:
 
@@ -1220,7 +1292,7 @@ if (canUpdate) {
 }
 ```
 
-## Usage with DAL Pattern
+## Usage with DAL Pattern {#usage-with-dal-pattern}
 
 RLS filtering now works with DAL pattern via executor interception.
 
@@ -1267,7 +1339,7 @@ await rlsContext.runAsync(
 
 **Note**: DAL pattern supports **filter policies only** — they filter SELECT queries and also narrow the row scope of UPDATE/DELETE statements. Validation policies (`allow`, `deny`, `validate`) only work with Repository pattern since they require repository method interception.
 
-## CQRS-lite Pattern (Repository + DAL)
+## CQRS-lite Pattern (Repository + DAL) {#cqrs-lite-pattern-repository--dal}
 
 Combine both patterns for writes and complex reads:
 
@@ -1306,9 +1378,9 @@ await rlsContext.runAsync(
 )
 ```
 
-## Best Practices
+## Best Practices {#best-practices}
 
-### 1. Always Set Context
+### 1. Always Set Context {#1-always-set-context}
 
 ```typescript
 app.use(async (req, res, next) => {
@@ -1326,7 +1398,7 @@ app.use(async (req, res, next) => {
 })
 ```
 
-### 2. Use System Context Sparingly
+### 2. Use System Context Sparingly {#2-use-system-context-sparingly}
 
 ```typescript
 // Only for background jobs, migrations, etc.
@@ -1341,7 +1413,7 @@ await rlsContext.runAsync(
 )
 ```
 
-### 3. Test Policies
+### 3. Test Policies {#3-test-policies}
 
 ```typescript
 describe('Post RLS Policies', () => {
@@ -1373,11 +1445,11 @@ describe('Post RLS Policies', () => {
 })
 ```
 
-### 4. Combine with Database RLS
+### 4. Combine with Database RLS {#4-combine-with-database-rls}
 
 For maximum security, combine application-level RLS with PostgreSQL native RLS. You don't need to hand-write `CREATE POLICY` SQL — the [`@kysera/rls/native` subpath](#native-postgresql-rls-kyserarlsnative) generates the statements from your schema and syncs the RLS context to `current_setting()` values:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { RLSMigrationGenerator, syncContextToPostgres } from '@kysera/rls/native'
 
@@ -1387,9 +1459,9 @@ const migrationSql = new RLSMigrationGenerator().generateMigration(rlsSchema)
 await syncContextToPostgres(trx, { userId: user.id, tenantId: user.tenantId })
 ```
 
-## TypeScript Types
+## TypeScript Types {#typescript-types}
 
-### Full Type Definitions
+### Full Type Definitions {#full-type-definitions}
 
 ```typescript
 type Operation = 'read' | 'create' | 'update' | 'delete' | 'all'
@@ -1418,13 +1490,13 @@ interface ConditionalPolicyDefinition extends PolicyDefinition {
 }
 ```
 
-## Context Resolvers
+## Context Resolvers {#context-resolvers}
 
 Pre-fetch and cache async data before policy evaluation.
 
-### ResolverManager
+### ResolverManager {#resolvermanager}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 class ResolverManager<TResolved extends ResolvedData = ResolvedData> {
   constructor(options?: ResolverManagerOptions)
@@ -1445,9 +1517,9 @@ class ResolverManager<TResolved extends ResolvedData = ResolvedData> {
 }
 ```
 
-### createResolver
+### createResolver {#createresolver}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function createResolver<TResolved extends ResolvedData>(
   config: ContextResolver<TResolved>
@@ -1464,7 +1536,7 @@ interface ContextResolver<TResolved = ResolvedData> {
 }
 ```
 
-### ResolverManagerOptions
+### ResolverManagerOptions {#resolvermanageroptions}
 
 ```typescript
 interface ResolverManagerOptions {
@@ -1476,11 +1548,11 @@ interface ResolverManagerOptions {
 }
 ```
 
-## Field-Level Access Control
+## Field-Level Access Control {#field-level-access-control}
 
-### FieldAccessRegistry
+### FieldAccessRegistry {#fieldaccessregistry}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 class FieldAccessRegistry<DB = unknown> {
   constructor(schema?: FieldAccessSchema<DB>, options?: { logger?: KyseraLogger })
@@ -1503,9 +1575,9 @@ class FieldAccessRegistry<DB = unknown> {
 }
 ```
 
-### FieldAccessProcessor
+### FieldAccessProcessor {#fieldaccessprocessor}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 class FieldAccessProcessor<DB = unknown> {
   constructor(registry: FieldAccessRegistry<DB>, defaultMaskValue?: unknown) // default: null
@@ -1556,9 +1628,9 @@ interface FieldAccessOptions {
 }
 ```
 
-### Predefined Access Patterns
+### Predefined Access Patterns {#predefined-access-patterns}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 type FieldAccessCondition = (ctx: PolicyEvaluationContext) => boolean | Promise<boolean>
 
@@ -1587,11 +1659,11 @@ function maskedField(
 function ownerOrRoles(roles: string[], ownerField?: string): FieldAccessConfig
 ```
 
-## ReBAC (Relationship-Based Access Control)
+## ReBAC (Relationship-Based Access Control) {#rebac-relationship-based-access-control}
 
-### ReBAcRegistry
+### ReBAcRegistry {#rebacregistry}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 class ReBAcRegistry<DB = unknown> {
   constructor(schema?: ReBAcSchema<DB>, options?: { logger?: KyseraLogger })
@@ -1609,9 +1681,9 @@ class ReBAcRegistry<DB = unknown> {
 }
 ```
 
-### ReBAcTransformer
+### ReBAcTransformer {#rebactransformer}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 class ReBAcTransformer<DB = unknown> {
   constructor(registry: ReBAcRegistry<DB>, options?: ReBAcQueryOptions)
@@ -1641,9 +1713,9 @@ interface ReBAcQueryOptions {
 }
 ```
 
-### Predefined Relationship Paths
+### Predefined Relationship Paths {#predefined-relationship-paths}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // table -> organizations -> org_members
 function orgMembershipPath(
@@ -1664,9 +1736,9 @@ function teamHierarchyPath(
 ): RelationshipPath
 ```
 
-### Policy Builders
+### Policy Builders {#policy-builders-1}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // The end condition is a plain object or a context function —
 // there is no dedicated end-condition type
@@ -1686,11 +1758,11 @@ function denyRelation(
 ): ReBAcPolicyDefinition
 ```
 
-## Policy Composition
+## Policy Composition {#policy-composition}
 
-### Predefined Policy Templates
+### Predefined Policy Templates {#predefined-policy-templates}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function createTenantIsolationPolicy(config?: TenantIsolationConfig): ReusablePolicy
 function createOwnershipPolicy(config?: OwnershipConfig): ReusablePolicy
@@ -1699,7 +1771,7 @@ function createStatusAccessPolicy(config: StatusAccessConfig): ReusablePolicy
 function createAdminPolicy(roles: string[]): ReusablePolicy
 ```
 
-### Configuration Types
+### Configuration Types {#configuration-types}
 
 ```typescript
 interface TenantIsolationConfig {
@@ -1729,9 +1801,9 @@ interface StatusAccessConfig {
 }
 ```
 
-### Composition Functions
+### Composition Functions {#composition-functions}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Concatenates the policies of several templates under a new name
 function composePolicies(name: string, policies: ReusablePolicy[]): ReusablePolicy
@@ -1746,9 +1818,9 @@ function overridePolicy(
 ): ReusablePolicy
 ```
 
-### Policy Definition Builders
+### Policy Definition Builders {#policy-definition-builders}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Wrap raw policy definitions into a named ReusablePolicy
 function definePolicy(
@@ -1799,11 +1871,11 @@ function defineCombinedPolicy(
 ): ReusablePolicy
 ```
 
-## Audit Trail
+## Audit Trail {#audit-trail}
 
-### AuditLogger
+### AuditLogger {#auditlogger}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 class AuditLogger {
   constructor(config: AuditConfig)
@@ -1849,7 +1921,7 @@ class AuditLogger {
 }
 ```
 
-### AuditConfig
+### AuditConfig {#auditconfig}
 
 ```typescript
 interface AuditConfig {
@@ -1873,9 +1945,9 @@ interface AuditConfig {
 }
 ```
 
-### Built-in Adapters
+### Built-in Adapters {#built-in-adapters}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 class ConsoleAuditAdapter implements RLSAuditAdapter {
   constructor(options?: {
@@ -1896,7 +1968,7 @@ class InMemoryAuditAdapter implements RLSAuditAdapter {
 }
 ```
 
-### RLSAuditEvent
+### RLSAuditEvent {#rlsauditevent}
 
 ```typescript
 interface RLSAuditEvent {
@@ -1918,11 +1990,11 @@ interface RLSAuditEvent {
 }
 ```
 
-## Policy Testing
+## Policy Testing {#policy-testing}
 
-### PolicyTester
+### PolicyTester {#policytester}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 class PolicyTester<DB = unknown> {
   constructor(schema: RLSSchema<DB>)
@@ -1960,7 +2032,7 @@ class PolicyTester<DB = unknown> {
 }
 ```
 
-### Result Types
+### Result Types {#result-types}
 
 ```typescript
 interface PolicyEvaluationResult {
@@ -1981,9 +2053,9 @@ interface FilterEvaluationResult {
 }
 ```
 
-### Test Helpers
+### Test Helpers {#test-helpers}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function createTestAuthContext(
   overrides: Partial<RLSAuthContext> & { userId: string | number }
@@ -1999,11 +2071,11 @@ const policyAssertions: {
 }
 ```
 
-## Conditional Policy Activation
+## Conditional Policy Activation {#conditional-policy-activation}
 
-### Activation Wrappers
+### Activation Wrappers {#activation-wrappers}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Takes an ARRAY of environment names
 function whenEnvironment(
@@ -2037,7 +2109,7 @@ Semantics:
 - **Fail-active on error**: a condition that throws is logged via the plugin logger and the policy stays **active** (most restrictive interpretation — a broken gate never widens access).
 - **Registry access**: `PolicyRegistry.getAllows/getDenies/getValidates/getFilters` accept an optional trailing `activation?: PolicyActivationContext`; without it, no activation gating is applied.
 
-### PolicyActivationContext
+### PolicyActivationContext {#policyactivationcontext}
 
 ```typescript
 // Standalone type — does NOT extend PolicyEvaluationContext
@@ -2050,11 +2122,11 @@ interface PolicyActivationContext {
 }
 ```
 
-### resolveActivationContext
+### resolveActivationContext {#resolveactivationcontext}
 
 Builds the per-call activation context the plugin uses internally — exported for advanced/manual use:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function resolveActivationContext(
   options: RLSActivationOptions | undefined,
@@ -2064,11 +2136,11 @@ function resolveActivationContext(
 
 Resolution: `environment` from `options.environment` falling back to `NODE_ENV`; `features` from `options.features`; `timestamp` is the current time; `auth` and `meta` come from the RLS context (`meta` is merged over `options.meta`, context winning on conflicts).
 
-## Native PostgreSQL RLS (`@kysera/rls/native`)
+## Native PostgreSQL RLS (`@kysera/rls/native`) {#native-postgresql-rls-kyserarlsnative}
 
 Generates database-native RLS from the same schema, for defense in depth or connections that bypass the executor.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import {
   PostgresRLSGenerator,
@@ -2120,7 +2192,7 @@ function syncContextToPostgres<DB>(
 function clearPostgresContext<DB>(db: Kysely<DB>): Promise<void>
 ```
 
-## Plugin Options Validation (`@kysera/rls/schema`)
+## Plugin Options Validation (`@kysera/rls/schema`) {#plugin-options-validation-kyserarlsschema}
 
 Optional runtime validation of `RLSPluginOptions` (requires `zod`):
 
@@ -2132,7 +2204,7 @@ import {
 } from '@kysera/rls/schema'
 ```
 
-## Complete Exports
+## Complete Exports {#complete-exports}
 
 ```typescript
 // Core
@@ -2177,7 +2249,7 @@ export { RLSPluginOptionsSchema } from '@kysera/rls/schema'
 
 Supporting types (`PolicyOptions`, `CreateRLSContextOptions`, `PolicyActivationContext`, resolver/audit/field-access/ReBAC types, ...) are re-exported from the package root — see the package's `index.ts` for the full type surface.
 
-## See Also
+## See Also {#see-also}
 
 - [RLS Plugin Guide](/docs/plugins/rls)
 - [Executor API Reference](/docs/api/executor)

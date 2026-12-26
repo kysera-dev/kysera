@@ -1,14 +1,13 @@
 ---
-sidebar_position: 12
 title: audit
 description: Audit logging and history tracking
 ---
 
-# kysera audit
+# kysera audit {#kysera-audit}
 
 Audit logging and history tracking commands for viewing, managing, and analyzing audit logs.
 
-## Commands
+## Commands {#commands}
 
 | Command   | Description                                        |
 | --------- | -------------------------------------------------- |
@@ -21,7 +20,7 @@ Audit logging and history tracking commands for viewing, managing, and analyzing
 | `compare` | Compare entity versions                            |
 | `diff`    | Show differences between versions                  |
 
-## init
+## init {#init}
 
 Generate a migration that creates the audit log table — the schema-managed alternative to letting [@kysera/audit](/docs/plugins/audit) auto-create the table on first use.
 
@@ -29,7 +28,7 @@ Generate a migration that creates the audit log table — the schema-managed alt
 kysera audit init
 ```
 
-### Options
+### Options {#options}
 
 | Option                | Description                                                  |
 | --------------------- | ------------------------------------------------------------ |
@@ -38,7 +37,7 @@ kysera audit init
 | `-d, --dir <path>`    | Migrations directory (default: from configuration)             |
 | `-c, --config <path>` | Path to configuration file                                     |
 
-### Portable vs Dialect-Tuned DDL
+### Portable vs Dialect-Tuned DDL {#portable-vs-dialect-tuned-ddl}
 
 By default the migration matches the **portable** schema the plugin auto-creates: `TEXT` columns everywhere, JSON payloads stored as serialized text, `changed_at` as an ISO-8601 string. That works identically on PostgreSQL, MySQL, and SQLite.
 
@@ -52,7 +51,7 @@ By default the migration matches the **portable** schema the plugin auto-creates
 
 The plugin writes the same values either way (JSON strings and ISO timestamps are coerced by the database) — but a dialect-tuned migration is tied to that dialect. `--dialect-ddl` requires `database.dialect` in your configuration.
 
-### Example
+### Example {#example}
 
 ```bash
 $ kysera audit init
@@ -63,7 +62,7 @@ Run 'kysera migrate up' to create the 'audit_logs' table
 
 The command respects global `--dry-run` (reports without writing) and global `--json` (emits `{ file, table, mode, dialect }`, where `mode` is `"portable"` or `"dialect"`). It refuses to overwrite an existing migration file of the same name.
 
-## logs
+## logs {#logs}
 
 Query audit logs with flexible filtering options.
 
@@ -71,7 +70,7 @@ Query audit logs with flexible filtering options.
 kysera audit logs [options]
 ```
 
-### Options
+### Options {#options-1}
 
 | Option                   | Description                                 |
 | ------------------------ | ------------------------------------------- |
@@ -87,7 +86,7 @@ kysera audit logs [options]
 | `-c, --config <path>`    | Path to configuration file                  |
 | `-s, --schema <name>`    | PostgreSQL schema name (default: public)    |
 
-### Examples
+### Examples {#examples}
 
 ```bash
 # View recent audit logs
@@ -115,14 +114,14 @@ kysera audit logs --table users --verbose
 kysera audit logs --json
 ```
 
-### Output
+### Output {#output}
 
 **Table View (default):**
 
 | ID  | Time             | Table  | Action | Entity  | User   | Changes |
 | --- | ---------------- | ------ | ------ | ------- | ------ | ------- |
-| 123 | 2025-01-15 10:00 | users  | ~      | user-1  | admin  | 3       |
-| 122 | 2025-01-15 09:45 | orders | +      | order-5 | system | -       |
+| 123 | `2025-01-15 10:00` | users  | ~      | user-1  | admin  | 3       |
+| 122 | `2025-01-15 09:45` | orders | +      | order-5 | system | -       |
 
 Action symbols:
 
@@ -147,7 +146,7 @@ Audit Log #123
       updated_at: 2025-01-14... -> 2025-01-15...
 ```
 
-## history
+## history {#history}
 
 Show the complete history timeline for a specific entity.
 
@@ -155,14 +154,14 @@ Show the complete history timeline for a specific entity.
 kysera audit history <table> <id> [options]
 ```
 
-### Arguments
+### Arguments {#arguments}
 
 | Argument | Description |
 | -------- | ----------- |
 | `table`  | Table name  |
 | `id`     | Entity ID   |
 
-### Options
+### Options {#options-2}
 
 | Option                | Description                               |
 | --------------------- | ----------------------------------------- |
@@ -173,7 +172,7 @@ kysera audit history <table> <id> [options]
 | `-c, --config <path>` | Path to configuration file                |
 | `-s, --schema <name>` | PostgreSQL schema name (default: public)  |
 
-### Examples
+### Examples {#examples-1}
 
 ```bash
 # View entity history
@@ -189,7 +188,7 @@ kysera audit history orders order-456 --limit 50
 kysera audit history users user-123 --reverse
 ```
 
-### Output
+### Output {#output-1}
 
 ```
 Entity History: users #user-123
@@ -222,7 +221,7 @@ Summary:
   Top Users: admin (2), system (1)
 ```
 
-## restore
+## restore {#restore}
 
 Restore an entity to a previous state from audit log.
 
@@ -230,13 +229,13 @@ Restore an entity to a previous state from audit log.
 kysera audit restore <audit-id> [options]
 ```
 
-### Arguments
+### Arguments {#arguments-1}
 
 | Argument   | Description                  |
 | ---------- | ---------------------------- |
 | `audit-id` | Audit log ID to restore from |
 
-### Options
+### Options {#options-3}
 
 | Option                | Description                       |
 | --------------------- | --------------------------------- |
@@ -245,7 +244,7 @@ kysera audit restore <audit-id> [options]
 | `--json`              | Output as JSON                    |
 | `-c, --config <path>` | Path to configuration file        |
 
-### Examples
+### Examples {#examples-2}
 
 ```bash
 # Preview restore
@@ -258,7 +257,7 @@ kysera audit restore 123
 kysera audit restore 123 --force
 ```
 
-### Output
+### Output {#output-2}
 
 ```
 Restoring from Audit Log #123
@@ -274,7 +273,7 @@ Changes to apply:
 ? Proceed with restore? (y/N)
 ```
 
-## stats
+## stats {#stats}
 
 Show audit log statistics and insights.
 
@@ -282,7 +281,7 @@ Show audit log statistics and insights.
 kysera audit stats [options]
 ```
 
-### Options
+### Options {#options-4}
 
 | Option                    | Description                                        |
 | ------------------------- | -------------------------------------------------- |
@@ -292,7 +291,7 @@ kysera audit stats [options]
 | `-f, --format <type>`     | Output format: table, json, chart (default: table) |
 | `-c, --config <path>`     | Path to configuration file                         |
 
-### Examples
+### Examples {#examples-3}
 
 ```bash
 # Overall statistics for last day
@@ -314,7 +313,7 @@ kysera audit stats --format json
 kysera audit stats --period 1m --format chart
 ```
 
-### Output
+### Output {#output-3}
 
 ```
 Audit Log Statistics
@@ -348,7 +347,7 @@ Storage:
   Avg Entry Size: 2.9 KB
 ```
 
-## cleanup
+## cleanup {#cleanup}
 
 Clean up old audit logs to manage storage.
 
@@ -356,7 +355,7 @@ Clean up old audit logs to manage storage.
 kysera audit cleanup [options]
 ```
 
-### Options
+### Options {#options-5}
 
 | Option                    | Description                                   |
 | ------------------------- | --------------------------------------------- |
@@ -367,7 +366,7 @@ kysera audit cleanup [options]
 | `--batch-size <n>`        | Delete in batches (default: 1000)             |
 | `-c, --config <path>`     | Path to configuration file                    |
 
-### Examples
+### Examples {#examples-4}
 
 ```bash
 # Preview cleanup of logs older than 90 days
@@ -386,7 +385,7 @@ kysera audit cleanup --older-than 90d --force
 kysera audit cleanup --older-than 1y --batch-size 500
 ```
 
-### Output
+### Output {#output-4}
 
 ```
 Audit Log Cleanup Preview
@@ -405,7 +404,7 @@ Entries to delete:
 ? Proceed with cleanup? (y/N)
 ```
 
-## compare
+## compare {#compare}
 
 Compare two versions of an entity.
 
@@ -413,14 +412,14 @@ Compare two versions of an entity.
 kysera audit compare <id1> <id2> [options]
 ```
 
-### Arguments
+### Arguments {#arguments-2}
 
 | Argument | Description         |
 | -------- | ------------------- |
 | `id1`    | First audit log ID  |
 | `id2`    | Second audit log ID |
 
-### Options
+### Options {#options-6}
 
 | Option                | Description                |
 | --------------------- | -------------------------- |
@@ -428,7 +427,7 @@ kysera audit compare <id1> <id2> [options]
 | `--show-values`       | Show full field values     |
 | `-c, --config <path>` | Path to configuration file |
 
-### Examples
+### Examples {#examples-5}
 
 ```bash
 # Compare two audit entries
@@ -441,7 +440,7 @@ kysera audit compare 100 123 --show-values
 kysera audit compare 100 123 --json
 ```
 
-## diff
+## diff {#diff}
 
 Show differences between entity versions.
 
@@ -449,7 +448,7 @@ Show differences between entity versions.
 kysera audit diff <table> <id> [from] [to] [options]
 ```
 
-### Arguments
+### Arguments {#arguments-3}
 
 | Argument | Description                                               |
 | -------- | --------------------------------------------------------- |
@@ -458,7 +457,7 @@ kysera audit diff <table> <id> [from] [to] [options]
 | `from`   | From audit log ID or timestamp (optional)                 |
 | `to`     | To audit log ID or timestamp (optional, default: current) |
 
-### Options
+### Options {#options-7}
 
 | Option                | Description                |
 | --------------------- | -------------------------- |
@@ -467,7 +466,7 @@ kysera audit diff <table> <id> [from] [to] [options]
 | `--no-color`          | Disable colored output     |
 | `-c, --config <path>` | Path to configuration file |
 
-### Examples
+### Examples {#examples-6}
 
 ```bash
 # Diff from specific audit to current
@@ -483,7 +482,7 @@ kysera audit diff users user-123 100 --unified
 kysera audit diff users user-123 100 123 --json
 ```
 
-## Requirements
+## Requirements {#requirements}
 
 The query commands (`logs`, `history`, `restore`, `stats`, `cleanup`, `compare`, `diff`) work against the table `@kysera/audit` writes — columns `operation`, `changed_by`, and `changed_at`, with JSON payloads stored as text — on **PostgreSQL, MySQL, and SQLite** (existence is checked via database introspection, not `information_schema`). The table name follows `plugins.audit.auditTable` from your configuration (default `audit_logs`). If the table is missing you'll see a short setup hint instead of an error.
 
@@ -494,11 +493,11 @@ kysera audit init
 kysera migrate up
 ```
 
-:::note Audit tables from Kysera versions before 0.9
+:::note{title="Audit tables from Kysera versions before 0.9"}
 Very old audit tables used the columns `action`, `user_id`, and `created_at`. The query commands now speak the current plugin schema (`operation` / `changed_by` / `changed_at`); against a pre-0.9 legacy table they will fail with unknown-column errors. Migrate such tables by renaming the columns (e.g. `ALTER TABLE audit_logs RENAME COLUMN action TO operation`, and likewise `user_id` → `changed_by`, `created_at` → `changed_at`).
 :::
 
-## See Also
+## See Also {#see-also}
 
 - [@kysera/audit](/docs/plugins/audit) - Audit plugin configuration
 - [History Commands](/docs/cli/query) - Query by timestamp

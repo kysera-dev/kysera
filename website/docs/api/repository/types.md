@@ -1,16 +1,15 @@
 ---
-sidebar_position: 3
 title: Types
 description: Type definitions for @kysera/repository
 ---
 
-# Types
+# Types {#types}
 
 Type definitions for the repository package.
 
-## Core Types
+## Core Types {#core-types}
 
-### Executor
+### Executor {#executor}
 
 Alias of `AnyExecutor` from `@kysera/core`: a raw Kysely instance, a
 transaction, or a plugin-aware `KyseraExecutor` (a `Kysely` proxy carrying the
@@ -21,7 +20,7 @@ type Executor<DB> = AnyExecutor<DB>
 // = Kysely<DB> | Transaction<DB> | (Kysely<DB> & KyseraExecutorMarker<DB>)
 ```
 
-### Repository
+### Repository {#repository}
 
 Full repository interface with all methods.
 
@@ -82,7 +81,7 @@ interface BaseRepository<DB, Entity, PK = number> {
 }
 ```
 
-## Primary Key Types
+## Primary Key Types {#primary-key-types}
 
 ```typescript
 // Single value
@@ -107,7 +106,7 @@ interface PrimaryKeyConfig {
 }
 ```
 
-## Query Options
+## Query Options {#query-options}
 
 Filtering, sorting, and column selection use the exported `FindOptions` type
 (and its companions `SortSpec`, `WhereClause`, and `FindResult`) — see
@@ -136,16 +135,16 @@ type FindResult<Entity, Columns extends keyof Entity> = [Columns] extends [keyof
   : Entity[]
 ```
 
-:::note Pagination shapes are not exported
+:::note{title="Pagination shapes are not exported"}
 There is no `QueryOptions` type, and names like `PaginateOptions` or
 `PaginatedItems` are not importable from `@kysera/repository`. The
 `paginate()` / `paginateCursor()` option and result shapes are declared inline
 in the `BaseRepository` method signatures shown above.
 :::
 
-## Type Utilities
+## Type Utilities {#type-utilities}
 
-### Unwrap Generated
+### Unwrap Generated {#unwrap-generated}
 
 Remove `Generated<>` wrapper from types.
 
@@ -153,7 +152,7 @@ Remove `Generated<>` wrapper from types.
 type Unwrap<T> = T extends Generated<infer U> ? U : T
 ```
 
-### Domain Type
+### Domain Type {#domain-type}
 
 Convert table type to domain type.
 
@@ -163,7 +162,7 @@ type DomainType<Table> = {
 }
 ```
 
-### Entity Type
+### Entity Type {#entity-type}
 
 Alias for Kysely's Selectable.
 
@@ -171,7 +170,7 @@ Alias for Kysely's Selectable.
 type EntityType<Table> = Selectable<Table>
 ```
 
-### Input Types
+### Input Types {#input-types}
 
 ```typescript
 // Create input (omit generated fields)
@@ -183,7 +182,7 @@ type CreateInput<Table> = {
 type UpdateInput<Table> = Partial<CreateInput<Table>>
 ```
 
-### Table Utilities
+### Table Utilities {#table-utilities}
 
 ```typescript
 // Type-safe table name
@@ -205,13 +204,13 @@ type UpdateableRow<DB, TN extends keyof DB> = Updateable<ExtractTable<DB, TN>>
 type WhereConditions<DB, TN extends keyof DB> = Partial<SelectableRow<DB, TN>>
 ```
 
-### Transaction Handler
+### Transaction Handler {#transaction-handler}
 
 ```typescript
 type TransactionHandler<DB, R> = (trx: Transaction<DB>) => Promise<R>
 ```
 
-### Repository Bundle Helper
+### Repository Bundle Helper {#repository-bundle-helper}
 
 Extracts the repository bundle type from a `createRepositoriesFactory` result:
 
@@ -221,11 +220,11 @@ type RepositoriesFromFactory<T extends (...args: never[]) => unknown> = ReturnTy
 // type Repositories = RepositoriesFromFactory<typeof createRepositories>
 ```
 
-## Helper Functions
+## Helper Functions {#helper-functions}
 
-### normalizePrimaryKeyConfig
+### normalizePrimaryKeyConfig {#normalizeprimarykeyconfig}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function normalizePrimaryKeyConfig(
   primaryKey?: PrimaryKeyColumn,
@@ -233,23 +232,23 @@ function normalizePrimaryKeyConfig(
 ): PrimaryKeyConfig
 ```
 
-### isCompositeKey
+### isCompositeKey {#iscompositekey}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function isCompositeKey(columns: PrimaryKeyColumn): columns is string[]
 ```
 
-### getPrimaryKeyColumns
+### getPrimaryKeyColumns {#getprimarykeycolumns}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function getPrimaryKeyColumns(columns: PrimaryKeyColumn): string[]
 ```
 
-### normalizePrimaryKeyInput
+### normalizePrimaryKeyInput {#normalizeprimarykeyinput}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function normalizePrimaryKeyInput(
   columns: PrimaryKeyColumn,
@@ -257,14 +256,14 @@ function normalizePrimaryKeyInput(
 ): CompositeKeyValue
 ```
 
-### isValidRow
+### isValidRow {#isvalidrow}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function isValidRow<T>(value: unknown): value is T
 ```
 
-## Plugin Types
+## Plugin Types {#plugin-types}
 
 ```typescript
 interface Plugin {
@@ -294,11 +293,11 @@ interface QueryBuilderContext {
 }
 ```
 
-## Usage Examples
+## Usage Examples {#usage-examples}
 
-### Type-Safe Repository
+### Type-Safe Repository {#type-safe-repository}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 interface UsersTable {
   id: Generated<number>

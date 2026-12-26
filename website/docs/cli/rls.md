@@ -1,31 +1,30 @@
 ---
-sidebar_position: 13
 title: rls
 description: Generate native PostgreSQL Row-Level Security policies
 ---
 
-# kysera rls
+# kysera rls {#kysera-rls}
 
 Row-Level Security utilities for native PostgreSQL policies. When you define policies with `defineRLSSchema` from [@kysera/rls](/docs/plugins/rls), the plugin can enforce them in the ORM layer — but PostgreSQL can also enforce them in the database itself with `CREATE POLICY`. These commands translate your RLS schema module into that native SQL: `rls generate` prints (or writes) the raw statements, `rls migration` wraps them in a ready-to-run Kysely migration.
 
 Neither command connects to the database — they only load your configuration (to confirm the dialect is PostgreSQL) and your schema module.
 
-## Quick Reference
+## Quick Reference {#quick-reference}
 
 | Command                        | Description                                                        |
 | ------------------------------ | ------------------------------------------------------------------ |
 | `rls generate <schema-module>` | Generate native PostgreSQL RLS statements from an RLS schema module |
 | `rls migration <schema-module>`| Generate a Kysely migration file applying the policies              |
 
-:::warning PostgreSQL only
+:::warning{title="PostgreSQL only"}
 Native RLS targets PostgreSQL's row security features. With any other configured dialect both commands fail up front (`RLS_DIALECT_ERROR`). For MySQL and SQLite, use the ORM-level `rlsPlugin()` from `@kysera/rls` instead.
 :::
 
-## The Schema Module
+## The Schema Module {#the-schema-module}
 
 Both commands take a path to a module that default-exports the result of `defineRLSSchema(...)` (named exports `rlsSchema` or `schema` are accepted as fallbacks). Only policies carrying native SQL in `using` and/or `withCheck` become `CREATE POLICY` statements — ORM-only policies (`filter`/`validate`, or function conditions without SQL) are skipped with a note.
 
-```typescript title="rls/schema.ts"
+```typescript title="rls/schema.ts" example
 import { defineRLSSchema } from '@kysera/rls'
 
 export default defineRLSSchema({
@@ -50,7 +49,7 @@ export default defineRLSSchema({
 })
 ```
 
-:::tip `condition` is required
+:::tip{title="condition is required"}
 `defineRLSSchema` validates every policy and requires a `condition` (the rule the ORM plugin evaluates — a function or string). For policies that only exist as native SQL, pass `condition: ''` and put the SQL in `using`/`withCheck`.
 :::
 
@@ -60,7 +59,7 @@ Module loading rules:
 - `.ts`/`.mts` modules load when the runtime can import TypeScript — Node.js >= 22.18 (erasable-syntax type stripping) or Bun. Since the CLI itself requires Node >= 22.18, plain type-annotated modules work out of the box; modules using non-erasable syntax (enums, namespaces) must be compiled first.
 - The module's own imports must resolve — `@kysera/rls` has to be installed in your project.
 
-## rls generate
+## rls generate {#rls-generate}
 
 Print the native SQL to stdout, or write it to a file.
 
@@ -68,7 +67,7 @@ Print the native SQL to stdout, or write it to a file.
 kysera rls generate ./rls/schema.ts
 ```
 
-### Options
+### Options {#options}
 
 | Option                     | Description                                                          |
 | -------------------------- | -------------------------------------------------------------------- |
@@ -81,7 +80,7 @@ kysera rls generate ./rls/schema.ts
 | `--json`                   | Output `{ statements: [...] }` as JSON                                 |
 | `-c, --config <path>`      | Path to configuration file                                             |
 
-### Example
+### Example {#example}
 
 ```bash
 $ kysera rls generate ./rls/schema.ts
@@ -116,11 +115,11 @@ kysera rls generate ./rls/schema.ts --drop -o drop-rls.sql
 
 With `-o/--output`, the target directory is created as needed and a summary goes to stdout; global `--dry-run` reports what would be written without touching the file.
 
-:::warning FORCE is on by default
+:::warning{title="FORCE is on by default"}
 Generated SQL includes `FORCE ROW LEVEL SECURITY`, so even the table owner is subject to the policies. Pass `--no-force` if your application connects as the owning role and must bypass RLS — and understand what that means for enforcement.
 :::
 
-## rls migration
+## rls migration {#rls-migration}
 
 Generate a Kysely migration file instead of raw SQL — the same statements wrapped in `up()`/`down()`, written into your migrations directory alongside your other migrations.
 
@@ -128,7 +127,7 @@ Generate a Kysely migration file instead of raw SQL — the same statements wrap
 kysera rls migration ./rls/schema.ts
 ```
 
-### Options
+### Options {#options-1}
 
 | Option                     | Description                                                     |
 | -------------------------- | ---------------------------------------------------------------- |
@@ -140,7 +139,7 @@ kysera rls migration ./rls/schema.ts
 | `--no-functions`           | Omit the RLS context helper functions from the migration           |
 | `-c, --config <path>`      | Path to configuration file                                         |
 
-### Example
+### Example {#example-1}
 
 ```bash
 $ kysera rls migration ./rls/schema.ts -n enable_rls
@@ -153,7 +152,7 @@ The file is named `<timestamp>_<name>.ts`, matching `kysera migrate create` file
 
 Note the defaults differ deliberately: `rls generate` omits the helper functions unless you pass `--functions`, while `rls migration` includes them unless you pass `--no-functions` — a migration should be self-contained.
 
-## Typical Workflow
+## Typical Workflow {#typical-workflow}
 
 ```bash
 # 1. Define policies once, in code
@@ -168,7 +167,7 @@ kysera migrate up
 #    when configured with the same schema.
 ```
 
-## See Also
+## See Also {#see-also}
 
 - [@kysera/rls plugin](/docs/plugins/rls) — ORM-level enforcement of the same schema, and how session context is set
 - [migrate](/docs/cli/migrate) — applying the generated migration

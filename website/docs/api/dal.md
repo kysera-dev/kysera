@@ -1,14 +1,13 @@
 ---
-sidebar_position: 3
 title: '@kysera/dal'
 description: Functional Data Access Layer API reference
 ---
 
-# @kysera/dal
+# @kysera/dal {#kysera-dal}
 
 Functional Data Access Layer for Kysera - Query functions, context passing, plugin support, and composition utilities.
 
-## Installation
+## Installation {#installation}
 
 ```bash
 # Basic installation (Kysely only)
@@ -21,7 +20,7 @@ npm install @kysera/dal @kysera/executor kysely
 npm install @kysera/soft-delete @kysera/rls @kysera/audit
 ```
 
-## Overview
+## Overview {#overview}
 
 **Dependencies:** `@kysera/core`, `@kysera/executor` (peer: kysely >=0.29.0)
 
@@ -31,7 +30,7 @@ npm install @kysera/soft-delete @kysera/rls @kysera/audit
 Pass a Kysera executor to share query interceptors such as soft-delete filters and RLS policies. Timestamp injection and audit logging are repository extensions. Direct DAL writes require their own handling for those features.
 :::
 
-## Key Features
+## Key Features {#key-features}
 
 - **Query Functions** - Pure functions instead of repository methods
 - **Type Inference** - Return types automatically inferred from queries
@@ -42,9 +41,9 @@ Pass a Kysera executor to share query interceptors such as soft-delete filters a
 - **Lean Dependencies** - Runtime dependencies on `@kysera/core` and `@kysera/executor` only (peer: Kysely)
 - **Fully Typed** - Complete TypeScript support with strict mode enabled
 
-## Quick Start
+## Quick Start {#quick-start}
 
-### Basic Usage (without plugins)
+### Basic Usage (without plugins) {#basic-usage-without-plugins}
 
 ```typescript
 import { Kysely } from 'kysely'
@@ -68,7 +67,7 @@ const result = await withTransaction(db, async ctx => {
 })
 ```
 
-### With Plugins (via KyseraExecutor)
+### With Plugins (via KyseraExecutor) {#with-plugins-via-kyseraexecutor}
 
 ```typescript
 import { createExecutor } from '@kysera/executor'
@@ -93,9 +92,9 @@ const result = await withTransaction(executor, async ctx => {
 })
 ```
 
-## Core Concepts
+## Core Concepts {#core-concepts}
 
-### Query Functions
+### Query Functions {#query-functions}
 
 Query functions are the building blocks of the Functional DAL. They accept a database context and arguments, returning a Promise with the result:
 
@@ -130,7 +129,7 @@ const user = await findUserByEmail(db, 'test@example.com')
 // Type: { id: number; email: string; name: string } | undefined
 ```
 
-### Database Context
+### Database Context {#database-context}
 
 The `DbContext` wraps either a Kysely instance, a Transaction, or a KyseraExecutor, providing metadata about the execution context:
 
@@ -158,7 +157,7 @@ const myQuery = createQuery((ctx: DbContext<Database>, id: number) => {
 })
 ```
 
-### Transactions
+### Transactions {#transactions}
 
 `withTransaction()` retains the active executor chain, plugin metadata and schema. A disabled interceptor stays disabled. Pass the callback context to every query that belongs to the transaction. When mixing in a repository, use [transaction rebinding](/docs/core-concepts/transactions).
 
@@ -210,9 +209,9 @@ await withTransaction(executor, async ctx => {
 })
 ```
 
-## Composition Utilities
+## Composition Utilities {#composition-utilities}
 
-### compose
+### compose {#compose}
 
 Compose two queries sequentially:
 
@@ -228,7 +227,7 @@ const result = await getUserWithPosts(db, 1)
 // { id: 1, email: '...', posts: [...] }
 ```
 
-### chain
+### chain {#chain}
 
 Chain multiple transformations:
 
@@ -242,11 +241,11 @@ const getUserComplete = chain(
 )
 ```
 
-### parallel
+### parallel {#parallel}
 
 Execute multiple queries concurrently:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { parallel } from '@kysera/dal'
 
@@ -260,7 +259,7 @@ const dashboard = await getDashboardData(db, userId)
 // { user: {...}, stats: {...}, notifications: [...] }
 ```
 
-### conditional
+### conditional {#conditional}
 
 Execute conditionally:
 
@@ -274,7 +273,7 @@ const getFeatures = conditional(
 )
 ```
 
-### mapResult
+### mapResult {#mapresult}
 
 Transform array results:
 
@@ -285,15 +284,15 @@ const getUserNames = mapResult(getAllUsers, user => user.name)
 const names = await getUserNames(db) // string[]
 ```
 
-## API Reference
+## API Reference {#api-reference}
 
-### Context Management
+### Context Management {#context-management}
 
-#### createContext
+#### createContext {#createcontext}
 
 Create a database context from any database instance.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function createContext<DB>(
   db: Kysely<DB> | Transaction<DB> | KyseraExecutor<DB> | KyseraTransaction<DB>,
@@ -351,11 +350,11 @@ const schemaCtx = createContext(executor, { schema: 'auth' })
 const authUsers = await findUserById(schemaCtx, 1) // queries use 'auth' schema
 ```
 
-#### createSchemaContext
+#### createSchemaContext {#createschemacontext}
 
 Convenience function to create a schema-scoped context.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function createSchemaContext<DB>(
   db: Kysely<DB> | KyseraExecutor<DB>,
@@ -401,11 +400,11 @@ const user = await getUser(authCtx, userId) // auth.users
 const settings = await getSettings(adminCtx) // admin.settings
 ```
 
-#### withContext
+#### withContext {#withcontext}
 
 Execute a function with a database context.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function withContext<DB, T>(
   db: Kysely<DB> | KyseraExecutor<DB>,
@@ -425,11 +424,11 @@ const users = await withContext(db, async ctx => {
 })
 ```
 
-#### isInTransaction
+#### isInTransaction {#isintransaction}
 
 Check if context is within a transaction.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function isInTransaction<DB>(ctx: DbContext<DB>): boolean
 ```
@@ -445,11 +444,11 @@ const myQuery = createQuery((ctx: DbContext<Database>, id: number) => {
 })
 ```
 
-#### toContext
+#### toContext {#tocontext}
 
 Normalize any accepted input to a `DbContext`.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function toContext<DB>(
   ctxOrDb: DbContext<DB> | Kysely<DB> | KyseraExecutor<DB>
@@ -476,13 +475,13 @@ function withTiming<DB, TArgs extends readonly unknown[], TResult>(
 }
 ```
 
-### Query Creation
+### Query Creation {#query-creation}
 
-#### createQuery
+#### createQuery {#createquery}
 
 Create a typed query function.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function createQuery<DB, TArgs extends readonly unknown[], TResult>(
   queryFn: (ctx: DbContext<DB>, ...args: TArgs) => Promise<TResult>
@@ -505,11 +504,11 @@ const user = await getUserById(db, 1)
 // Type: { id: number; email: string; name: string } | undefined
 ```
 
-#### createTransactionalQuery
+#### createTransactionalQuery {#createtransactionalquery}
 
 Create a query function that requires a transaction.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function createTransactionalQuery<DB, TArgs extends readonly unknown[], TResult>(
   queryFn: (ctx: DbContext<DB>, ...args: TArgs) => Promise<TResult>
@@ -548,11 +547,11 @@ await withTransaction(db, ctx => transferFunds(ctx, 1, 2, 100))
 await transferFunds(db, 1, 2, 100) // Error: Query requires transaction
 ```
 
-#### withTransaction
+#### withTransaction {#withtransaction}
 
 Execute a function within a transaction.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function withTransaction<DB, T>(
   db: Kysely<DB> | KyseraExecutor<DB> | DbContext<DB>,
@@ -641,13 +640,13 @@ const result = await withTransaction(executor, async ctx => {
 })
 ```
 
-### Composition Utilities
+### Composition Utilities {#composition-utilities-1}
 
-#### compose
+#### compose {#compose-1}
 
 Compose two query functions sequentially. The result of the first query is passed to the second.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function compose<DB, TArgs extends readonly unknown[], TFirst, TResult>(
   first: QueryFunction<DB, TArgs, TFirst>,
@@ -677,11 +676,11 @@ const result = await getUserWithPosts(db, 1)
 // { id: 1, name: '...', posts: [...] }
 ```
 
-#### chain
+#### chain {#chain-1}
 
 Chain multiple operations on a query result.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function chain<DB, TArgs extends readonly unknown[], T1, T2>(
   query: QueryFunction<DB, TArgs, T1>,
@@ -719,11 +718,11 @@ const getUserFull = chain(
 )
 ```
 
-#### parallel
+#### parallel {#parallel-1}
 
 Execute multiple queries in parallel. All queries receive the same arguments and are executed concurrently.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function parallel<
   DB,
@@ -740,7 +739,7 @@ function parallel<
 
 **Example:**
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createQuery, parallel, type DbContext } from '@kysera/dal'
 
@@ -766,11 +765,11 @@ const dashboard = await getDashboardData(db, userId)
 // { user: {...}, stats: {...}, notifications: [...] }
 ```
 
-#### conditional
+#### conditional {#conditional-1}
 
 Execute a query conditionally.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function conditional<DB, TArgs extends readonly unknown[], TResult, TFallback = undefined>(
   condition: (ctx: DbContext<DB>, ...args: TArgs) => boolean | Promise<boolean>,
@@ -781,7 +780,7 @@ function conditional<DB, TArgs extends readonly unknown[], TResult, TFallback = 
 
 **Example:**
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { conditional } from '@kysera/dal'
 
@@ -796,11 +795,11 @@ const getFeatures = conditional(
 )
 ```
 
-#### mapResult
+#### mapResult {#mapresult-1}
 
 Map over query results.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function mapResult<DB, TArgs extends readonly unknown[], TItem, TResult>(
   query: QueryFunction<DB, TArgs, TItem[]>,
@@ -820,9 +819,9 @@ const getUserNames = mapResult(getUsers, user => user.name)
 const names = await getUserNames(db) // string[]
 ```
 
-## TypeScript Types
+## TypeScript Types {#typescript-types}
 
-### DbContext
+### DbContext {#dbcontext}
 
 Database context for query functions. Supports both raw Kysely instances and plugin-aware KyseraExecutor.
 
@@ -839,7 +838,7 @@ interface DbContext<DB = Record<string, unknown>> {
 }
 ```
 
-:::caution Always create contexts via the API
+:::caution{title="Always create contexts via the API"}
 `DbContext` includes the `[DB_CONTEXT_SYMBOL]: true` marker property. Hand-built object literals like `{ db, isTransaction: false }` lack the marker and fail `isDbContext()` — DAL functions will treat them as raw database instances (losing schema preservation, among other things). Always create contexts with `createContext()`, `createSchemaContext()`, or `toContext()`.
 :::
 
@@ -856,7 +855,7 @@ const users = await ctx.db.selectFrom('users').selectAll().execute()
 // Executes: SELECT * FROM "tenant_123"."users"
 ```
 
-### QueryFunction
+### QueryFunction {#queryfunction}
 
 Query function signature. A query function accepts database context or any database instance and arguments, returning a Promise with the result.
 
@@ -867,7 +866,7 @@ type QueryFunction<DB, TArgs extends readonly unknown[], TResult> = (
 ) => Promise<TResult>
 ```
 
-### TransactionOptions
+### TransactionOptions {#transactionoptions}
 
 Options for transaction execution.
 
@@ -882,7 +881,7 @@ interface TransactionOptions {
 
 **Note:** The `isolationLevel` option applies to top-level transactions only — it is set via Kysely's `transactionBuilder.setIsolationLevel()` before the transaction starts. It is ignored for nested (savepoint) calls, and driver support varies; check your database and driver documentation for isolation level support.
 
-### TransactionOptionsWithLogger
+### TransactionOptionsWithLogger {#transactionoptionswithlogger}
 
 Extended transaction options with logger support and rollback error handling.
 
@@ -961,11 +960,11 @@ await withTransaction(
 )
 ```
 
-### TransactionRequiredError
+### TransactionRequiredError {#transactionrequirederror}
 
 Error thrown when a transactional query is executed outside a transaction context.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 class TransactionRequiredError extends DatabaseError {
   name: 'TransactionRequiredError'
@@ -1002,7 +1001,7 @@ try {
 await withTransaction(db, ctx => transferFunds(ctx, 1, 2, 100))
 ```
 
-### Type Inference Utilities
+### Type Inference Utilities {#type-inference-utilities}
 
 ```typescript
 /** Infer result type from a query function */
@@ -1016,7 +1015,7 @@ type InferArgs<T> = T extends QueryFunction<Record<string, unknown>, infer A, un
 type InferDB<T> = T extends QueryFunction<infer DB, readonly unknown[], unknown> ? DB : never
 ```
 
-### ParallelResult
+### ParallelResult {#parallelresult}
 
 Result type for parallel query execution.
 
@@ -1032,7 +1031,7 @@ type ParallelResult<
 
 **Note:** The type has 3 type parameters: `DB` (database schema), `TArgs` (query arguments), and `T` (queries object).
 
-### Advanced Symbols and Utilities
+### Advanced Symbols and Utilities {#advanced-symbols-and-utilities}
 
 For advanced use cases (testing, custom context detection, debugging), DAL exports internal symbols:
 
@@ -1070,11 +1069,11 @@ function processDbOrContext(input: Kysely<DB> | DbContext<DB>) {
 }
 ```
 
-:::caution Internal Symbols
+:::caution{title="Internal Symbols"}
 These symbols are exported for advanced use cases but are considered internal API. Use them only when necessary (e.g., testing, debugging, custom context management). The symbol values may change between versions.
 :::
 
-### Re-exported Executor Types
+### Re-exported Executor Types {#re-exported-executor-types}
 
 For convenience, `@kysera/dal` re-exports types from `@kysera/executor`:
 
@@ -1112,7 +1111,7 @@ import { PluginValidationError } from '@kysera/dal'
 
 - **`PluginValidationError`** - Error thrown when plugin validation fails
 
-:::note Executor Functions Not Re-exported
+:::note{title="Executor Functions Not Re-exported"}
 Functions like `createExecutor()`, `destroyExecutor()`, `isKyseraExecutor()`, `getPlugins()`, `getRawDb()`, and `wrapTransaction()` are **not** re-exported from `@kysera/dal`. Import them directly from `@kysera/executor`:
 
 ```typescript
@@ -1127,7 +1126,7 @@ import { createExecutor, destroyExecutor, isKyseraExecutor } from '@kysera/execu
 
 See [@kysera/executor documentation](/docs/api/executor) for full details on executor types and functions.
 
-### Schema Preservation in Transactions
+### Schema Preservation in Transactions {#schema-preservation-in-transactions}
 
 When using `withTransaction()` with a schema-enabled context, pass the **context itself** (not `ctx.db`) and the schema is automatically preserved:
 
@@ -1148,24 +1147,24 @@ await withTransaction(ctx, async txCtx => {
 3. The resulting context has both `isTransaction: true` and `schema` set
 4. Nested savepoints also preserve the schema
 
-:::caution Pass the context, not `ctx.db`
+:::caution{title="Pass the context, not ctx.db"}
 If you pass `ctx.db` (or a raw executor) instead of the context, `isDbContext()` returns `false` and `txCtx.schema` will be `undefined` — the `txCtx.schema === 'tenant_123'` guarantee only holds when the `DbContext` itself is passed to `withTransaction()`.
 :::
 
-## Plugin Integration
+## Plugin Integration {#plugin-integration}
 
-:::tip KyseraExecutor Integration
+:::tip{title="KyseraExecutor Integration"}
 **DAL seamlessly integrates with `@kysera/executor` for plugin support!** When you pass a `KyseraExecutor` to DAL queries, query interceptor plugins like `@kysera/soft-delete` and `@kysera/rls` are automatically applied.
 :::
 
-### How Plugin Support Works
+### How Plugin Support Works {#how-plugin-support-works}
 
 DAL integrates with `@kysera/executor` to enable plugin support. The integration works through the plugin system's two mechanisms:
 
 1. **`interceptQuery`** - Modifies query builders (adds WHERE clauses, filters, policies) - **✅ Fully supported in DAL via KyseraExecutor**
 2. **`extendRepository`** - Adds methods to repositories (softDelete, restore, etc.) - **⚠️ Repository only (not applicable to DAL)**
 
-### Using Plugins with DAL
+### Using Plugins with DAL {#using-plugins-with-dal}
 
 To use plugins with DAL, create a `KyseraExecutor` with your plugins and pass it to your query functions:
 
@@ -1196,7 +1195,7 @@ const users = await getUsers(executor)
 
 DAL gets automatic filtering and policies, but not the convenience methods. This is perfect for read-heavy operations and complex queries where you want plugin behavior without repository boilerplate.
 
-### Plugin Compatibility Matrix
+### Plugin Compatibility Matrix {#plugin-compatibility-matrix}
 
 | Plugin                | Repository                       | DAL with KyseraExecutor     | DAL without KyseraExecutor          |
 | --------------------- | -------------------------------- | --------------------------- | ----------------------------------- |
@@ -1205,9 +1204,9 @@ DAL gets automatic filtering and policies, but not the convenience methods. This
 | `@kysera/audit`       | Automatic logging + methods      | N/A (uses extendRepository) | Manual logging required             |
 | `@kysera/rls`         | Automatic filtering + validation | Automatic filtering ✅      | Context available, manual filtering |
 
-### Plugin Examples
+### Plugin Examples {#plugin-examples}
 
-#### Basic Plugin Usage
+#### Basic Plugin Usage {#basic-plugin-usage}
 
 ```typescript
 import { createExecutor } from '@kysera/executor'
@@ -1231,7 +1230,7 @@ const users = await getUsers(executor)
 // - RLS policies applied (tenant filtering, etc.)
 ```
 
-#### Transactions with Plugin Propagation
+#### Transactions with Plugin Propagation {#transactions-with-plugin-propagation}
 
 When using `withTransaction()` with a `KyseraExecutor`, plugins are automatically propagated to the transaction context:
 
@@ -1255,11 +1254,11 @@ await withTransaction(executor, async ctx => {
 
 The top-level transaction builder is created from the supplied database or context. A Kysera executor passes its active interceptors and metadata to the transaction. DAL marks it as transactional, retains the parent schema and passes it to the callback. Reconstructing the chain from the full configured plugin list would re-enable disabled interceptors. A raw Kysely instance has no Kysera chain to inherit.
 
-### Manual Integration Patterns (Without KyseraExecutor)
+### Manual Integration Patterns (Without KyseraExecutor) {#manual-integration-patterns-without-kyseraexecutor}
 
 If you don't use `KyseraExecutor`, you can still implement plugin-like behavior manually:
 
-#### Soft Delete in DAL
+#### Soft Delete in DAL {#soft-delete-in-dal}
 
 ```typescript
 const getActiveUsers = createQuery((ctx: DbContext<Database>) =>
@@ -1279,7 +1278,7 @@ const softDeleteUser = createQuery((ctx: DbContext<Database>, id: number) =>
 )
 ```
 
-#### Timestamps in DAL
+#### Timestamps in DAL {#timestamps-in-dal}
 
 Use `formatTimestampForDb` from `@kysera/core` for dialect-correct timestamp strings (MySQL/MSSQL reject ISO 8601's `T` separator and `Z` suffix):
 
@@ -1300,7 +1299,7 @@ const createUser = createQuery((ctx: DbContext<Database>, data: CreateUserInput)
 })
 ```
 
-#### RLS Context in DAL
+#### RLS Context in DAL {#rls-context-in-dal}
 
 RLS context (`rlsContext`) can be accessed in DAL, but you must apply filters manually:
 
@@ -1326,7 +1325,7 @@ await rlsContext.runAsync({ auth: { userId: 1, tenantId: 'acme', roles: ['user']
 })
 ```
 
-### Creating Reusable Middleware
+### Creating Reusable Middleware {#creating-reusable-middleware}
 
 For consistent plugin-like behavior across DAL queries:
 
@@ -1361,7 +1360,7 @@ const getUsers = createQuery((ctx: DbContext<Database>) =>
 )
 ```
 
-## When to Use DAL vs Repository
+## When to Use DAL vs Repository {#when-to-use-dal-vs-repository}
 
 | Scenario                                         | Repository   | DAL with KyseraExecutor | DAL without KyseraExecutor |
 | ------------------------------------------------ | ------------ | ----------------------- | -------------------------- |
@@ -1376,11 +1375,11 @@ const getUsers = createQuery((ctx: DbContext<Database>) =>
 | Multi-tenant with RLS                            | ✅ Native    | ✅ Native               | ⚠️ Manual filtering        |
 | Bundle size                                      | ~12 KB       | ~7 KB                   | ~7 KB                      |
 
-## Combining DAL and Repository (CQRS-lite Pattern)
+## Combining DAL and Repository (CQRS-lite Pattern) {#combining-dal-and-repository-cqrs-lite-pattern}
 
 You can use both patterns in the same application for different purposes. This is called the **CQRS-lite pattern**: Repository for writes (Commands), DAL for reads (Queries).
 
-### Approach 1: Shared KyseraExecutor (Recommended)
+### Approach 1: Shared KyseraExecutor (Recommended) {#approach-1-shared-kyseraexecutor-recommended}
 
 Use a single `KyseraExecutor` for both DAL queries and Repository patterns. This ensures consistent plugin behavior:
 
@@ -1414,7 +1413,7 @@ await withTransaction(executor, async ctx => {
 })
 ```
 
-### Approach 2: createORM Transaction Context (Simpler)
+### Approach 2: createORM Transaction Context (Simpler) {#approach-2-createorm-transaction-context-simpler}
 
 Use the repository manager's transaction context directly for both Repository and DAL queries. The transaction context is a `DbContext`, which DAL queries can accept:
 
@@ -1444,7 +1443,7 @@ await orm.transaction(async ctx => {
 })
 ```
 
-:::tip Shared Plugin Context
+:::tip{title="Shared Plugin Context"}
 Both approaches ensure consistent plugin behavior across Repository and DAL:
 
 - **Query interceptors** (`interceptQuery`) are shared - both patterns get automatic filtering and policies
@@ -1461,11 +1460,11 @@ Both approaches ensure consistent plugin behavior across Repository and DAL:
 - ✅ **Consistent transactions** - Both patterns work seamlessly in same transaction
 - ✅ **Type-safe composition** - Full TypeScript support across patterns
 
-## Complete Example
+## Complete Example {#complete-example}
 
 Here's a complete example showing DAL with plugins in a real-world scenario:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { Kysely, PostgresDialect } from 'kysely'
 import { Pool } from 'pg'
@@ -1614,7 +1613,7 @@ async function examples() {
 }
 ```
 
-## See Also
+## See Also {#see-also}
 
 - [Executor API](/docs/api/executor) - Plugin system and KyseraExecutor reference
 - [Repository vs DAL Guide](/docs/guides/dal-vs-repository) - Detailed comparison and decision guide

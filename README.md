@@ -87,16 +87,20 @@ A finding or an incomplete response fails the check.
 ### Publish a tagged batch
 
 From a clean checkout, prepare the release with read access. Review the
-commit, local tag and archive digests. Only the publisher can run the
-second command. Use a separate npm user configuration for that step.
+commit, local tag and archive digests. Use the publisher only for the
+final command. Use a separate npm user configuration for that step.
 These commands leave remote Git refs unchanged.
 
 ```sh
-pnpm release --version "$VERSION" --registry-only --skip-publish
-pnpm release --version "$VERSION" --registry-only --resume-from .
+pnpm exec xec release "$VERSION" --registry-only --skip-publish --dry-run
+pnpm exec xec release "$VERSION" --registry-only --skip-publish --apply
+
+# Review the sealed archives with the reader before switching to the publisher.
+pnpm exec xec release "$VERSION" --registry-only --resume-from . --dry-run
+pnpm exec xec release "$VERSION" --registry-only --resume-from . --apply
 ```
 
-For an interrupted publication, repeat the second command with the same
+For an interrupted publication, repeat the final command with the same
 version and sealed archives. Verify the downloaded bytes before announcing
 the release.
 
@@ -201,7 +205,7 @@ await orm.executor.transaction().execute(async trx => {
 
 The libraries declare Node.js 22 or later and Bun 1.0 or later. The CLI requires Node.js 22.18.0 or later. See the [runtime guide](https://kysera.dev/docs/guides/runtimes) for Bun and Deno smoke checks and driver constraints.
 
-CI runs tests on Node.js 22 and 24, checks examples against package declarations, builds the documentation site and exercises database integrations. Run `pnpm docs:check-snippets` separately to check website examples. See [benchmark results](bench/RESULTS.md) for the measured configurations.
+CI runs tests on Node.js 22 and 24, checks examples against package declarations, builds the documentation site and exercises database integrations. The documentation checks include website snippets and examples compiled against workspace sources. See [benchmark results](bench/RESULTS.md) for the measured configurations.
 
 ## When *not* to use Kysera
 
@@ -212,6 +216,25 @@ CI runs tests on Node.js 22 and 24, checks examples against package declarations
   migrations are covered; CLI targeting is still pending.
 
 ## Development
+
+Use Node.js 22.18.0 or newer for Xec. Install the frozen workspace once, then use its pinned Xec CLI from the repository root. Turbo handles the build graph and caching.
+
+```bash
+pnpm exec xec verify --dry-run       # JSON plan, no checks executed
+pnpm exec xec verify                 # fast offline checks
+pnpm exec xec verify --ci            # quality, docs and tests in order
+pnpm exec xec verify --level docs    # run a single group
+```
+
+| Group | Checks |
+| --- | --- |
+| `local` (default) | Type-check Xec commands, compile README examples in memory and test the automation. |
+| `quality` | Check command types, audit dependencies against OSV, then lint and type-check the workspace. |
+| `website` | Type-check the Lumen site, check its content, build and verify its routes, then run Chromium. |
+| `docs` | Run the website checks, validate README and website snippets, build library declarations and type-check the three example projects. |
+| `tests` | Test the automation and release tools, then run the workspace test suite. |
+
+Use either `--ci` or `--level`. Append `--dry-run` to inspect the exact arguments and deadlines. The first failed gate stops the queue. The `website`, `docs` and `--ci` runs require [Chromium for Playwright](website/README.md). Service-backed integration jobs and runtime smoke tests remain separate CI jobs.
 
 ```bash
 pnpm install --frozen-lockfile  # install workspace
@@ -231,6 +254,8 @@ examples in `examples/*`, documentation in `website/`.
 [MIT](LICENSE) © LuxQuant
 
 ## Maintainer releases
+
+`pnpm exec xec release "$VERSION"` previews a release. Supply a canonical version without the `v` prefix. `--apply` enables changes. The default release target includes remote Git refs and package publication. For a private registry release with local refs only, follow [Publish a tagged batch](#publish-a-tagged-batch). `--yes` accepts prompts during an explicit application.
 
 See the [release and recovery guide](website/docs/guides/releasing.md) for npm publication,
 GitHub Release completion and regression checks.

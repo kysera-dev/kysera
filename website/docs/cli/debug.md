@@ -1,18 +1,17 @@
 ---
-sidebar_position: 8
 title: debug
 description: Debug and performance analysis tools
 ---
 
-# kysera debug
+# kysera debug {#kysera-debug}
 
 Debug and performance analysis tools for SQL queries and database operations.
 
-:::warning Pass queries with `--query`, not `-q`
+:::warning{title="Pass queries with --query, not -q"}
 The short `-q` is consumed by the global quiet flag, so `kysera debug profile -q "SELECT 1"` fails with "too many arguments". Always use the long form `--query` (the examples below do).
 :::
 
-## Commands
+## Commands {#commands}
 
 | Command           | Description                                  |
 | ----------------- | -------------------------------------------- |
@@ -22,7 +21,7 @@ The short `-q` is consumed by the global quiet flag, so `kysera debug profile -q
 | `circuit-breaker` | Circuit breaker status and management        |
 | `analyzer`        | Query pattern analyzer                       |
 
-## sql
+## sql {#sql}
 
 Real-time SQL query monitoring and debugging.
 
@@ -30,7 +29,7 @@ Real-time SQL query monitoring and debugging.
 kysera debug sql [options]
 ```
 
-### Options
+### Options {#options}
 
 | Option                      | Description                                   |
 | --------------------------- | --------------------------------------------- |
@@ -42,7 +41,7 @@ kysera debug sql [options]
 | `-l, --limit <n>`           | Limit number of queries to show (default: 50) |
 | `-c, --config <path>`       | Path to configuration file                    |
 
-### Examples
+### Examples {#examples}
 
 ```bash
 # Watch queries in real-time
@@ -64,7 +63,7 @@ kysera debug sql --watch --show-params
 kysera debug sql --limit 100
 ```
 
-### Output
+### Output {#output}
 
 In watch mode, each query is displayed with:
 
@@ -82,7 +81,7 @@ The command also provides summary statistics:
 - Failed queries with errors
 - Success rate, average duration, P95 duration
 
-## profile
+## profile {#profile}
 
 Query profiling and performance analysis with statistical metrics.
 
@@ -90,7 +89,7 @@ Query profiling and performance analysis with statistical metrics.
 kysera debug profile [options]
 ```
 
-### Options
+### Options {#options-1}
 
 | Option                   | Description                                    |
 | ------------------------ | ---------------------------------------------- |
@@ -104,7 +103,7 @@ kysera debug profile [options]
 | `--json`                 | Output as JSON                                 |
 | `-c, --config <path>`    | Path to configuration file                     |
 
-### Examples
+### Examples {#examples-1}
 
 ```bash
 # Profile a specific query
@@ -125,7 +124,7 @@ kysera debug profile \
 kysera debug profile --query "SELECT 1" --iterations 1000 --warmup 50
 ```
 
-### Output
+### Output {#output-1}
 
 Profile results include:
 
@@ -151,7 +150,7 @@ Profile results include:
 - Performance rating (Excellent/Good/Moderate/Poor)
 - Consistency rating based on standard deviation
 
-## errors
+## errors {#errors}
 
 Error analysis and diagnostics.
 
@@ -159,7 +158,7 @@ Error analysis and diagnostics.
 kysera debug errors [options]
 ```
 
-### Options
+### Options {#options-2}
 
 | Option                   | Description                                              |
 | ------------------------ | -------------------------------------------------------- |
@@ -172,7 +171,7 @@ kysera debug errors [options]
 | `--json`                 | Output as JSON                                           |
 | `-c, --config <path>`    | Path to configuration file                               |
 
-### Examples
+### Examples {#examples-2}
 
 ```bash
 # Show recent errors
@@ -188,7 +187,7 @@ kysera debug errors --pattern "unique" --show-queries
 kysera debug errors --group-by table
 ```
 
-## circuit-breaker
+## circuit-breaker {#circuit-breaker}
 
 Circuit breaker status and management.
 
@@ -196,7 +195,7 @@ Circuit breaker status and management.
 kysera debug circuit-breaker [options]
 ```
 
-### Options
+### Options {#options-3}
 
 | Option                 | Description                                          |
 | ---------------------- | ---------------------------------------------------- |
@@ -207,7 +206,7 @@ kysera debug circuit-breaker [options]
 | `--json`               | Output as JSON                                       |
 | `-c, --config <path>`  | Path to configuration file                           |
 
-### Examples
+### Examples {#examples-3}
 
 ```bash
 # Check circuit breaker status
@@ -232,7 +231,7 @@ kysera debug circuit-breaker --watch
 kysera debug circuit-breaker --threshold 10 --timeout 60000
 ```
 
-### Circuit Breaker States
+### Circuit Breaker States {#circuit-breaker-states}
 
 | State       | Description                             |
 | ----------- | --------------------------------------- |
@@ -254,7 +253,7 @@ individual `--json` snapshots; combining JSON or a mutation with `--watch` is
 rejected before connecting. Error thresholds and retry intervals are observed
 from the persisted runtime state; this command does not configure them.
 
-## analyzer
+## analyzer {#analyzer}
 
 Query analyzer for identifying optimization opportunities, index usage, and performance insights.
 
@@ -262,7 +261,7 @@ Query analyzer for identifying optimization opportunities, index usage, and perf
 kysera debug analyzer [options]
 ```
 
-### Options
+### Options {#options-4}
 
 | Option                | Description                                   |
 | --------------------- | --------------------------------------------- |
@@ -275,7 +274,7 @@ kysera debug analyzer [options]
 | `--json`              | Output as JSON                                |
 | `-c, --config <path>` | Path to configuration file                    |
 
-### Examples
+### Examples {#examples-4}
 
 ```bash
 # Analyze a specific query
@@ -300,7 +299,7 @@ kysera debug analyzer --table users --indexes --statistics --suggestions
 kysera debug analyzer --table users --json
 ```
 
-### Output
+### Output {#output-2}
 
 **Query Analysis:**
 
@@ -323,11 +322,11 @@ kysera debug analyzer --table users --json
 - Index size
 - Average row size
 
-## Configuration
+## Configuration {#configuration}
 
 Debug commands use the database configuration from `kysera.config.ts`:
 
-```typescript
+```typescript example
 export default {
   database: {
     dialect: 'postgres',
@@ -336,11 +335,11 @@ export default {
 }
 ```
 
-## Requirements
+## Requirements {#requirements}
 
 Some debug features require additional setup:
 
-### Query Logging Table
+### Query Logging Table {#query-logging-table}
 
 For `debug sql` without watch mode:
 
@@ -354,7 +353,7 @@ CREATE TABLE query_logs (
 );
 ```
 
-### Kysera Debug Plugin
+### Kysera Debug Plugin {#kysera-debug-plugin}
 
 For automatic query logging, wrap your database with `withDebug` from `@kysera/debug`:
 
@@ -374,7 +373,7 @@ const db = withDebug(baseDb, {
 
 A custom `logger` can also be supplied to route output through your own logging.
 
-## See Also
+## See Also {#see-also}
 
 - [Health Commands](/docs/cli/health) - Database health monitoring
 - [@kysera/debug](/docs/api/debug) - Debug plugin API

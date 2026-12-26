@@ -1,14 +1,13 @@
 ---
-sidebar_position: 5
 title: Repository vs DAL
 description: Choosing between Repository pattern and Functional DAL
 ---
 
-# Repository vs Functional DAL
+# Repository vs Functional DAL {#repository-vs-functional-dal}
 
 Kysera offers two approaches to data access: the **Repository pattern** (`@kysera/repository`) and the **Functional DAL** (`@kysera/dal`). This guide helps you choose the right approach for your project.
 
-## Quick Decision Guide
+## Quick Decision Guide {#quick-decision-guide}
 
 ```mermaid
 flowchart TD
@@ -31,13 +30,13 @@ flowchart TD
     q4 -- "No" --> anyWorks
 ```
 
-## Architecture Comparison
+## Architecture Comparison {#architecture-comparison}
 
-### Repository Pattern
+### Repository Pattern {#repository-pattern}
 
 The Repository pattern provides an **object-oriented** data access abstraction over database tables:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createORM } from '@kysera/repository'
 import { softDeletePlugin } from '@kysera/soft-delete'
@@ -78,7 +77,7 @@ await userRepo.softDelete(1)
 await userRepo.restore(1)
 ```
 
-### Functional DAL
+### Functional DAL {#functional-dal}
 
 The Functional DAL provides **composable query functions** with automatic type inference:
 
@@ -118,7 +117,7 @@ const getUserWithPosts = createQuery(async (ctx: DbContext<Database>, id: number
 const userWithPosts = await getUserWithPosts(executor, 1)
 ```
 
-## Feature Comparison
+## Feature Comparison {#feature-comparison}
 
 | Feature                          | Repository                    | Functional DAL                  |
 | -------------------------------- | ----------------------------- | ------------------------------- |
@@ -136,11 +135,11 @@ const userWithPosts = await getUserWithPosts(executor, 1)
 | **Testing**                      | Mock repositories             | Mock functions/context          |
 | **Plugin Support**               | Full                          | Via createExecutor              |
 
-## Architecture Deep Dive
+## Architecture Deep Dive {#architecture-deep-dive}
 
 Understanding how plugins work with both patterns requires examining the internal architecture.
 
-### The Plugin System Architecture
+### The Plugin System Architecture {#the-plugin-system-architecture}
 
 Kysera's plugin system has two distinct mechanisms:
 
@@ -149,7 +148,7 @@ Kysera's plugin system has two distinct mechanisms:
 
 Both patterns support **query interceptors** through `@kysera/executor`. Only Repository supports **repository extensions**.
 
-### Plugin Interception Model
+### Plugin Interception Model {#plugin-interception-model}
 
 ```mermaid
 flowchart LR
@@ -188,11 +187,11 @@ flowchart LR
     end
 ```
 
-### How KyseraExecutor Enables DAL Plugins
+### How KyseraExecutor Enables DAL Plugins {#how-kyseraexecutor-enables-dal-plugins}
 
 The `createQuery` function accepts either raw Kysely or `KyseraExecutor`:
 
-```typescript
+```typescript example
 // From @kysera/dal/src/query.ts
 export function createQuery<DB, TArgs extends readonly unknown[], TResult>(
   queryFn: (ctx: DbContext<DB>, ...args: TArgs) => Promise<TResult>
@@ -228,7 +227,7 @@ await getUsers(executor)
 
 The `KyseraExecutor` is a **Proxy** that intercepts `selectFrom`, `insertInto`, `updateTable`, `deleteFrom`, `replaceInto` (MySQL), and `mergeInto` calls, applying all plugin `interceptQuery` hooks before returning the query builder.
 
-### The Technical Difference
+### The Technical Difference {#the-technical-difference}
 
 | Aspect                    | Repository                            | DAL with createExecutor     | DAL without createExecutor  |
 | ------------------------- | ------------------------------------- | --------------------------- | --------------------------- |
@@ -238,16 +237,16 @@ The `KyseraExecutor` is a **Proxy** that intercepts `selectFrom`, `insertInto`, 
 | **Repository Extensions** | ✅ Supported                          | ❌ Not available            | ❌ Not available            |
 | **Method Extension**      | `extendRepository` wraps CRUD methods | N/A - no methods to wrap    | N/A - no methods to wrap    |
 
-## Plugin System
+## Plugin System {#plugin-system}
 
-### Plugin Architecture
+### Plugin Architecture {#plugin-architecture}
 
 Kysera plugins have two integration mechanisms:
 
 1. **Query Interceptors** (`interceptQuery`) - Work with both Repository and DAL (via `KyseraExecutor`)
 2. **Repository Extensions** (`extendRepository`) - Only work with Repository pattern
 
-### How Plugins Work
+### How Plugins Work {#how-plugins-work}
 
 Plugins are defined with the following interface:
 
@@ -269,7 +268,7 @@ interface Plugin {
 }
 ```
 
-### Plugin Behavior by Pattern
+### Plugin Behavior by Pattern {#plugin-behavior-by-pattern}
 
 | Plugin                  | Repository                                            | DAL with KyseraExecutor           | DAL without KyseraExecutor        |
 | ----------------------- | ----------------------------------------------------- | --------------------------------- | --------------------------------- |
@@ -280,7 +279,7 @@ interface Plugin {
 
 **Key Insight:** Plugins that only use `interceptQuery` (like soft-delete filtering and RLS filtering) work with DAL when using `KyseraExecutor`. Plugins that rely on `extendRepository` (like audit's `restoreFromAudit()` method or timestamps' automatic setting) only work with Repository.
 
-### Example: Soft Delete
+### Example: Soft Delete {#example-soft-delete}
 
 **Repository (automatic filtering + extension methods):**
 
@@ -356,13 +355,13 @@ await getActiveUsers(db)
 await softDeleteUser(db, 1)
 ```
 
-## RLS (Row-Level Security) Compatibility
+## RLS (Row-Level Security) Compatibility {#rls-row-level-security-compatibility}
 
-### Repository with RLS
+### Repository with RLS {#repository-with-rls}
 
 RLS works seamlessly with Repository (automatic filtering + validation):
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { rlsPlugin, defineRLSSchema, filter, allow, rlsContext } from '@kysera/rls'
 
@@ -387,7 +386,7 @@ await rlsContext.runAsync({ auth: { userId: 1, tenantId: 'acme', roles: ['user']
 })
 ```
 
-### DAL with RLS (via createExecutor)
+### DAL with RLS (via createExecutor) {#dal-with-rls-via-createexecutor}
 
 RLS filtering works automatically with `createExecutor`:
 
@@ -413,7 +412,7 @@ await rlsContext.runAsync({ auth: { userId: 1, tenantId: 'acme', roles: ['user']
 })
 ```
 
-### DAL without createExecutor (manual filtering)
+### DAL without createExecutor (manual filtering) {#dal-without-createexecutor-manual-filtering}
 
 Without `createExecutor`, RLS context is available but filtering is manual:
 
@@ -440,7 +439,7 @@ await rlsContext.runAsync({ auth: { userId: 1, tenantId: 'acme', roles: ['user']
 })
 ```
 
-### RLS Feature Support
+### RLS Feature Support {#rls-feature-support}
 
 | RLS Feature                     | Repository | DAL with createExecutor  | DAL without createExecutor |
 | ------------------------------- | ---------- | ------------------------ | -------------------------- |
@@ -452,13 +451,13 @@ await rlsContext.runAsync({ auth: { userId: 1, tenantId: 'acme', roles: ['user']
 | `repo.withoutRLS()`             | ✅ Yes     | ❌ No (extension method) | ❌ No                      |
 | `repo.canAccess()`              | ✅ Yes     | ❌ No (extension method) | ❌ No                      |
 
-## Transaction Handling
+## Transaction Handling {#transaction-handling}
 
 Both patterns support transactions, but with different APIs:
 
-### Repository Transactions
+### Repository Transactions {#repository-transactions}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Method 1: Repository's transaction method
 await userRepo.transaction(async (trx) => {
@@ -475,7 +474,7 @@ await db.transaction().execute(async (trx) => {
 });
 ```
 
-### DAL Transactions
+### DAL Transactions {#dal-transactions}
 
 ```typescript
 import {
@@ -505,7 +504,7 @@ const transferFunds = createTransactionalQuery(async (ctx: DbContext<Database>, 
 await withTransaction(executor, ctx => transferFunds(ctx, 1, 2, 100))
 ```
 
-## Combining Both Patterns (CQRS-lite)
+## Combining Both Patterns (CQRS-lite) {#combining-both-patterns-cqrs-lite}
 
 You can use both patterns in the same application with the **CQRS-lite** pattern via `orm.transaction()`:
 
@@ -544,17 +543,17 @@ await orm.transaction(async ctx => {
 })
 ```
 
-:::tip CQRS-lite Pattern
+:::tip{title="CQRS-lite Pattern"}
 The `orm.transaction()` method creates a `DbContext` that works with both Repository and DAL patterns. Both share the same plugin interceptors, ensuring consistent behavior. Repository additionally gets extension methods from plugins.
 :::
 
-:::warning Repositories do not auto-join transactions
+:::warning{title="Repositories do not auto-join transactions"}
 Repositories created with `orm.createRepository()` stay bound to the base executor. Calling `userRepo.create()` directly inside `orm.transaction()` would run **outside** the transaction — the write would not roll back with it. Always rebind with `repo.withTransaction(trx)` inside the callback; the rebound repository keeps all plugins.
 :::
 
-## When to Use Each Pattern
+## When to Use Each Pattern {#when-to-use-each-pattern}
 
-### Use Repository When:
+### Use Repository When: {#use-repository-when}
 
 - You need **repository extension methods** (`restoreFromAudit()`, automatic repository timestamps)
 - You need **automatic validation** (Zod, Valibot, etc.) on all operations
@@ -563,7 +562,7 @@ Repositories created with `orm.createRepository()` stay bound to the base execut
 - You're building a **traditional layered architecture**
 - You need both query interceptors AND extension methods from plugins
 
-### Use DAL with createExecutor When:
+### Use DAL with createExecutor When: {#use-dal-with-createexecutor-when}
 
 - You need **query interceptor plugins** (soft-delete filtering, RLS filtering)
 - You need **complex, custom queries** beyond CRUD
@@ -574,14 +573,14 @@ Repositories created with `orm.createRepository()` stay bound to the base execut
 - You want queries **colocated** with feature code
 - You don't need repository extension methods
 
-### Use DAL without createExecutor When:
+### Use DAL without createExecutor When: {#use-dal-without-createexecutor-when}
 
 - You don't need any plugins
 - You want **minimal overhead** and direct Kysely access
 - You're building simple CRUD operations
 - Plugin functionality can be implemented manually when needed
 
-### Use Both When:
+### Use Both When: {#use-both-when}
 
 - Repository for **write operations** with full plugin support (create, update, delete)
 - DAL for **complex read operations** (reports, analytics, aggregations)
@@ -589,11 +588,11 @@ Repositories created with `orm.createRepository()` stay bound to the base execut
 - Different teams have different preferences
 - Migrating from one pattern to another incrementally
 
-## Migration Guide
+## Migration Guide {#migration-guide}
 
-### From Repository to DAL
+### From Repository to DAL {#from-repository-to-dal}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Before (Repository)
 const user = await userRepo.findById(1)
@@ -612,9 +611,9 @@ const user = await getUserById(db, 1)
 const users = await getActiveUsers(db)
 ```
 
-### From DAL to Repository
+### From DAL to Repository {#from-dal-to-repository}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Before (DAL)
 const createUser = createQuery((ctx: DbContext<Database>, data: CreateUserInput) =>
@@ -633,30 +632,30 @@ const userRepo = factory.create({
 const user = await userRepo.create(data)
 ```
 
-## Best Practices
+## Best Practices {#best-practices}
 
-### For Repository
+### For Repository {#for-repository}
 
 1. **Keep repositories thin** - data access only, no business logic
 2. **Use factory pattern** for dependency injection
 3. **Define clear schemas** for create/update operations
 4. **Don't order plugins manually** - execution order comes from plugin `priority` (RLS 1000 → soft-delete 500 → timestamps 100 → audit 50), not from array order
 
-### For DAL
+### For DAL {#for-dal}
 
 1. **Create reusable query functions** for common operations
 2. **Use composition utilities** (`compose`, `parallel`, `chain`)
 3. **Create middleware helpers** for cross-cutting concerns
 4. **Use `createTransactionalQuery`** for operations that require transactions
 
-### For Both
+### For Both {#for-both}
 
 1. **Choose one pattern as primary** to avoid confusion
 2. **Document your choice** in the project README
 3. **Be consistent** within each module/feature
 4. **Test thoroughly** - both patterns have different testing approaches
 
-## See Also
+## See Also {#see-also}
 
 - [Repository API](/docs/api/repository) - Repository pattern reference
 - [DAL API](/docs/api/dal) - Functional DAL reference

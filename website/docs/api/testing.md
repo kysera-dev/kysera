@@ -1,14 +1,13 @@
 ---
-sidebar_position: 6
 title: '@kysera/testing'
 description: Testing utilities API reference
 ---
 
-# @kysera/testing
+# @kysera/testing {#kysera-testing}
 
 Testing utilities for Kysera - transaction isolation, factories, seeding, and test helpers.
 
-## Installation
+## Installation {#installation}
 
 Install as a development dependency:
 
@@ -16,16 +15,16 @@ Install as a development dependency:
 npm install --save-dev @kysera/testing
 ```
 
-## Overview
+## Overview {#overview}
 
 **Dependencies:** @kysera/core
 **Peer Dependencies:** kysely >=0.29.0; optional: @kysera/executor, better-sqlite3
 
-:::info Package Type
+:::info{title="Package Type"}
 This is a **utility package** for testing. It's not part of the Repository/DAL pattern - it provides testing helpers that work with Kysely instances directly.
 :::
 
-## Key Features
+## Key Features {#key-features}
 
 - **Transaction Rollback Testing** - Automatic rollback for isolated, fast tests
 - **Database Cleanup Strategies** - Multiple strategies for cleaning test databases
@@ -33,7 +32,7 @@ This is a **utility package** for testing. It's not part of the Repository/DAL p
 - **Database Seeding** - Composable seeders for consistent test data
 - **Test Helpers** - Utilities for assertions, waiting, and snapshots
 
-## Quick Start
+## Quick Start {#quick-start}
 
 ```typescript
 import { testInTransaction, createFactory } from '@kysera/testing'
@@ -54,9 +53,9 @@ it('creates user', async () => {
 })
 ```
 
-## Transaction Testing
+## Transaction Testing {#transaction-testing}
 
-### testInTransaction()
+### testInTransaction() {#testintransaction}
 
 Test in a transaction that automatically rolls back. **Fastest testing approach.**
 
@@ -77,7 +76,7 @@ it('creates and queries user', async () => {
 })
 ```
 
-### testWithSavepoints()
+### testWithSavepoints() {#testwithsavepoints}
 
 Test with savepoints for nested transaction testing.
 
@@ -95,7 +94,7 @@ it('handles nested operations', async () => {
 An optional third `logger` argument (defaults to `silentLogger`) receives
 warnings when an unexpected error occurs while rolling back to the savepoint.
 
-### testWithIsolation()
+### testWithIsolation() {#testwithisolation}
 
 Test with specific transaction isolation level.
 
@@ -116,9 +115,9 @@ statements are emitted per database (MySQL sets the level *before* starting
 the transaction; a raw `SET TRANSACTION` inside an active MySQL transaction
 would fail). SQLite's driver ignores isolation settings (single-writer).
 
-## Database Cleanup
+## Database Cleanup {#database-cleanup}
 
-### cleanDatabase()
+### cleanDatabase() {#cleandatabase}
 
 Clean database using specified strategy.
 
@@ -160,9 +159,9 @@ recommended. The `tables` list is required for the `'delete'` and
 - **SQL injection prevention** - Table names are validated with a strict identifier regex (must start with a letter or underscore; letters, digits, and underscores only) before being interpolated into the raw `TRUNCATE` statements
 - **Identifier quoting** - The MySQL and MSSQL truncate paths additionally quote the validated name (backticks / square brackets); the PostgreSQL path interpolates it unquoted, so safety rests on the regex validation rather than on escaping
 
-## Test Data Factories
+## Test Data Factories {#test-data-factories}
 
-### createFactory()
+### createFactory() {#createfactory}
 
 Create a generic test data factory.
 
@@ -179,7 +178,7 @@ const user1 = createUser() // Use defaults
 const admin = createUser({ role: 'admin' }) // Override
 ```
 
-### createMany()
+### createMany() {#createmany}
 
 Create multiple instances.
 
@@ -193,7 +192,7 @@ const admins = createMany(createUser, 3, i => ({
 }))
 ```
 
-### createSequenceFactory()
+### createSequenceFactory() {#createsequencefactory}
 
 Factory with built-in sequence counter.
 
@@ -210,9 +209,9 @@ const user1 = createUser() // { id: 1, email: 'user-1@...' }
 const user2 = createUser() // { id: 2, email: 'user-2@...' }
 ```
 
-## Database Seeding
+## Database Seeding {#database-seeding}
 
-### seedDatabase()
+### seedDatabase() {#seeddatabase}
 
 Seed database with test data.
 
@@ -232,11 +231,11 @@ beforeAll(async () => {
 })
 ```
 
-### composeSeeders()
+### composeSeeders() {#composeseeders}
 
 Combine multiple seed functions.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { composeSeeders, seedDatabase, type SeedFunction } from '@kysera/testing';
 
@@ -255,9 +254,9 @@ beforeAll(async () => {
 });
 ```
 
-## Test Helpers
+## Test Helpers {#test-helpers}
 
-### waitFor()
+### waitFor() {#waitfor}
 
 Wait for a condition to be true.
 
@@ -280,7 +279,7 @@ await waitFor(async () => (await getProcessedCount()) >= 10, {
 })
 ```
 
-### snapshotTable()
+### snapshotTable() {#snapshottable}
 
 Snapshot table state for comparison.
 
@@ -293,7 +292,7 @@ const after = await snapshotTable(db, 'users')
 expect(after.length).toBe(before.length + 1)
 ```
 
-### countRows()
+### countRows() {#countrows}
 
 Count rows in a table.
 
@@ -304,11 +303,11 @@ const count = await countRows(db, 'users')
 expect(count).toBe(5)
 ```
 
-### assertRowExists()
+### assertRowExists() {#assertrowexists}
 
 Assert that a row exists.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { assertRowExists } from '@kysera/testing'
 
@@ -316,7 +315,7 @@ const user = await assertRowExists(db, 'users', { email: 'test@example.com' })
 expect(user.name).toBe('Test User')
 ```
 
-### assertRowNotExists()
+### assertRowNotExists() {#assertrownotexists}
 
 Assert that no row exists.
 
@@ -327,7 +326,7 @@ await deleteUser(db, userId)
 await assertRowNotExists(db, 'users', { id: userId })
 ```
 
-## TypeScript Types
+## TypeScript Types {#typescript-types}
 
 ```typescript
 type IsolationLevel = 'read uncommitted' | 'read committed' | 'repeatable read' | 'serializable'
@@ -350,9 +349,9 @@ interface WaitForOptions {
 }
 ```
 
-## Best Practices
+## Best Practices {#best-practices}
 
-### 1. Use Transaction Rollback for Speed
+### 1. Use Transaction Rollback for Speed {#1-use-transaction-rollback-for-speed}
 
 ```typescript
 // Fast - automatic rollback
@@ -365,10 +364,10 @@ await createUser(db, userData)
 await cleanDatabase(db, 'truncate', ['users'])
 ```
 
-### 2. Define Factories Once
+### 2. Define Factories Once {#2-define-factories-once}
 
-{/* doc-snippet: skip */}
-```typescript
+<!-- doc-snippet: skip -->
+```typescript example
 // factories.ts
 export const createUser = createFactory({
   email: () => `user-${Date.now()}@example.com`,
@@ -379,27 +378,27 @@ export const createUser = createFactory({
 import { createUser } from './factories'
 ```
 
-### 3. Compose Seeders
+### 3. Compose Seeders {#3-compose-seeders}
 
-{/* doc-snippet: skip */}
-```typescript
+<!-- doc-snippet: skip -->
+```typescript example
 // seeders.ts
 export const seedUsers: SeedFunction<DB> = async (trx) => { ... };
 export const seedPosts: SeedFunction<DB> = async (trx) => { ... };
 export const seedAll = composeSeeders([seedUsers, seedPosts]);
 ```
 
-### 4. Choose Right Cleanup Strategy
+### 4. Choose Right Cleanup Strategy {#4-choose-right-cleanup-strategy}
 
 - **Transaction**: Fastest (use with `testInTransaction`)
 - **Truncate**: Fast bulk cleanup, handles FKs automatically
 - **Delete**: Medium speed, requires FK-safe order
 
-## Plugin Testing
+## Plugin Testing {#plugin-testing}
 
 Utilities for testing Kysera plugins in isolation and integration scenarios.
 
-### createMockPlugin()
+### createMockPlugin() {#createmockplugin}
 
 Creates a mock plugin for testing plugin interactions and execution order.
 
@@ -430,7 +429,7 @@ mockPlugin.reset()
 
 **Returns:**
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Anonymous intersection type — there is no named MockPlugin interface to import
 Plugin & {
@@ -446,7 +445,7 @@ interface RecordedOperation {
 }
 ```
 
-### spyOnPlugin()
+### spyOnPlugin() {#spyonplugin}
 
 Wraps an existing plugin to record all operations while preserving original behavior.
 
@@ -470,7 +469,7 @@ spiedPlugin.reset()
 
 **Returns:**
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Anonymous intersection type — there is no named SpiedPlugin interface to import
 Plugin & {
@@ -479,7 +478,7 @@ Plugin & {
 }
 ```
 
-### assertPluginBehavior()
+### assertPluginBehavior() {#assertpluginbehavior}
 
 Asserts that a plugin behaves as expected for a given operation.
 
@@ -511,7 +510,7 @@ interface PluginTestResult {
 }
 ```
 
-### createInMemoryDatabase()
+### createInMemoryDatabase() {#createinmemorydatabase}
 
 Creates an in-memory SQLite database for fast, isolated plugin tests.
 
@@ -541,18 +540,18 @@ await executor.insertInto('users').values({ email: 'test@example.com', name: 'Te
 await db.destroy()
 ```
 
-:::note Dependency
+:::note{title="Dependency"}
 Requires `better-sqlite3` as a dev dependency:
 ```bash
 pnpm add -D better-sqlite3
 ```
 :::
 
-### createPluginTestHarness()
+### createPluginTestHarness() {#createplugintestharness}
 
 Creates a structured test harness for plugin integration testing with setup, execute, verify, and teardown phases.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createPluginTestHarness, createMockPlugin } from '@kysera/testing'
 import { softDeletePlugin } from '@kysera/soft-delete'
@@ -611,7 +610,7 @@ await harness.teardown()
 | `getDb()` | Returns raw Kysely instance |
 | `teardown()` | Destroys database, cleans up resources |
 
-### createTestExecutor()
+### createTestExecutor() {#createtestexecutor}
 
 One-shot alternative to the harness: wraps an existing test database (e.g. from `createInMemoryDatabase`) in a plugin-aware executor. With `debug: true`, a low-priority recorder plugin is appended that captures every intercepted operation on the returned `operations` array.
 
@@ -637,7 +636,7 @@ expect(operations[0]?.operation).toBe('select')
 await cleanup() // destroys the underlying database
 ```
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function createTestExecutor<DB>(
   options: CreateTestExecutorOptions<DB>
@@ -646,7 +645,7 @@ function createTestExecutor<DB>(
 
 Requires the optional peer `@kysera/executor` (the executor is created via `createExecutor` under the hood).
 
-### Plugin Testing Types
+### Plugin Testing Types {#plugin-testing-types}
 
 ```typescript
 interface RecordedOperation {

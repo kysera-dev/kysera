@@ -1,0 +1,391 @@
+{
+  "docs": [
+    {
+      "type": "doc",
+      "id": "introduction",
+      "label": "Introduction"
+    },
+    {
+      "type": "doc",
+      "id": "getting-started",
+      "label": "Getting Started"
+    },
+    {
+      "type": "category",
+      "label": "Core Concepts",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "doc",
+          "id": "core-concepts/overview"
+        },
+        {
+          "type": "doc",
+          "id": "core-concepts/architecture"
+        },
+        {
+          "type": "doc",
+          "id": "core-concepts/repository-pattern"
+        },
+        {
+          "type": "doc",
+          "id": "core-concepts/transactions"
+        },
+        {
+          "type": "doc",
+          "id": "core-concepts/validation"
+        },
+        {
+          "type": "doc",
+          "id": "core-concepts/error-handling"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Plugins",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "doc",
+          "id": "plugins/overview"
+        },
+        {
+          "type": "doc",
+          "id": "plugins/soft-delete"
+        },
+        {
+          "type": "doc",
+          "id": "plugins/audit"
+        },
+        {
+          "type": "doc",
+          "id": "plugins/timestamps"
+        },
+        {
+          "type": "doc",
+          "id": "plugins/rls"
+        },
+        {
+          "type": "doc",
+          "id": "plugins/authoring-guide"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Guides",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "doc",
+          "id": "guides/best-practices"
+        },
+        {
+          "type": "doc",
+          "id": "guides/production"
+        },
+        {
+          "type": "doc",
+          "id": "guides/querying"
+        },
+        {
+          "type": "doc",
+          "id": "guides/testing"
+        },
+        {
+          "type": "doc",
+          "id": "guides/migrations"
+        },
+        {
+          "type": "doc",
+          "id": "guides/pagination"
+        },
+        {
+          "type": "doc",
+          "id": "guides/multi-database"
+        },
+        {
+          "type": "doc",
+          "id": "guides/multi-tenancy"
+        },
+        {
+          "type": "doc",
+          "id": "guides/dal-vs-repository"
+        },
+        {
+          "type": "doc",
+          "id": "guides/runtimes"
+        },
+        {
+          "type": "doc",
+          "id": "guides/troubleshooting"
+        },
+        {
+          "type": "doc",
+          "id": "guides/releasing"
+        },
+        {
+          "type": "category",
+          "label": "Migration Guides",
+          "collapsed": true,
+          "items": [
+            {
+              "type": "doc",
+              "id": "guides/migration-v07"
+            },
+            {
+              "type": "doc",
+              "id": "guides/migration-v08"
+            },
+            {
+              "type": "doc",
+              "id": "guides/migration-v09"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Examples",
+      "collapsed": true,
+      "items": [
+        {
+          "type": "doc",
+          "id": "examples/overview"
+        },
+        {
+          "type": "doc",
+          "id": "examples/blog-app"
+        },
+        {
+          "type": "doc",
+          "id": "examples/e-commerce"
+        },
+        {
+          "type": "doc",
+          "id": "examples/multi-tenant-saas"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "API",
+      "href": "/docs/api/overview",
+      "items": [
+        {
+          "type": "doc",
+          "id": "api/overview",
+          "label": "API Overview"
+        },
+        {
+          "type": "category",
+          "label": "Core Packages",
+          "collapsed": false,
+          "items": [
+            {
+              "type": "category",
+              "label": "@kysera/core",
+              "collapsed": false,
+              "items": [
+                {
+                  "type": "doc",
+                  "id": "api/core"
+                },
+                {
+                  "type": "doc",
+                  "id": "api/core/errors"
+                },
+                {
+                  "type": "doc",
+                  "id": "api/core/pagination"
+                },
+                {
+                  "type": "doc",
+                  "id": "api/core/logger"
+                }
+              ]
+            },
+            {
+              "type": "doc",
+              "id": "api/executor",
+              "label": "@kysera/executor"
+            },
+            {
+              "type": "category",
+              "label": "@kysera/repository",
+              "collapsed": false,
+              "items": [
+                {
+                  "type": "doc",
+                  "id": "api/repository"
+                },
+                {
+                  "type": "doc",
+                  "id": "api/repository/factory"
+                },
+                {
+                  "type": "doc",
+                  "id": "api/repository/validation"
+                },
+                {
+                  "type": "doc",
+                  "id": "api/repository/operators"
+                },
+                {
+                  "type": "doc",
+                  "id": "api/repository/types"
+                }
+              ]
+            },
+            {
+              "type": "doc",
+              "id": "api/dal",
+              "label": "@kysera/dal"
+            }
+          ]
+        },
+        {
+          "type": "category",
+          "label": "Infrastructure",
+          "collapsed": false,
+          "items": [
+            {
+              "type": "doc",
+              "id": "api/infra",
+              "label": "@kysera/infra"
+            },
+            {
+              "type": "doc",
+              "id": "api/dialects",
+              "label": "@kysera/dialects"
+            },
+            {
+              "type": "doc",
+              "id": "api/debug",
+              "label": "@kysera/debug"
+            },
+            {
+              "type": "doc",
+              "id": "api/testing",
+              "label": "@kysera/testing"
+            },
+            {
+              "type": "doc",
+              "id": "api/migrations",
+              "label": "@kysera/migrations"
+            }
+          ]
+        },
+        {
+          "type": "category",
+          "label": "Plugins",
+          "collapsed": false,
+          "items": [
+            {
+              "type": "doc",
+              "id": "api/soft-delete",
+              "label": "@kysera/soft-delete"
+            },
+            {
+              "type": "doc",
+              "id": "api/timestamps",
+              "label": "@kysera/timestamps"
+            },
+            {
+              "type": "doc",
+              "id": "api/audit",
+              "label": "@kysera/audit"
+            },
+            {
+              "type": "doc",
+              "id": "api/rls",
+              "label": "@kysera/rls"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "CLI",
+      "href": "/docs/cli/overview",
+      "items": [
+        {
+          "type": "doc",
+          "id": "cli/overview",
+          "label": "CLI Overview"
+        },
+        {
+          "type": "category",
+          "label": "Commands",
+          "collapsed": false,
+          "items": [
+            {
+              "type": "doc",
+              "id": "cli/init"
+            },
+            {
+              "type": "doc",
+              "id": "cli/migrate"
+            },
+            {
+              "type": "doc",
+              "id": "cli/generate"
+            },
+            {
+              "type": "doc",
+              "id": "cli/db"
+            },
+            {
+              "type": "doc",
+              "id": "cli/schema"
+            },
+            {
+              "type": "doc",
+              "id": "cli/health"
+            },
+            {
+              "type": "doc",
+              "id": "cli/doctor"
+            },
+            {
+              "type": "doc",
+              "id": "cli/test"
+            },
+            {
+              "type": "doc",
+              "id": "cli/debug"
+            },
+            {
+              "type": "doc",
+              "id": "cli/query"
+            },
+            {
+              "type": "doc",
+              "id": "cli/repository"
+            },
+            {
+              "type": "doc",
+              "id": "cli/plugin"
+            },
+            {
+              "type": "doc",
+              "id": "cli/audit"
+            },
+            {
+              "type": "doc",
+              "id": "cli/rls"
+            }
+          ]
+        },
+        {
+          "type": "doc",
+          "id": "cli/configuration",
+          "label": "Configuration"
+        }
+      ]
+    }
+  ]
+}

@@ -1,14 +1,13 @@
 ---
-sidebar_position: 3
 title: Migrations
 description: Database migration strategies
 ---
 
-# Migrations
+# Migrations {#migrations}
 
 Best practices for database migrations with Kysera.
 
-## Execution and recovery contract
+## Execution and recovery contract {#execution-and-recovery-contract}
 
 The library and CLI share one execution engine. With `useTransactions: true`,
 the migration body, history row and checksum are committed in the same transaction.
@@ -92,17 +91,17 @@ events. Query rejection handling alone does not cover all connection failures.
 Keep diagnostic delivery separate from migration success: a notification failure
 cannot turn a committed schema change into an unapplied migration.
 
-## Creating Migrations
+## Creating Migrations {#creating-migrations}
 
-### Using CLI
+### Using CLI {#using-cli}
 
 ```bash
 kysera migrate create add_users_table
 ```
 
-### Manual Creation
+### Manual Creation {#manual-creation}
 
-```typescript
+```typescript example
 // migrations/001_create_users.ts
 import { Kysely, sql } from 'kysely'
 
@@ -121,11 +120,11 @@ export async function down(db: Kysely<any>): Promise<void> {
 }
 ```
 
-## Migration Patterns
+## Migration Patterns {#migration-patterns}
 
-### Creating Tables
+### Creating Tables {#creating-tables}
 
-```typescript
+```typescript example
 export async function up(db: Kysely<any>): Promise<void> {
   await db.schema
     .createTable('posts')
@@ -147,9 +146,9 @@ export async function up(db: Kysely<any>): Promise<void> {
 }
 ```
 
-### Adding Columns
+### Adding Columns {#adding-columns}
 
-```typescript
+```typescript example
 export async function up(db: Kysely<any>): Promise<void> {
   await db.schema
     .alterTable('users')
@@ -163,9 +162,9 @@ export async function down(db: Kysely<any>): Promise<void> {
 }
 ```
 
-### Modifying Columns
+### Modifying Columns {#modifying-columns}
 
-```typescript
+```typescript example
 export async function up(db: Kysely<any>): Promise<void> {
   // PostgreSQL
   await sql`ALTER TABLE users ALTER COLUMN name TYPE varchar(200)`.execute(db)
@@ -178,9 +177,9 @@ export async function up(db: Kysely<any>): Promise<void> {
 }
 ```
 
-### Adding Indexes
+### Adding Indexes {#adding-indexes}
 
-```typescript
+```typescript example
 export async function up(db: Kysely<any>): Promise<void> {
   // Simple index
   await db.schema.createIndex('idx_users_email').on('users').column('email').execute()
@@ -208,9 +207,9 @@ export async function up(db: Kysely<any>): Promise<void> {
 }
 ```
 
-### Adding Foreign Keys
+### Adding Foreign Keys {#adding-foreign-keys}
 
-```typescript
+```typescript example
 export async function up(db: Kysely<any>): Promise<void> {
   await db.schema
     .alterTable('posts')
@@ -220,11 +219,11 @@ export async function up(db: Kysely<any>): Promise<void> {
 }
 ```
 
-## Running Migrations
+## Running Migrations {#running-migrations}
 
-### Using API
+### Using API {#using-api}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createMigrationRunner, runMigrations } from '@kysera/migrations'
 import type { Kysely } from 'kysely'
@@ -245,7 +244,7 @@ const runner = createMigrationRunner(db, migrations, {
 })
 ```
 
-### Concurrent Deployments (Advisory Lock)
+### Concurrent Deployments (Advisory Lock) {#concurrent-deployments-advisory-lock}
 
 Two application instances migrating at once would both see the same pending
 list and run every migration twice. Since v0.9 the runner serializes
@@ -266,7 +265,7 @@ const runner = createMigrationRunner(db, migrations, {
 If the lock cannot be acquired in time, `up()`/`down()` throw
 `MigrationLockError` — another runner is probably still migrating.
 
-### Using CLI
+### Using CLI {#using-cli-1}
 
 ```bash
 # Run all pending
@@ -285,9 +284,9 @@ kysera migrate down --steps 1
 kysera migrate status
 ```
 
-## Advanced
+## Advanced {#advanced}
 
-### Defining Migrations with Helpers
+### Defining Migrations with Helpers {#defining-migrations-with-helpers}
 
 `createMigration` and `createMigrationWithMeta` build migration objects; `defineMigrations` turns an object literal into an array of migrations with metadata:
 
@@ -336,7 +335,7 @@ const migrations = defineMigrations({
 })
 ```
 
-### Partial Runs and Baselining
+### Partial Runs and Baselining {#partial-runs-and-baselining}
 
 ```typescript
 const runner = createMigrationRunner(db, migrations)
@@ -349,11 +348,11 @@ await runner.upTo('002_add_users_phone')
 await runner.markAsExecuted('001_create_users')
 ```
 
-### Runner Plugins
+### Runner Plugins {#runner-plugins}
 
 `MigrationRunnerWithPlugins` calls lifecycle hooks (`onInit`, `beforeMigration`, `afterMigration`, `onMigrationError`) around each migration. Two plugins ship with the package:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import {
   createMigrationRunnerWithPlugins,
@@ -393,13 +392,13 @@ const slackNotifier: MigrationPlugin = {
 }
 ```
 
-## Safe Migrations
+## Safe Migrations {#safe-migrations}
 
-### Non-Destructive Changes
+### Non-Destructive Changes {#non-destructive-changes}
 
 Safe to run in production without downtime:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Safe: Add nullable column
 await db.schema
@@ -416,7 +415,7 @@ await sql`
 await db.schema.createTable('audit_logs')./* ... */.execute()
 ```
 
-### Destructive Changes
+### Destructive Changes {#destructive-changes}
 
 Require careful planning:
 
@@ -434,10 +433,10 @@ await db.schema
   .execute()
 ```
 
-### Safe Patterns for Destructive Changes
+### Safe Patterns for Destructive Changes {#safe-patterns-for-destructive-changes}
 
-{/* doc-snippet: skip */}
-```typescript
+<!-- doc-snippet: skip -->
+```typescript example
 // Step 1: Add new nullable column
 export async function up(db: Kysely<any>) {
   await db.schema.alterTable('users').addColumn('email_new', 'varchar(255)').execute()
@@ -463,9 +462,9 @@ export async function up(db: Kysely<any>) {
 }
 ```
 
-## Best Practices
+## Best Practices {#best-practices}
 
-### 1. One Change Per Migration
+### 1. One Change Per Migration {#1-one-change-per-migration}
 
 ```
 001_create_users.ts        // Just users table
@@ -473,15 +472,15 @@ export async function up(db: Kysely<any>) {
 003_add_users_phone.ts     // Just phone column
 ```
 
-### 2. Always Include Down Migration
+### 2. Always Include Down Migration {#2-always-include-down-migration}
 
-```typescript
+```typescript example
 export async function down(db: Kysely<any>) {
   await db.schema.dropTable('users').execute()
 }
 ```
 
-### 3. Use Transactions (When Possible)
+### 3. Use Transactions (When Possible) {#3-use-transactions-when-possible}
 
 ```typescript
 const runner = createMigrationRunner(db, migrations, {
@@ -490,7 +489,7 @@ const runner = createMigrationRunner(db, migrations, {
 })
 ```
 
-### 4. Test Migrations
+### 4. Test Migrations {#4-test-migrations}
 
 ```typescript
 it('should migrate up and down', async () => {
@@ -506,21 +505,21 @@ it('should migrate up and down', async () => {
 })
 ```
 
-### 5. Use Dry Run First
+### 5. Use Dry Run First {#5-use-dry-run-first}
 
 ```bash
 kysera migrate up --dry-run
 kysera migrate down --dry-run
 ```
 
-### 6. Back Up Before Production Migrations
+### 6. Back Up Before Production Migrations {#6-back-up-before-production-migrations}
 
 ```bash
 kysera db dump -o backup-before-migration.sql
 kysera migrate up
 ```
 
-### Atomic migration batches
+### Atomic migration batches {#atomic-migration-batches}
 
 Use `useTransactions: true, transactionMode: 'batch', stopOnError: true` to commit
 an entire `up`, `upTo`, `down` or `reset` operation together. The runner takes the
@@ -535,7 +534,7 @@ it requires a root Kysely handle and `stopOnError: true`. Dry runs remain read-o
 Long batches hold locks longer, so choose this mode only when whole-batch
 atomicity is part of the application's deployment contract.
 
-### PostgreSQL schema resolution
+### PostgreSQL schema resolution {#postgresql-schema-resolution}
 
 The history adapter resolves unqualified journal names through the connection's
 `search_path`, including fallback to later schemas. Set `schema` explicitly when

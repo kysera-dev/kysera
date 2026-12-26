@@ -1,10 +1,9 @@
 ---
-sidebar_position: 4
 title: Multi-Tenant SaaS
 description: Multi-tenant architecture patterns
 ---
 
-# Multi-Tenant SaaS
+# Multi-Tenant SaaS {#multi-tenant-saas}
 
 Enterprise multi-tenant architecture demonstrating automatic tenant isolation using the RLS plugin.
 
@@ -19,7 +18,7 @@ Enterprise multi-tenant architecture demonstrating automatic tenant isolation us
 >
 > **Note**: While a `TenantContext` class exists in the codebase, it is NOT used by the actual implementation. The example uses `rlsContext` from `@kysera/rls` instead.
 
-## What This Example Demonstrates
+## What This Example Demonstrates {#what-this-example-demonstrates}
 
 This example shows the **production-ready pattern** for tenant isolation using the RLS plugin:
 
@@ -32,7 +31,7 @@ This example shows the **production-ready pattern** for tenant isolation using t
 
 This is the recommended approach for production applications as it eliminates the risk of forgetting to add tenant filters manually.
 
-## Database Schema
+## Database Schema {#database-schema}
 
 The actual implementation uses this TypeScript schema (see `src/db/schema.ts`):
 
@@ -99,9 +98,9 @@ interface Database {
 - ✅ Users repository - Fully implemented with tenant isolation
 - 📋 Projects, tasks, audit_logs - Schema defined but repositories not yet implemented
 
-## RLS Context Management
+## RLS Context Management {#rls-context-management}
 
-### Context Setup with rlsContext
+### Context Setup with rlsContext {#context-setup-with-rlscontext}
 
 The actual implementation uses RLS context from `@kysera/rls` (see `src/index.ts`).
 Shown here is the `users` table only — the example's full schema applies the
@@ -152,11 +151,11 @@ await rlsContext.runAsync(
 )
 ```
 
-### Request Middleware (Recommended for Web Apps)
+### Request Middleware (Recommended for Web Apps) {#request-middleware-recommended-for-web-apps}
 
 > **Note**: The actual example is a CLI application. The following Express middleware is a recommended pattern for production web applications using the RLS plugin.
 
-```typescript
+```typescript example
 // Recommended pattern for Express applications
 import { Request, Response, NextFunction } from 'express'
 import { rlsContext } from '@kysera/rls'
@@ -205,11 +204,11 @@ function extractSubdomain(hostname: string): string | null {
 }
 ```
 
-## Tenant-Scoped Repository with RLS Plugin
+## Tenant-Scoped Repository with RLS Plugin {#tenant-scoped-repository-with-rls-plugin}
 
 The actual implementation (see `src/repositories/user.repository.ts`) uses the RLS plugin for automatic tenant filtering:
 
-```typescript
+```typescript example
 import { rlsContext } from '@kysera/rls'
 import type { Executor } from '@kysera/core'
 
@@ -318,15 +317,15 @@ export function createUserRepository(executor: Executor<Database>) {
 - **Validation is optional** - Based on environment variable
 - **Eliminates security bugs** - No risk of forgetting to add tenant filters
 
-## Alternative Pattern: Manual Tenant Filtering (Not Used in Example)
+## Alternative Pattern: Manual Tenant Filtering (Not Used in Example) {#alternative-pattern-manual-tenant-filtering-not-used-in-example}
 
 > **Important**: The actual example implementation in `examples/multi-tenant-saas` DOES use the `@kysera/rls` plugin as shown above. However, you can also implement tenant isolation using manual filtering if you prefer more explicit control. This section shows the manual approach for educational purposes, though it's more error-prone since you can accidentally forget to add tenant filters.
 
-### Manual Filtering with TenantContext
+### Manual Filtering with TenantContext {#manual-filtering-with-tenantcontext}
 
 While a `TenantContext` class exists in the codebase at `src/middleware/tenant-context.ts`, it is NOT used by the actual implementation. Here's how you would use it for manual filtering:
 
-```typescript
+```typescript example
 import { TenantContext } from './middleware/tenant-context.js'
 
 export function createUserRepository(executor: Executor<Database>, tenantContext: TenantContext) {
@@ -391,9 +390,9 @@ export function createUserRepository(executor: Executor<Database>, tenantContext
 - **Cleaner code** - No repetitive WHERE clauses
 - **System context** - Easy to bypass for admin operations when needed
 
-### With ORM Pattern (Alternative to Current Implementation)
+### With ORM Pattern (Alternative to Current Implementation) {#with-orm-pattern-alternative-to-current-implementation}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createORM } from '@kysera/repository'
 import { rlsPlugin, defineRLSSchema, filter, rlsContext } from '@kysera/rls'
@@ -447,9 +446,9 @@ app.get('/users', async (req, res) => {
 })
 ```
 
-### With DAL Pattern
+### With DAL Pattern {#with-dal-pattern}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createExecutor } from '@kysera/executor'
 import { createQuery, createContext } from '@kysera/dal'
@@ -508,7 +507,7 @@ app.get('/users', async (req, res) => {
 - Row-level access validation
 - Reduced risk of security bugs from forgotten filters
 
-## Alternative Pattern: Using @kysera/audit Plugin
+## Alternative Pattern: Using @kysera/audit Plugin {#alternative-pattern-using-kyseraaudit-plugin}
 
 > **Important**: The actual example in `examples/multi-tenant-saas` does NOT implement audit logging functionality. While the schema includes an `audit_logs` table structure (with `string` columns for old_values/new_values, not JSONB), there is no repository implementation or plugin configured for it. This section demonstrates how you could add audit logging using the `@kysera/audit` package in your own application.
 
@@ -530,7 +529,7 @@ const orm = await createORM(db, [audit])
 
 **Note**: If you implement audit logging in your application, remember that the example's audit_logs schema uses `string` columns for old_values/new_values. You would need to JSON.stringify your data before storing it, or modify the schema to use JSONB if your database supports it.
 
-## Key Patterns
+## Key Patterns {#key-patterns}
 
 1. **Discriminator Column** - `tenant_id` on every tenant-scoped table
 2. **Automatic RLS Filtering** - RLS plugin automatically adds `WHERE tenant_id = ctx.auth.tenantId` to all queries
@@ -540,7 +539,7 @@ const orm = await createORM(db, [audit])
 6. **Complete Isolation** - Impossible to access other tenants' data without changing context
 7. **Type Safety** - Full TypeScript support with Kysely
 
-## Security Considerations
+## Security Considerations {#security-considerations}
 
 ```typescript
 // With RLS plugin, tenant filtering is automatic and enforced
@@ -590,7 +589,7 @@ await rlsContext.runAsync(
 )
 ```
 
-## Running the Example
+## Running the Example {#running-the-example}
 
 The full runnable application lives in the repository at
 [examples/multi-tenant-saas](https://github.com/kysera-dev/kysera/tree/main/examples/multi-tenant-saas).

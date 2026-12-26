@@ -1,10 +1,9 @@
 ---
-sidebar_position: 7
 title: doctor
 description: Diagnose environment, configuration, driver and database health
 ---
 
-# kysera doctor
+# kysera doctor {#kysera-doctor}
 
 One-shot environment sanity check. Reach for `kysera doctor` when something feels off — the CLI can't find your config, a driver won't load, migrations behave unexpectedly — or as the first step in a CI pipeline to fail fast before running migrations. It probes the runtime, configuration discovery and validation, the database driver, database connectivity, migration state, and installed `@kysera/*` package versions, then prints a pass/warn/fail report.
 
@@ -12,14 +11,14 @@ One-shot environment sanity check. Reach for `kysera doctor` when something feel
 kysera doctor
 ```
 
-## Options
+## Options {#options}
 
 | Option                | Description                |
 | --------------------- | -------------------------- |
 | `--json`              | Output as JSON             |
 | `-c, --config <path>` | Path to configuration file |
 
-## What Gets Checked
+## What Gets Checked {#what-gets-checked}
 
 Checks are namespaced `<section>.<name>` and grouped into five sections:
 
@@ -33,11 +32,11 @@ Checks are namespaced `<section>.<name>` and grouped into five sections:
 
 Every probe reports checks instead of aborting: a broken environment is the expected input here, so a failed probe becomes a `fail` check and the remaining sections still run. Checks that depend on a missing prerequisite (no database configured, database unreachable) are reported as skipped warnings rather than failures.
 
-## Exit Code
+## Exit Code {#exit-code}
 
 `kysera doctor` exits `0` when no check fails — warnings are allowed — and `1` otherwise. That makes it directly usable as a CI gate.
 
-## Example
+## Example {#example}
 
 ```bash
 $ kysera doctor
@@ -67,7 +66,7 @@ Versions
 Summary: 9 pass, 1 warn, 0 fail
 ```
 
-## JSON Output
+## JSON Output {#json-output}
 
 With `--json` the report is a single object — `checks` is an array of `{ id, status, detail }` and `summary` aggregates the counts, with `summary.status` being the worst individual status:
 
@@ -87,7 +86,7 @@ kysera doctor --json
 }
 ```
 
-## CI Recipes
+## CI Recipes {#ci-recipes}
 
 ```bash
 # Gate a pipeline on the environment being sane (exit 1 on any failure)
@@ -100,11 +99,11 @@ kysera doctor --json | jq -e '.summary.status == "pass"'
 kysera doctor --json | jq '[.checks[] | select(.status == "fail")]'
 ```
 
-:::tip Warnings are informational
+:::tip{title="Warnings are informational"}
 Pending migrations, a missing config file (defaults are used), or `@kysera/*` version drift all surface as `warn`, not `fail` — the exit code stays `0`. Pin the stricter `jq -e '.summary.status == "pass"'` form when you want warnings to break the build too.
 :::
 
-## See Also
+## See Also {#see-also}
 
 - [health](/docs/cli/health) — recurring health checks and metrics once the environment is known-good
 - [migrate](/docs/cli/migrate) — act on the pending-migrations warning

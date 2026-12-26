@@ -1,21 +1,20 @@
 ---
-sidebar_position: 3
 title: Repository Pattern
 description: Understanding the repository pattern in Kysera
 ---
 
-# Repository Pattern
+# Repository Pattern {#repository-pattern}
 
 
 Kysera's repository pattern provides a clean abstraction over database operations with type safety and validation built-in. repositories are built on top of the **@kysera/executor** foundation layer, enabling unified plugin support.
 
-## Creating Repositories
+## Creating Repositories {#creating-repositories}
 
-### Using createORM with Plugins (Recommended)
+### Using createORM with Plugins (Recommended) {#using-createorm-with-plugins-recommended}
 
 The recommended approach - `createORM` internally uses `createExecutor()` for plugin support:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createORM } from '@kysera/repository'
 import { softDeletePlugin } from '@kysera/soft-delete'
@@ -75,7 +74,7 @@ await userRepo.softDelete(1) // Extension method from plugin
 await userRepo.restore(1)     // Extension method from plugin
 ```
 
-### Alternative: Using Repository Factory (No Plugins)
+### Alternative: Using Repository Factory (No Plugins) {#alternative-using-repository-factory-no-plugins}
 
 For simpler use cases without plugins:
 
@@ -102,7 +101,7 @@ const userRepo = factory.create({
 })
 ```
 
-### Repository Configuration
+### Repository Configuration {#repository-configuration}
 
 ```typescript
 interface RepositoryConfig<Table, Entity> {
@@ -126,11 +125,11 @@ interface RepositoryConfig<Table, Entity> {
 The `schemas` property uses the `ValidationSchema` interface. Wrap your schemas with `zodAdapter()`, `valibotAdapter()`, `typeboxAdapter()`, or use `nativeAdapter()` for no validation.
 :::
 
-## Repository Methods
+## Repository Methods {#repository-methods}
 
 Every repository provides these standard methods:
 
-### Single Record Operations
+### Single Record Operations {#single-record-operations}
 
 ```typescript
 // Find by ID
@@ -149,7 +148,7 @@ const updated = await userRepo.update(1, { name: 'John Smith' })
 const deleted = await userRepo.delete(1)
 ```
 
-### Batch Operations
+### Batch Operations {#batch-operations}
 
 ```typescript
 // Find multiple by IDs
@@ -171,7 +170,7 @@ const updated = await userRepo.bulkUpdate([
 const count = await userRepo.bulkDelete([1, 2, 3])
 ```
 
-### Query Operations
+### Query Operations {#query-operations}
 
 ```typescript
 // Find all
@@ -198,7 +197,7 @@ const exists = await userRepo.exists({
 })
 ```
 
-### Pagination
+### Pagination {#pagination}
 
 ```typescript
 // Offset-based pagination
@@ -220,13 +219,13 @@ const result = await userRepo.paginateCursor({
 // Returns: { items: User[], nextCursor: { value: Entity[K]; id: PK } | null, hasMore: boolean }
 ```
 
-## Repository Bundles
+## Repository Bundles {#repository-bundles}
 
-### With createORM and Plugins
+### With createORM and Plugins {#with-createorm-and-plugins}
 
 Create multiple repositories with shared plugins:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import type { Transaction } from 'kysely'
 import { createORM } from '@kysera/repository'
@@ -259,15 +258,15 @@ await orm.transaction(async (ctx) => {
 })
 ```
 
-:::warning Repositories do not auto-join transactions
+:::warning{title="Repositories do not auto-join transactions"}
 Repositories created with `orm.createRepository()` stay bound to the base executor. Calling `userRepo.create()` directly inside `orm.transaction()` would run **outside** the transaction — the write would not roll back with it. Always rebind with `repo.withTransaction(trx)` inside the callback; the rebound repository keeps all plugins.
 :::
 
-### Without Plugins (Factory Pattern)
+### Without Plugins (Factory Pattern) {#without-plugins-factory-pattern}
 
 For simpler use cases without plugins:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createRepositoriesFactory } from '@kysera/repository'
 
@@ -290,7 +289,7 @@ await db.transaction().execute(async (trx) => {
 })
 ```
 
-## Custom Primary Keys
+## Custom Primary Keys {#custom-primary-keys}
 
 Support for different primary key types:
 
@@ -319,11 +318,11 @@ const accountRepo = factory.create({
 })
 ```
 
-## Row Mapping
+## Row Mapping {#row-mapping}
 
 Transform database rows to domain entities:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 interface UserRow {
   id: Generated<number>
@@ -352,13 +351,13 @@ const userRepo = factory.create({
 })
 ```
 
-## Transaction Support
+## Transaction Support {#transaction-support}
 
 Repositories work seamlessly with transactions:
 
-### With createORM (Recommended)
+### With createORM (Recommended) {#with-createorm-recommended}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import type { Transaction } from 'kysely'
 import { createORM } from '@kysera/repository'
@@ -386,13 +385,13 @@ await orm.transaction(async (ctx) => {
 })
 ```
 
-:::warning Do not call outer repositories inside the transaction
+:::warning{title="Do not call outer repositories inside the transaction"}
 `userRepo` and `postRepo` remain bound to the base executor. Calling `userRepo.create()` directly inside `orm.transaction()` executes **outside** the transaction, so those writes are not rolled back if the transaction fails. Rebind with `repo.withTransaction(trx)` — the rebound repository preserves all plugin behavior.
 :::
 
-### Without createORM (Repository Factory)
+### Without createORM (Repository Factory) {#without-createorm-repository-factory}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Method 1: Using repository bundles (RECOMMENDED)
 await db.transaction().execute(async (trx) => {
@@ -422,13 +421,13 @@ await userRepo.transaction(async (trx) => {
 })
 ```
 
-## Best Practices
+## Best Practices {#best-practices}
 
-### 1. Keep Repositories Thin
+### 1. Keep Repositories Thin {#1-keep-repositories-thin}
 
 Repositories should focus on data access only:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Good - data access only
 const user = await userRepo.findById(userId)
@@ -437,7 +436,7 @@ const user = await userRepo.findById(userId)
 const user = await userRepo.findByIdWithValidationAndNotifications(userId)
 ```
 
-### 2. Define Clear Schema Boundaries
+### 2. Define Clear Schema Boundaries {#2-define-clear-schema-boundaries}
 
 Separate schemas for different operations:
 
@@ -462,7 +461,7 @@ const schemas = {
 }
 ```
 
-### 3. Use Factory Pattern for DI
+### 3. Use Factory Pattern for DI {#3-use-factory-pattern-for-di}
 
 ```typescript
 // Service with injectable repository

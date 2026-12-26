@@ -1,14 +1,31 @@
 {
-  // This file is not used in compilation. It is here just for a nice editor experience.
-  "extends": "@docusaurus/tsconfig",
   "compilerOptions": {
-    "ignoreDeprecations": "6.0",
-    // baseUrl in the extended config resolves relative to node_modules —
-    // redeclare locally so @site/* aliases point at this site's root
-    "baseUrl": ".",
-    "paths": {
-      "@site/*": ["./*"]
-    }
+    "target": "ES2022",
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "esModuleInterop": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "types": [
+      "node",
+      "react",
+      "react-dom"
+    ]
   },
-  "exclude": [".docusaurus", "build"]
+  "include": [
+    "src/site",
+    "lumen.config.ts",
+    "playwright.config.ts",
+    "tests",
+    "scripts"
+  ]
 }

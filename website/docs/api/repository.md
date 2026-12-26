@@ -1,14 +1,53 @@
 ---
-sidebar_position: 3
+symbols:
+  - ALL_OPERATORS
+  - ARRAY_OPERATORS
+  - ApplyPluginsFunction
+  - ArrayOperators
+  - COMPARISON_OPERATORS
+  - ColumnValidationOptions
+  - ComparisonOperators
+  - FieldOperators
+  - LOGICAL_OPERATORS
+  - NULL_OPERATORS
+  - NullOperators
+  - PluginOrm
+  - RANGE_OPERATORS
+  - RangeOperator
+  - RepositoriesFromFactory
+  - RepositoryFactoryMap
+  - STRING_OPERATORS
+  - SortSpec
+  - StatusTransitionOptions
+  - StringOperators
+  - TableOperationsOptions
+  - UpsertOptions
+  - ValidationError
+  - ValidationIssue
+  - ValidationResult
+  - applyCondition
+  - applyWhereClause
+  - createBaseRepository
+  - createTableOperations
+  - extractColumns
+  - getAllowedColumnsFromPkConfig
+  - hasOperators
+  - isLogicalOperator
+  - isOperatorObject
+  - isValidOperator
+  - normalizeSchema
+  - validateColumnNames
+  - validateConditions
+  - validateOperators
 title: '@kysera/repository'
 description: Repository pattern package API reference
 ---
 
-# @kysera/repository
+# @kysera/repository {#kysera-repository}
 
 Type-safe repository pattern implementation with validation-agnostic design. Supports Zod, Valibot, TypeBox, or native TypeScript validation.
 
-## Installation
+## Installation {#installation}
 
 ```bash
 npm install @kysera/repository
@@ -20,16 +59,16 @@ npm install zod           # Popular schema validation
 # or: none - use native TypeScript validation
 ```
 
-## Overview
+## Overview {#overview}
 
 **Dependencies:** @kysera/executor, @kysera/dal, @kysera/core
 **Peer Dependencies:** kysely >=0.29.0, zod ^4.3.6 (optional)
 
-:::tip Unified Execution Layer
+:::tip{title="Unified Execution Layer"}
 `@kysera/repository` uses `@kysera/executor` under the hood for plugin management. Plugins work through query interception (`interceptQuery`) and repository extensions (`extendRepository`). Query interceptors apply to both Repository and DAL patterns. Repository extensions work only with Repository pattern.
 :::
 
-## Core Exports
+## Core Exports {#core-exports}
 
 ```typescript
 // Factory functions
@@ -131,7 +170,7 @@ export { PluginValidationError, validatePlugins, resolvePluginOrder } from '@kys
 export * from './types'
 ```
 
-:::note Operator errors
+:::note{title="Operator errors"}
 `InvalidOperatorError` is thrown for unknown operator names (e.g. `$regex`),
 while `InvalidOperatorValueError` is thrown when a valid operator receives a
 malformed value (`$in` without an array, `$between` without a two-element
@@ -140,11 +179,38 @@ Both fail loudly instead of silently dropping the filter, which would return
 the whole table. See [Query Operators](/docs/api/repository/operators#error-handling).
 :::
 
-## createRepositoryFactory
+| Export | Purpose |
+| --- | --- |
+| `normalizeSchema` | Normalize any schema-like object to ValidationSchema. |
+| `ValidationIssue` | Validation issue details |
+| `isOperatorObject` | Check if a value is an operator object (has $ prefixed keys) |
+| `isValidOperator` | Check if a key is a valid operator |
+| `isLogicalOperator` | Check if a key is a logical operator (`$or`, `$and`) |
+| `hasOperators` | Check if where clause uses any operators (vs simple equality) |
+| `validateOperators` | Validate all operators in a where clause |
+| `extractColumns` | Extract column names from a where clause (for validation) |
+| `applyCondition` | Parse a condition value and apply it to a query builder |
+| `applyWhereClause` | Apply a where clause (with `$or`/`$and` support) to an expression builder |
+| `ALL_OPERATORS` | All valid operators (for validation) |
+| `COMPARISON_OPERATORS` | All supported comparison operators |
+| `ARRAY_OPERATORS` | All supported array operators |
+| `STRING_OPERATORS` | All supported string operators |
+| `NULL_OPERATORS` | All supported null operators |
+| `RANGE_OPERATORS` | Range operator |
+| `LOGICAL_OPERATORS` | Logical operators |
+| `SortSpec` | Single sort specification |
+| `ComparisonOperators` | Comparison operators for numeric and comparable values |
+| `ArrayOperators` | Array operators for IN/NOT IN queries |
+| `StringOperators` | String pattern operators |
+| `NullOperators` | Null check operators |
+| `RangeOperator` | Range operator for BETWEEN queries |
+| `FieldOperators` | All operators combined for a field value |
+
+## createRepositoryFactory {#createrepositoryfactory}
 
 Create a typed repository factory that provides methods for creating individual repositories.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function createRepositoryFactory<DB>(executor: Executor<DB>): {
   executor: Executor<DB>
@@ -158,7 +224,7 @@ function createRepositoryFactory<DB>(executor: Executor<DB>): {
 type Executor<DB> = Kysely<DB> | Transaction<DB> | (Kysely<DB> & KyseraExecutorMarker<DB>)
 ```
 
-### RepositoryConfig
+### RepositoryConfig {#repositoryconfig}
 
 ```typescript
 interface RepositoryConfig<Table, Entity> {
@@ -198,7 +264,7 @@ interface DialectConfig {
 }
 ```
 
-:::note DialectConfig is deprecated
+:::note{title="DialectConfig is deprecated"}
 `DialectConfig` is a legacy wrapper around the `Dialect` union and is kept for
 backwards compatibility. For new code, import `Dialect` from `@kysera/core`
 when you need the dialect type itself.
@@ -208,7 +274,7 @@ when you need the dialect type itself.
 
 The `schema` option enables PostgreSQL schema support for multi-tenant applications or domain separation:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Multi-tenant pattern
 const tenantUserRepo = factory.create({
@@ -227,7 +293,7 @@ const authUserRepo = factory.create({
 })
 ```
 
-### Example with Zod
+### Example with Zod {#example-with-zod}
 
 ```typescript
 import { createRepositoryFactory, zodAdapter } from '@kysera/repository'
@@ -255,7 +321,7 @@ const userRepo = factory.create({
 })
 ```
 
-### Example with Native Adapter (No Validation)
+### Example with Native Adapter (No Validation) {#example-with-native-adapter-no-validation}
 
 ```typescript
 import { createRepositoryFactory, nativeAdapter } from '@kysera/repository'
@@ -278,13 +344,13 @@ const userRepo = factory.create({
 })
 ```
 
-## Repository Methods
+## Repository Methods {#repository-methods}
 
 All repository methods are type-safe and integrate with your configured validation library (Zod, Valibot, TypeBox, or native TypeScript).
 
-### Single Record Operations
+### Single Record Operations {#single-record-operations}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Find by ID
 async findById(id: PK): Promise<Entity | null>
@@ -345,9 +411,9 @@ await userRepo.update(user.id, {
 })
 ```
 
-### Batch Operations
+### Batch Operations {#batch-operations}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Find multiple
 async findByIds(ids: PK[]): Promise<Entity[]>
@@ -373,9 +439,9 @@ async bulkDelete(ids: PK[]): Promise<number>
 - If any record is not found, a `NotFoundError` is thrown immediately and remaining updates are skipped.
 - For atomicity, wrap in a transaction: `await repo.transaction(async trx => repo.withTransaction(trx).bulkUpdate(updates))` — the callback must use a transaction-bound repository (outer-repo calls escape the transaction and, since kysely 0.29, deadlock on single-connection SQLite)
 
-### Query Operations
+### Query Operations {#query-operations}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Find all
 async findAll(): Promise<Entity[]>
@@ -402,11 +468,11 @@ async findAndCount<Cols extends keyof Entity>(options?: FindOptions<Entity, Cols
 }>
 ```
 
-### Enhanced find() with Operators
+### Enhanced find() with Operators {#enhanced-find-with-operators}
 
 The `find()` method supports MongoDB-style query operators for advanced filtering, sorting, and column selection:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import type { FindOptions, WhereClause } from '@kysera/repository'
 
@@ -444,7 +510,7 @@ interface FindOptions<Entity, Cols extends keyof Entity = keyof Entity> {
 | `$or` | Logical OR | `{ $or: [{ status: 'a' }, { status: 'b' }] }` |
 | `$and` | Logical AND | `{ $and: [{ age: { $gte: 18 } }, { age: { $lte: 65 } }] }` |
 
-:::info MongoDB NULL semantics
+:::info{title="MongoDB NULL semantics"}
 `$ne` and `$nin` follow MongoDB semantics: rows where the column is `NULL`
 **match**. Kysera compiles them to `(col <> ? OR col IS NULL)` and
 `(col NOT IN (...) OR col IS NULL)` — plain SQL `<>` / `NOT IN` would silently
@@ -567,9 +633,9 @@ const complexQuery = await userRepo.find({
 })
 ```
 
-### Pagination
+### Pagination {#pagination}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Offset pagination
 async paginate(options: {
@@ -597,9 +663,9 @@ async paginateCursor<K extends keyof Entity>(options: {
 }>
 ```
 
-### Transaction Support
+### Transaction Support {#transaction-support}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Execute within transaction
 async transaction<R>(fn: (trx: Transaction<DB>) => Promise<R>): Promise<R>
@@ -608,11 +674,11 @@ async transaction<R>(fn: (trx: Transaction<DB>) => Promise<R>): Promise<R>
 withTransaction(trx: Transaction<DB>): Repository<Entity, DB, PK>
 ```
 
-## createRepositoriesFactory
+## createRepositoriesFactory {#createrepositoriesfactory}
 
 Create multiple repositories at once for transaction support. This helper provides a clean pattern for managing multiple repositories with shared executor.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function createRepositoriesFactory<DB, Repos extends Record<string, any>>(
   factories: RepositoryFactoryMap<DB, Repos>
@@ -623,9 +689,9 @@ type RepositoryFactoryMap<DB, Repos> = {
 }
 ```
 
-### Example
+### Example {#example}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createRepositoriesFactory } from '@kysera/repository'
 
@@ -654,11 +720,11 @@ import type { RepositoriesFromFactory } from '@kysera/repository'
 type Repositories = RepositoriesFromFactory<typeof createRepos>
 ```
 
-## createORM
+## createORM {#createorm}
 
 Create a plugin container (repository manager) with plugin support. Despite its name, `createORM` is not a traditional ORM - it's a lightweight plugin container that manages repositories and provides unified plugin execution via `@kysera/executor`.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 async function createORM<DB>(
   db: Kysely<DB>, // a KyseraExecutor is accepted too — it is a Kysely subtype
@@ -690,7 +756,7 @@ type ApplyPluginsFunction = <QB extends AnyQueryBuilder>(
 ) => QB
 ```
 
-:::note Declared vs runtime type
+:::note{title="Declared vs runtime type"}
 `PluginOrm.executor` (and the executor passed to repository factories) is
 declared as plain `Kysely<DB>` so existing Kysely-typed code accepts it without
 casts. At runtime it is the plugin-aware executor created by
@@ -722,9 +788,9 @@ casts. At runtime it is the plugin-aware executor created by
 4. Repository extensions (`extendRepository`) add custom methods during `createRepository`
 5. Provides `createContext()` for DAL integration and `transaction()` for CQRS-lite patterns
 
-### Basic Example
+### Basic Example {#basic-example}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createORM } from '@kysera/repository'
 import { softDeletePlugin } from '@kysera/soft-delete'
@@ -759,11 +825,11 @@ await userRepo.softDelete(userId) // from softDeletePlugin
 await userRepo.restore(userId) // from softDeletePlugin
 ```
 
-### CQRS-lite Pattern: Repository + DAL
+### CQRS-lite Pattern: Repository + DAL {#cqrs-lite-pattern-repository--dal}
 
 Mix Repository (for writes with validation) and DAL (for complex reads) in the same transaction:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createORM } from '@kysera/repository'
 import { createQuery } from '@kysera/dal'
@@ -794,11 +860,11 @@ await orm.transaction(async ctx => {
 })
 ```
 
-### Advanced: Shared Executor Pattern
+### Advanced: Shared Executor Pattern {#advanced-shared-executor-pattern}
 
 For maximum control and reusability, create an executor first and share it across Repository and DAL patterns:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createExecutor } from '@kysera/executor'
 import { createORM } from '@kysera/repository'
@@ -825,11 +891,11 @@ const users = await getUsersQuery(dalCtx)
 - Better performance (plugins initialized once)
 - Easier testing (mock the executor once)
 
-## Validation Adapters
+## Validation Adapters {#validation-adapters}
 
 Kysera Repository supports multiple validation libraries through adapters. This eliminates vendor lock-in and lets you choose your preferred validation library.
 
-### ValidationSchema Interface
+### ValidationSchema Interface {#validationschema-interface}
 
 All adapters implement this unified interface:
 
@@ -843,9 +909,9 @@ interface ValidationSchema<T = unknown> {
 type ValidationResult<T> = { success: true; data: T } | { success: false; error: ValidationError }
 ```
 
-### zodAdapter
+### zodAdapter {#zodadapter}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { z } from 'zod'
 import { zodAdapter } from '@kysera/repository'
@@ -865,9 +931,9 @@ schemas: {
 }
 ```
 
-### valibotAdapter
+### valibotAdapter {#valibotadapter}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import * as v from 'valibot'
 import { valibotAdapter } from '@kysera/repository'
@@ -885,9 +951,9 @@ schemas: {
 }
 ```
 
-### typeboxAdapter
+### typeboxAdapter {#typeboxadapter}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { Type } from '@sinclair/typebox'
 import { Value } from '@sinclair/typebox/value'
@@ -906,11 +972,11 @@ schemas: {
 }
 ```
 
-### nativeAdapter
+### nativeAdapter {#nativeadapter}
 
 No runtime validation - just type casting. Use when you trust your data sources.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { nativeAdapter } from '@kysera/repository'
 
@@ -926,11 +992,11 @@ schemas: {
 }
 ```
 
-### customAdapter
+### customAdapter {#customadapter}
 
 Create your own validation adapter from a simple validate function:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { customAdapter } from '@kysera/repository'
 
@@ -950,11 +1016,11 @@ schemas: {
 }
 ```
 
-## withPlugins
+## withPlugins {#withplugins}
 
 Simplified helper function for creating a single repository with plugins. This is a convenience wrapper around `createORM`.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 async function withPlugins<DB, T extends object>(
   factory: (executor: Kysely<DB>, applyPlugins: ApplyPluginsFunction) => T,
@@ -963,9 +1029,9 @@ async function withPlugins<DB, T extends object>(
 ): Promise<T>
 ```
 
-### Basic Example
+### Basic Example {#basic-example-1}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { withPlugins } from '@kysera/repository'
 import { softDeletePlugin } from '@kysera/soft-delete'
@@ -1013,11 +1079,11 @@ await userRepo.restore(2)
 - You need DAL integration (`createContext`, `transaction`)
 - You want CQRS-lite pattern support
 
-## ContextAwareRepository
+## ContextAwareRepository {#contextawarerepository}
 
 Abstract base class for repositories that need clean transaction handling via executor switching.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 abstract class ContextAwareRepository<DB, Table extends string> {
   constructor(executor: Executor<DB>, tableName: Table)
@@ -1033,9 +1099,9 @@ abstract class ContextAwareRepository<DB, Table extends string> {
 }
 ```
 
-### Example Usage
+### Example Usage {#example-usage}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { ContextAwareRepository } from '@kysera/repository'
 import type { Executor } from '@kysera/core'
@@ -1073,13 +1139,13 @@ await db.transaction().execute(async trx => {
 - Type-safe: `withExecutor()` returns same repository type with all methods
 - Preserves instance: Custom properties and methods are preserved
 
-## Upsert Helpers
+## Upsert Helpers {#upsert-helpers}
 
 `upsert` and `upsertMany` issue `INSERT ... ON CONFLICT (...) DO UPDATE` on PostgreSQL and SQLite. Use a primary key or unique constraint as the conflict target. The optional `returning: true` requires a database version that supports `RETURNING`.
 
 MySQL's `ON DUPLICATE KEY UPDATE` can match any unique index. It cannot express the explicit conflict target these helpers require. Do not use either helper with MySQL or SQL Server. If your MySQL application deliberately accepts any matching unique key, use Kysely's `onDuplicateKeyUpdate()` directly.
 
-### upsert
+### upsert {#upsert}
 
 Pass a Kysely instance or transaction, the table name, a row and a set of options. Input columns use Kysely's `Insertable` type. The result uses `Selectable`, so generated columns have their database read types.
 
@@ -1101,7 +1167,7 @@ declare function upsert<DB, Table extends keyof DB & string>(
 | `updateColumns` | Supply a nonempty list to limit updates. By default, all supplied columns except the conflict columns are updated. |
 | `returning` | Defaults to `false`, which resolves to `undefined`. Pass `true` to request the inserted or updated row. |
 
-### upsertMany
+### upsertMany {#upsertmany}
 
 Pass an array of rows with the same shape. By default the first row determines which columns are updated, excluding the conflict target. Each update reads its values from the corresponding `excluded` row. Use `updateColumns` to specify a shared list explicitly.
 
@@ -1110,7 +1176,7 @@ Pass an array of rows with the same shape. By default the first row determines w
 | `returning` omitted or `false` | `Promise<void>` | `undefined` |
 | `returning: true` | `Promise<Selectable<DB[Table]>[]>` | `[]` |
 
-### Upsert Examples
+### Upsert Examples {#upsert-examples}
 
 This example assumes a unique constraint on `users.email`.
 
@@ -1139,7 +1205,7 @@ const rows = await db.transaction().execute(trx =>
 console.log(rows.map(row => row.id))
 ```
 
-### atomicStatusTransition
+### atomicStatusTransition {#atomicstatustransition}
 
 Use a unique key in `where` and supply the required current and target statuses. The conditional `UPDATE` applies only to rows in the expected state. A broad `where` can change multiple rows even though the helper returns only one.
 
@@ -1195,11 +1261,11 @@ async function claimPayment(db: Kysely<PaymentDatabase>, paymentId: number) {
 
 This guards a database state transition. For an external operation such as sending a payment, also use an idempotency key or a transactional outbox.
 
-## TableOperations
+## TableOperations {#tableoperations}
 
 Low-level interface for database operations. Used internally by `createBaseRepository` but can be used directly for custom repository implementations.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function createTableOperations<DB, TableName extends keyof DB & string>(
   db: Executor<DB>,
@@ -1257,7 +1323,7 @@ const users = await operations.selectAll()
 // Executes: SELECT * FROM "auth"."users"
 ```
 
-### Example: Custom Repository
+### Example: Custom Repository {#example-custom-repository}
 
 ```typescript
 import { createTableOperations } from '@kysera/repository'
@@ -1273,7 +1339,7 @@ const user = await operations.selectById(1)
 await operations.insert({ name: 'Alice', email: 'alice@example.com' })
 ```
 
-### Example: Multi-Tenant with Schema
+### Example: Multi-Tenant with Schema {#example-multi-tenant-with-schema}
 
 ```typescript
 import { createTableOperations } from '@kysera/repository'
@@ -1293,7 +1359,7 @@ const acmeUsers = await tenant1Ops.selectAll() // FROM "tenant_acme"."users"
 const globexUsers = await tenant2Ops.selectAll() // FROM "tenant_globex"."users"
 ```
 
-## BaseRepository Interface
+## BaseRepository Interface {#baserepository-interface}
 
 The core repository interface that all repositories implement:
 
@@ -1355,9 +1421,9 @@ interface BaseRepository<DB, Entity, PK = number> {
 }
 ```
 
-## Plugin Integration
+## Plugin Integration {#plugin-integration}
 
-### Plugin Types
+### Plugin Types {#plugin-types}
 
 Plugins can provide two types of functionality:
 
@@ -1371,9 +1437,9 @@ Plugins can provide two types of functionality:
    - Work only with Repository pattern
    - Applied by `createORM` during repository creation
 
-### Plugin Execution Flow
+### Plugin Execution Flow {#plugin-execution-flow}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createORM } from '@kysera/repository'
 import { softDeletePlugin } from '@kysera/soft-delete'
@@ -1399,11 +1465,11 @@ await userRepo.softDelete(userId)
 // -> UPDATE users SET deleted_at = NOW() WHERE id = ?
 ```
 
-### Working with Executor
+### Working with Executor {#working-with-executor}
 
 You can access the underlying executor from the repository manager:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 const orm = await createORM(db, [softDeletePlugin()])
 
@@ -1424,11 +1490,11 @@ if (isKyseraExecutor(executor)) {
 }
 ```
 
-### Transaction Plugin Propagation
+### Transaction Plugin Propagation {#transaction-plugin-propagation}
 
 Plugins automatically propagate through transactions:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 const orm = await createORM(db, [
   rlsPlugin({ schema: rlsSchema }),
@@ -1446,11 +1512,11 @@ await orm.transaction(async (ctx) => {
 })
 ```
 
-## Primary Key Types
+## Primary Key Types {#primary-key-types}
 
 Kysera Repository supports various primary key configurations:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Single column with auto-increment (default)
 {
@@ -1483,9 +1549,9 @@ Kysera Repository supports various primary key configurations:
 }
 ```
 
-### Working with Composite Keys
+### Working with Composite Keys {#working-with-composite-keys}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 const factory = createRepositoryFactory(db)
 
@@ -1511,7 +1577,7 @@ const users = await tenantUserRepo.findByIds([
 ])
 ```
 
-### extractPrimaryKey
+### extractPrimaryKey {#extractprimarykey}
 
 Extract the primary key value from a row or entity — a scalar for single-column
 keys, an object for composite keys:
@@ -1529,7 +1595,7 @@ extractPrimaryKey(
 // { tenant_id: 1, user_id: 42 }
 ```
 
-## Dynamic Column Safety
+## Dynamic Column Safety {#dynamic-column-safety}
 
 Repository methods that accept dynamic column names (`find` conditions,
 `orderBy` strings, `selectWhere`, …) validate them before they reach SQL. The
@@ -1573,7 +1639,7 @@ Dynamic `orderBy` values that are not plain identifiers (e.g. `'name desc'`)
 throw instead of being sent to the database, which also catches the SQLite
 failure mode where such a value would be treated as a string literal.
 
-## CQRS-lite Pattern
+## CQRS-lite Pattern {#cqrs-lite-pattern}
 
 Use `orm.createContext()` and `orm.transaction()` to mix Repository (writes with validation) and DAL (complex reads) patterns:
 
@@ -1625,12 +1691,12 @@ const result = await orm.transaction(async ctx => {
 - Shared plugins across both patterns (soft-delete, RLS, etc.)
 - Single transaction for consistency
 
-## Validation Control
+## Validation Control {#validation-control}
 
 Repository validation is controlled **per repository** through config options —
 environment variables never change the behavior of factory-created repositories:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 const userRepo = factory.create({
   tableName: 'users',
@@ -1662,7 +1728,7 @@ console.log(getValidationMode()) // 'development' | 'production' | 'always' | 'n
 console.log(shouldValidate()) // single boolean derived from the mode
 ```
 
-## Database Support
+## Database Support {#database-support}
 
 | Feature        | PostgreSQL   | MySQL                       | SQLite       |
 | -------------- | ------------ | --------------------------- | ------------ |

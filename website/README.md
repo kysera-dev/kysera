@@ -1,41 +1,40 @@
-# Website
+# Kysera documentation
 
-This website is built using [Docusaurus](https://docusaurus.io/), a modern static website generator.
+[kysera.dev](https://kysera.dev/) is a static Lumen site. The React layout uses Prism. Source articles live in `docs/`, standalone pages in `pages/`, and the layout and browser entry point in `src/site/`. The site configuration is `lumen.config.ts`.
 
-## Installation
+## Run locally
 
-```bash
-yarn
+Use Node.js 22.18 or later and the pnpm version in the repository's `packageManager` field. Follow the [workspace setup](../README.md#development) and run the following commands from the repository root. Use the browser cache configured for your development machine.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm --dir website exec playwright install chromium
+pnpm --dir website start
 ```
 
-## Local Development
+## Verify a change
 
-```bash
-yarn start
+```sh
+pnpm exec xec verify --level website --dry-run
+pnpm exec xec verify --level website
 ```
 
-This command starts a local development server and opens up a browser window. Most changes are reflected live without having to restart the server.
+The website check runs TypeScript and Lumen diagnostics, builds the production site, checks every preserved route and anchor, then exercises the result in Chromium. Playwright starts its own local Lumen server on port 4318. The Xec plan stops at the first failure. Set `PLAYWRIGHT_BROWSERS_PATH` consistently for browser installation and testing if your browser cache is outside the default location.
 
-## Build
+Use `pnpm exec xec verify --level docs` for the same checks plus README examples, documentation snippets and the three example projects. For focused checks, run individual scripts from the repository root.
 
-```bash
-yarn build
+```sh
+pnpm --dir website typecheck
+pnpm --dir website check
+pnpm --dir website build
+pnpm --dir website test:browser
+pnpm --dir website serve
 ```
 
-This command generates static content into the `build` directory and can be served using any static contents hosting service.
+## Keep links stable
 
-## Deployment
+Add articles to `src/data/sidebars.json` and record their public paths and stable heading IDs in `src/data/route-contract.json`. Keep existing IDs when changing heading text. After Lumen renders the site, `scripts/check-routes.js` checks the contract, internal links, assets, search, the Pagefind runtime, `llms.txt` and the domain in `static/CNAME`. The default output is `website/build/`. Set `LUMEN_OUT_DIR` when invoking the individual build and route commands directly to inspect a different output directory.
 
-Using SSH:
+## Publish
 
-```bash
-USE_SSH=true yarn deploy
-```
-
-Not using SSH:
-
-```bash
-GIT_USER=<Your GitHub username> yarn deploy
-```
-
-If you are using GitHub pages for hosting, this command is a convenient way to build the website and push to the `gh-pages` branch.
+The website job in CI runs the documentation checks. The [Pages workflow](../.github/workflows/deploy-docs.yml) runs the website check before uploading the verified `website/build/` directory. Only the deployment job can publish the Pages artifact. Keep local build output, browser traces and credentials out of Git.

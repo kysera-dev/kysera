@@ -1,16 +1,15 @@
 ---
-sidebar_position: 1
 title: Best Practices
 description: Production-ready patterns for Kysera
 ---
 
-# Best Practices
+# Best Practices {#best-practices}
 
 Recommendations for using Kysera effectively in production applications.
 
-## Choosing Data Access Pattern
+## Choosing Data Access Pattern {#choosing-data-access-pattern}
 
-### Repository vs Functional DAL
+### Repository vs Functional DAL {#repository-vs-functional-dal}
 
 Choose the right pattern for your use case:
 
@@ -60,13 +59,13 @@ const getAnalytics = createQuery((ctx: DbContext<Database>, userId: number) =>
 You can mix both patterns using the **CQRS-lite** pattern via `orm.transaction()`. Repository for writes (with full plugin support) and DAL for complex reads (sharing the same plugins). See [Repository vs DAL Guide](/docs/guides/dal-vs-repository) for detailed comparison.
 :::
 
-## Repository Pattern
+## Repository Pattern {#repository-pattern}
 
-### Keep Repositories Thin
+### Keep Repositories Thin {#keep-repositories-thin}
 
 Repositories should focus on data access only:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Good: Data access only
 const user = await userRepo.findById(userId)
@@ -75,9 +74,9 @@ const user = await userRepo.findById(userId)
 const user = await userRepo.findByIdWithValidationAndNotifications(userId)
 ```
 
-### Use Factory Pattern
+### Use Factory Pattern {#use-factory-pattern}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Good: Factory pattern with DI
 const createRepos = createRepositoriesFactory({
@@ -91,7 +90,7 @@ class UserService {
 }
 ```
 
-### Define Clear Schema Boundaries
+### Define Clear Schema Boundaries {#define-clear-schema-boundaries}
 
 ```typescript
 // Separate schemas for different operations
@@ -112,11 +111,11 @@ const schemas = {
 }
 ```
 
-## Transactions
+## Transactions {#transactions}
 
-### Always Use Transactions for Related Operations
+### Always Use Transactions for Related Operations {#always-use-transactions-for-related-operations}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Good: Atomic operations
 await db.transaction().execute(async (trx) => {
@@ -131,7 +130,7 @@ await profileRepo.create({ userId: user.id, ... })
 // If second fails, first is committed!
 ```
 
-### Keep Transactions Short
+### Keep Transactions Short {#keep-transactions-short}
 
 ```typescript
 // Good: Prepare outside, execute inside
@@ -150,9 +149,9 @@ await db.transaction().execute(async trx => {
 })
 ```
 
-## Validation
+## Validation {#validation}
 
-### Validate at API Boundaries
+### Validate at API Boundaries {#validate-at-api-boundaries}
 
 ```typescript
 // Good: Validate at API boundary
@@ -173,7 +172,7 @@ app.post('/users', async (req, res) => {
 })
 ```
 
-### Control Validation Scope
+### Control Validation Scope {#control-validation-scope}
 
 Repository validation is configured per repository, not via environment variable:
 
@@ -190,11 +189,11 @@ const userRepo = factory.create({
 
 The `KYSERA_VALIDATION_MODE` environment variable (`always` / `never` / `development` / `production`) only affects the standalone validation helpers (`getValidationMode()` / `shouldValidate()` from `@kysera/repository`) — it does not change repository behavior.
 
-## Error Handling
+## Error Handling {#error-handling}
 
-### Use Typed Errors
+### Use Typed Errors {#use-typed-errors}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import {
   UniqueConstraintError,
@@ -262,7 +261,7 @@ try {
 `@kysera/repository` exports a `ValidationError` **interface** (the error shape inside `safeParse` results: `{ success: false, error: ValidationError }`) — it is not a class, so `instanceof ValidationError` does not work. To handle validation failures without try/catch, call `schema.safeParse(data)` on your adapter and check `result.success`.
 :::
 
-### Log with Context
+### Log with Context {#log-with-context}
 
 ```typescript
 import type { KyseraLogger } from '@kysera/core'
@@ -280,7 +279,7 @@ try {
 }
 ```
 
-### Graceful Degradation
+### Graceful Degradation {#graceful-degradation}
 
 ```typescript
 import { createExecutor } from '@kysera/executor'
@@ -298,11 +297,11 @@ async function createAppExecutor(db: Kysely<Database>) {
 }
 ```
 
-## Pagination
+## Pagination {#pagination}
 
-### Use Cursor Pagination for Large Datasets
+### Use Cursor Pagination for Large Datasets {#use-cursor-pagination-for-large-datasets}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Good: Cursor pagination for large datasets
 const result = await paginateCursor(query, {
@@ -318,16 +317,16 @@ const page = 10000 // Skip 200,000 rows!
 const result = await paginate(query, { page, limit: 20 })
 ```
 
-### Create Appropriate Indexes
+### Create Appropriate Indexes {#create-appropriate-indexes}
 
 ```sql
 -- Index for cursor pagination
 CREATE INDEX idx_posts_cursor ON posts (created_at DESC, id DESC);
 ```
 
-## Plugins
+## Plugins {#plugins}
 
-### Don't Order Plugins Manually
+### Don't Order Plugins Manually {#dont-order-plugins-manually}
 
 ```typescript
 import { createORM } from '@kysera/repository'
@@ -345,7 +344,7 @@ const orm = await createORM(db, [
 ])
 ```
 
-### Don't Audit the Audit Table
+### Don't Audit the Audit Table {#dont-audit-the-audit-table}
 
 ```typescript
 auditPlugin({
@@ -353,7 +352,7 @@ auditPlugin({
 })
 ```
 
-### Cleanup Plugin Resources
+### Cleanup Plugin Resources {#cleanup-plugin-resources}
 
 Plugins may allocate resources (connections, timers, etc.). Always clean up when done:
 
@@ -373,7 +372,7 @@ Note: `executor.destroy()` forwards to Kysely's own `destroy()` — it closes th
 
 For custom plugins with cleanup needs:
 
-```typescript
+```typescript example
 import type { Plugin } from '@kysera/executor'
 
 export function myPlugin(): Plugin {
@@ -400,9 +399,9 @@ export function myPlugin(): Plugin {
 }
 ```
 
-## Performance
+## Performance {#performance}
 
-### Use Bulk Operations
+### Use Bulk Operations {#use-bulk-operations}
 
 ```typescript
 // Good: Bulk operations (validates all inputs, consistent error behavior)
@@ -416,7 +415,7 @@ await userRepo.bulkUpdate([
 `bulkUpdate` executes updates sequentially (one at a time) to ensure consistent ordering and predictable error behavior. For atomicity, wrap in a transaction: `await repo.transaction(async trx => repo.withTransaction(trx).bulkUpdate(updates))` — the callback must use a transaction-bound repository (outer-repo calls escape the transaction and, since kysely 0.29, deadlock on single-connection SQLite). For true batch performance with many rows, consider using Kysely's raw query builder with a single UPDATE statement.
 :::
 
-### Limit Debug Plugin Memory
+### Limit Debug Plugin Memory {#limit-debug-plugin-memory}
 
 ```typescript
 const debugDb = withDebug(db, {
@@ -424,9 +423,9 @@ const debugDb = withDebug(db, {
 })
 ```
 
-### Select Only Needed Columns
+### Select Only Needed Columns {#select-only-needed-columns}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Good: Select only needed columns
 const users = await db.selectFrom('users').select(['id', 'name']).execute()
@@ -436,9 +435,9 @@ const users = await db.selectFrom('users').selectAll().execute()
 const names = users.map(u => u.name)
 ```
 
-## Security
+## Security {#security}
 
-### Sanitize User Input
+### Sanitize User Input {#sanitize-user-input}
 
 ```typescript
 import { z } from 'zod'
@@ -450,11 +449,11 @@ const createUserSchema = z.object({
 })
 ```
 
-### Use Parameterized Queries (SQL Injection Prevention)
+### Use Parameterized Queries (SQL Injection Prevention) {#use-parameterized-queries-sql-injection-prevention}
 
 Kysera (via Kysely) automatically uses parameterized queries to prevent SQL injection:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { sql } from 'kysely'
 
@@ -521,7 +520,7 @@ function getUsers(sortBy: string) {
 }
 ```
 
-### Don't Log Sensitive Data
+### Don't Log Sensitive Data {#dont-log-sensitive-data}
 
 ```typescript
 // ❌ Bad: Logs password
@@ -535,11 +534,11 @@ const { password, ...safeData } = userData
 logger.info('User data', safeData)
 ```
 
-## Testing
+## Testing {#testing}
 
-### Use Transaction-Based Tests
+### Use Transaction-Based Tests {#use-transaction-based-tests}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 it('creates user', async () => {
   await testInTransaction(db, async (trx) => {
@@ -551,7 +550,7 @@ it('creates user', async () => {
 })
 ```
 
-### Use Factories for Test Data
+### Use Factories for Test Data {#use-factories-for-test-data}
 
 ```typescript
 import { createSequenceFactory } from '@kysera/testing'

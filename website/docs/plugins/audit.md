@@ -1,24 +1,23 @@
 ---
-sidebar_position: 3
 title: Audit
 description: Audit logging plugin for Kysera
 ---
 
-# Audit Plugin
+# Audit Plugin {#audit-plugin}
 
 Automatically track database changes with comprehensive audit logging. This is a **repository-level plugin**: it works by wrapping repository mutation methods via `extendRepository()` and has no query interceptor — only mutations made through repositories are audited.
 
-## Installation
+## Installation {#installation}
 
 ```bash
 npm install @kysera/audit
 ```
 
-## Basic Usage
+## Basic Usage {#basic-usage}
 
-### With Repository Pattern
+### With Repository Pattern {#with-repository-pattern}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createORM } from '@kysera/repository'
 import { auditPlugin } from '@kysera/audit'
@@ -45,7 +44,7 @@ await userRepo.delete(userId)
 const history = await userRepo.getAuditHistory(userId)
 ```
 
-### Direct Executor Writes Are NOT Audited
+### Direct Executor Writes Are NOT Audited {#direct-executor-writes-are-not-audited}
 
 The plugin has no `interceptQuery` hook — auditing happens only in the repository method wrappers. A write issued directly on the executor (or from a DAL mutation) executes normally but produces **no audit log entry**. This is silent: nothing fails, the row simply never appears in the audit trail.
 
@@ -71,7 +70,7 @@ const user = await executor
 If a complete audit trail matters, route **every mutation** through a repository and keep direct executor/DAL usage for reads.
 :::
 
-## Configuration
+## Configuration {#configuration}
 
 ```typescript
 interface AuditOptions {
@@ -89,9 +88,9 @@ interface AuditOptions {
 }
 ```
 
-### Configuration Examples
+### Configuration Examples {#configuration-examples}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Basic setup
 auditPlugin({
@@ -118,7 +117,7 @@ auditPlugin({
 })
 ```
 
-## Audit Log Structure
+## Audit Log Structure {#audit-log-structure}
 
 ```typescript
 interface AuditLogEntry {
@@ -134,7 +133,7 @@ interface AuditLogEntry {
 }
 ```
 
-## Added Methods
+## Added Methods {#added-methods}
 
 | Method                                | Description                                    | Returns                  |
 | ------------------------------------- | ---------------------------------------------- | ------------------------ |
@@ -145,13 +144,13 @@ interface AuditLogEntry {
 | `getUserChanges(userId, options?)`    | Changes made by a user to this repository's table | `ParsedAuditLogEntry[]`  |
 | `restoreFromAudit(auditId)`           | Restore entity to previous state               | `T`                      |
 
-:::info Parsed vs Raw
+:::info{title="Parsed vs Raw"}
 Most query methods return `ParsedAuditLogEntry[]` where `old_values`, `new_values`, and `metadata` are automatically parsed from JSON strings into objects. Only `getAuditLog()` returns the raw `AuditLogEntry` with JSON strings.
 :::
 
-## Querying Audit Logs
+## Querying Audit Logs {#querying-audit-logs}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Get history for specific entity
 const history = await userRepo.getAuditHistory(userId)
@@ -170,7 +169,7 @@ console.log(history[0].old_values) // Record<string, unknown> | null
 console.log(history[0].new_values) // Record<string, unknown> | null
 ```
 
-### Table-Wide Queries
+### Table-Wide Queries {#table-wide-queries}
 
 ```typescript
 // Query audit logs across the entire table with filters
@@ -188,7 +187,7 @@ const deletions = await userRepo.getTableAuditLogs({
 })
 ```
 
-### User Activity Tracking
+### User Activity Tracking {#user-activity-tracking}
 
 ```typescript
 // Get changes made by a specific user to THIS repository's table
@@ -204,7 +203,7 @@ for (const change of userActivity) {
 }
 ```
 
-### Filter Types
+### Filter Types {#filter-types}
 
 ```typescript
 interface AuditFilters extends AuditPaginationOptions {
@@ -226,7 +225,7 @@ interface AuditPaginationOptions {
 }
 ```
 
-## Restoring from Audit
+## Restoring from Audit {#restoring-from-audit}
 
 ```typescript
 // Restore entity to a previous state
@@ -243,7 +242,7 @@ What happens depends on the operation recorded in the audit entry:
 
 The restore runs through the audited create/update path, so it produces a new audit entry and is atomic like any other mutation.
 
-## Database Schema
+## Database Schema {#database-schema}
 
 You do not have to create the audit table yourself: during initialization (`onInit`) the plugin checks whether the table exists and **auto-creates it if missing**, using portable `TEXT` columns for all value fields so it works on every supported dialect.
 
@@ -268,11 +267,11 @@ CREATE INDEX idx_audit_logs_changed_by ON audit_logs(changed_by);
 CREATE INDEX idx_audit_logs_changed_at ON audit_logs(changed_at);
 ```
 
-## Transaction Support
+## Transaction Support {#transaction-support}
 
 Audit logs are transaction-aware:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 await db.transaction().execute(async (trx) => {
   const repos = createRepos(trx)
@@ -284,16 +283,16 @@ await db.transaction().execute(async (trx) => {
 })
 ```
 
-### Atomicity Outside Explicit Transactions
+### Atomicity Outside Explicit Transactions {#atomicity-outside-explicit-transactions}
 
 When a mutation runs on the **root executor** (no transaction open), the plugin re-dispatches it inside an implicit transaction with the full plugin chain re-applied, so the mutation and its audit entry commit or roll back **together**.
 
 - **Inside an explicit transaction**: the caller already controls atomicity — mutation and audit entry are written on the same transaction.
 - **Implicit transaction unavailable** (e.g. the repository cannot be rebuilt on a transaction): the plugin falls back to best-effort sequential logging — mutation first, audit entry after.
 
-## Bulk Operation Optimization
+## Bulk Operation Optimization {#bulk-operation-optimization}
 
-:::tip Performance Optimizations (v0.7.3)
+:::tip{title="Performance Optimizations (v0.7.3)"}
 The audit plugin includes significant performance optimizations for batch operations, achieving **~100x faster** execution for large batches compared to naive implementations.
 :::
 
@@ -311,7 +310,7 @@ await userRepo.bulkUpdate([
 // 1 query to insert audit logs (batch INSERT)
 ```
 
-### Performance Comparison
+### Performance Comparison {#performance-comparison}
 
 | Approach | 100 records | Query Count |
 | -------- | ----------- | ----------- |
@@ -319,7 +318,7 @@ await userRepo.bulkUpdate([
 | **New (batch)** | 1 batch INSERT | ~3 queries |
 | **Improvement** | **~100x faster** | **~97% fewer queries** |
 
-### Optimized Methods
+### Optimized Methods {#optimized-methods}
 
 The audit plugin wraps the base repository's bulk methods with batch audit logging:
 
@@ -327,11 +326,11 @@ The audit plugin wraps the base repository's bulk methods with batch audit loggi
 - `bulkUpdate(updates)` - Batch fetch old values, batch audit INSERT
 - `bulkDelete(ids)` - Batch pre-delete probe (also captures old values), batch audit INSERT
 
-:::warning createMany / updateMany are NOT audited
+:::warning{title="createMany / updateMany are NOT audited"}
 `createMany()` and `updateMany()` are added by the **timestamps plugin** and write through the executor directly — they never pass through the audit wrappers, so they produce no audit entries. For audited bulk writes, use `bulkCreate()` / `bulkUpdate()` / `bulkDelete()`.
 :::
 
-### Shared Row Fetch with Other Plugins (v0.10+)
+### Shared Row Fetch with Other Plugins (v0.10+) {#shared-row-fetch-with-other-plugins-v010}
 
 The old-values fetch for `update()`, `delete()` and `bulkUpdate()` runs
 through the **per-operation row cache** in `@kysera/core` and reads the row
@@ -348,7 +347,7 @@ does not change which entries are written. In check-then-act race windows the
 captured `old_values` are now the row's true pre-image rather than
 `null`-when-filtered.
 
-### Soft-Delete Operation Coverage
+### Soft-Delete Operation Coverage {#soft-delete-operation-coverage}
 
 When the soft-delete plugin extends the same repository (it runs first — higher priority), the audit plugin wraps its methods too:
 
@@ -360,11 +359,11 @@ When the soft-delete plugin extends the same repository (it runs first — highe
 
 Old values for these entries are captured through an `includeDeleted`-scoped executor, so rows hidden by the soft-delete filter (a restore or hard-delete target) can still be read for the audit entry — every other plugin (RLS, ...) stays active. For `softDelete(id)` and `restore(id)` this fetch also goes through the per-operation row cache: soft-delete's own `restore()` existence probe has identical visibility and reuses it (one shared SELECT instead of two).
 
-## Database-Specific Plugins
+## Database-Specific Plugins {#database-specific-plugins}
 
 For optimal compatibility, use the database-specific audit plugin:
 
-:::info Auto-Dialect Detection
+:::info{title="Auto-Dialect Detection"}
 Since v0.8.7, `auditPlugin()` automatically detects the database dialect via `detectDialect()` from `@kysera/core` and formats timestamps appropriately for each database. The dialect-specific variants are deprecated.
 :::
 
@@ -375,7 +374,7 @@ Since v0.8.7, `auditPlugin()` automatically detects the database dialect via `de
 | MySQL      | ~~`auditPluginMySQL()`~~      | **Deprecated** — use `auditPlugin()` |
 | SQLite     | ~~`auditPluginSQLite()`~~     | **Deprecated** — use `auditPlugin()` |
 
-### Recommended Usage (All Databases)
+### Recommended Usage (All Databases) {#recommended-usage-all-databases}
 
 ```typescript
 import { auditPlugin } from '@kysera/audit'
@@ -390,7 +389,7 @@ const plugins = [
 const executor = await createExecutor(db, plugins)
 ```
 
-### Deprecated Database-Specific Variants
+### Deprecated Database-Specific Variants {#deprecated-database-specific-variants}
 
 ```typescript
 // @deprecated — use auditPlugin() instead
@@ -403,9 +402,9 @@ import { auditPluginSQLite } from '@kysera/audit'
 All database-specific plugins currently use the same core implementation with database-appropriate timestamp formatting. The generic `auditPlugin()` also works across all databases. The database-specific variants are provided for future optimizations and explicit type clarity.
 :::
 
-## Best Practices
+## Best Practices {#best-practices}
 
-### 1. Exclude Audit Table from Auditing
+### 1. Exclude Audit Table from Auditing {#1-exclude-audit-table-from-auditing}
 
 ```typescript
 auditPlugin({
@@ -413,7 +412,7 @@ auditPlugin({
 })
 ```
 
-### 2. Include Request Context
+### 2. Include Request Context {#2-include-request-context}
 
 ```typescript
 auditPlugin({
@@ -426,7 +425,7 @@ auditPlugin({
 })
 ```
 
-### 3. Partition Large Audit Tables
+### 3. Partition Large Audit Tables {#3-partition-large-audit-tables}
 
 ```sql
 -- PostgreSQL partitioning by date
@@ -438,7 +437,7 @@ CREATE TABLE audit_logs_2024_q1 PARTITION OF audit_logs
   FOR VALUES FROM ('2024-01-01') TO ('2024-04-01');
 ```
 
-### 4. Archive Old Audit Logs
+### 4. Archive Old Audit Logs {#4-archive-old-audit-logs}
 
 ```sql
 -- Move old logs to archive
@@ -450,7 +449,7 @@ DELETE FROM audit_logs
 WHERE changed_at < NOW() - INTERVAL '1 year';
 ```
 
-## See Also
+## See Also {#see-also}
 
 - [@kysera/audit API Reference](/docs/api/audit)
 - [Timestamps Plugin Guide](/docs/plugins/timestamps)

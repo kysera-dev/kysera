@@ -1,10 +1,9 @@
 ---
-sidebar_position: 2
 title: init
 description: Initialize a new Kysera project
 ---
 
-# kysera init
+# kysera init {#kysera-init}
 
 Initialize a new Kysera project with interactive or command-line options.
 
@@ -12,7 +11,7 @@ The starter requires Node.js 22.18.0 or later. It pins Kysera packages to the CL
 
 The generated `checkConnection()` runs `SELECT 1`, which works before the first migration. A failed query makes the basic starter exit with a nonzero status, the REST health route return HTTP 503 and the GraphQL health resolver report `unhealthy`.
 
-## Usage
+## Usage {#usage}
 
 ```bash
 kysera init [project-name]
@@ -20,11 +19,11 @@ kysera init [project-name]
 
 Omit the project name for interactive setup in a terminal. In a script, pass the project name and options explicitly. `--json` is unsupported and fails before files are written.
 
-:::caution Current directory
+:::caution{title="Current directory"}
 `kysera init .` writes to the working directory without the nonempty-directory check used for a named project. Use an empty directory. Git initialization attempts to stage all files and create an initial commit unless you pass `--no-git`.
 :::
 
-## Options
+## Options {#options}
 
 ```
 -t, --template <name>         Project template (default: basic)
@@ -42,11 +41,11 @@ Omit the project name for interactive setup in a terminal. In a script, pass the
 --no-install                  Skip dependency installation
 ```
 
-## Templates
+## Templates {#templates}
 
 The trees below show the TypeScript templates. All include a database module and an example environment file. PostgreSQL and MySQL projects also include `SECURITY.md`.
 
-### basic
+### basic {#basic}
 
 Minimal setup with core packages:
 
@@ -67,7 +66,7 @@ my-app/
 └── SECURITY.md
 ```
 
-### api
+### api {#api}
 
 Express.js REST API setup:
 
@@ -85,7 +84,7 @@ my-app/
 └── ...
 ```
 
-### graphql
+### graphql {#graphql}
 
 Apollo GraphQL server:
 
@@ -101,7 +100,7 @@ my-app/
 └── ...
 ```
 
-### monorepo
+### monorepo {#monorepo}
 
 Monorepo directory structure:
 
@@ -119,7 +118,7 @@ my-app/
 
 Workspace tooling (e.g. `turbo.json`, `pnpm-workspace.yaml`) is not generated — add your preferred workspace manager afterwards.
 
-## Available Plugins
+## Available Plugins {#available-plugins}
 
 The selected packages are added as dependencies and marked enabled in the CLI configuration. The starter's `database` module creates a Kysely instance. Register the plugins with [`createExecutor`](/docs/api/executor) or [`createORM`](/docs/api/repository) to enable their runtime behavior.
 
@@ -128,15 +127,15 @@ The selected packages are added as dependencies and marked enabled in the CLI co
 - `audit` - Audit logging
 - `rls` - Row-level security
 
-## Examples
+## Examples {#examples}
 
-### Interactive Mode
+### Interactive Mode {#interactive-mode}
 
 ```bash
 kysera init
 ```
 
-### Non-Interactive
+### Non-Interactive {#non-interactive}
 
 ```bash
 # API with PostgreSQL
@@ -152,7 +151,7 @@ kysera init my-app -p timestamps,audit,rls
 kysera init . -d postgres --no-git
 ```
 
-### JavaScript projects
+### JavaScript projects {#javascript-projects}
 
 On `main`, `--no-typescript` creates ESM JavaScript source files, `kysera.config.js` and `eslint.config.js`. It omits `tsconfig.json`, the TypeScript build and type-check scripts, and TypeScript-only development dependencies. The published 0.10.3 CLI still generates a TypeScript starter even when it accepts this flag.
 
@@ -165,11 +164,11 @@ npm start
 
 The generated `migrate:create` script passes `--no-ts`. For a direct CLI invocation use `kysera migrate create create_users --no-ts`. The application runs from `src/index.js`, and `npm run dev` uses Node's watch mode.
 
-## Generated Files
+## Generated Files {#generated-files}
 
-### kysera.config.ts
+### kysera.config.ts {#kyseraconfigts}
 
-```typescript
+```typescript example
 export default {
   database: {
     dialect: 'postgres',
@@ -191,7 +190,7 @@ export default {
 
 Migration state is tracked in the default `migrations` table; set `migrations.tableName` only if you need a different one.
 
-### .env.example
+### .env.example {#envexample}
 
 ```
 # Database Configuration

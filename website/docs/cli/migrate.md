@@ -1,14 +1,13 @@
 ---
-sidebar_position: 3
 title: migrate
 description: Database migration commands
 ---
 
-# kysera migrate
+# kysera migrate {#kysera-migrate}
 
 Database migration management. This is the command group you'll live in day to day: create a migration file, apply it, check what state the database is in, and — when something went wrong — roll back, adopt, or verify. It is built directly on the [@kysera/migrations](/docs/api/migrations) runner, so an application using the library and the CLI share the same behavior and the same tracking table.
 
-## Quick Reference
+## Quick Reference {#quick-reference}
 
 | Command    | Description                                                          |
 | ---------- | -------------------------------------------------------------------- |
@@ -22,18 +21,18 @@ Database migration management. This is the command group you'll live in day to d
 | `reset`    | Rollback all migrations (dangerous!)                                  |
 | `fresh`    | Drop all tables and re-run migrations (dangerous!)                    |
 
-## How Runs Are Tracked and Locked
+## How Runs Are Tracked and Locked {#how-runs-are-tracked-and-locked}
 
 - **Tracking table** — executed migrations are recorded in the `migrations` table (configurable via `migrations.tableName`): `name` as primary key, `executed_at`, plus a nullable `checksum` column the CLI maintains for `verify`. The shape is compatible with tables created by `@kysera/migrations` directly (the checksum column is added in place) and with tables from older CLI versions (their extra columns keep being populated).
 - **Advisory locks** — on PostgreSQL and MySQL, concurrent runs are serialized through a database advisory lock (SQLite is single-writer by nature). A second `kysera migrate up` waits up to `migrations.lockTimeout` (default 10s) and then fails with error code `MIGRATION_LOCKED` — it never runs interleaved. Disable with `migrations.lockTable: false` (unsafe).
 - **Atomic bookkeeping** — each migration runs inside a transaction *together with* its tracking-table write, so a crash mid-run cannot leave an applied-but-unrecorded migration.
 - **Read-only reads** — `status`, `list`, `verify`, and every `--dry-run` perform zero writes; they don't even create the tracking table.
 
-## Migration Files
+## Migration Files {#migration-files}
 
 Files live in `migrations.directory` (default `./migrations`) and are named `YYYYMMDDHHMMSS_name.ts` — files are executed in filename order, and `.ts`, `.js`, and `.mjs` are all discovered. Every migration must export both `up` and `down`:
 
-```typescript title="migrations/20260802140146_create_users.ts"
+```typescript title="migrations/20260802140146_create_users.ts" example
 import { Kysely, sql } from 'kysely'
 
 export async function up(db: Kysely<any>): Promise<void> {
@@ -53,7 +52,7 @@ export async function down(db: Kysely<any>): Promise<void> {
 
 TypeScript migrations are imported directly — no build step. This relies on Node's type stripping (the CLI requires Node >= 22.18, where it is available; Bun works too), so keep migrations to erasable TypeScript syntax: type annotations are fine, enums and namespaces are not. Two files with the same basename (say, `.ts` and `.js` copies) are an error.
 
-## create
+## create {#create}
 
 Create a new migration file. The timestamp prefix is generated for you.
 
@@ -93,7 +92,7 @@ kysera migrate create create_posts --template create-table --table posts \
 kysera migrate create add_flags --no-ts
 ```
 
-## up
+## up {#up}
 
 Run pending migrations, oldest first.
 
@@ -158,11 +157,11 @@ $ kysera migrate up --dry-run --json
 
 If a migration fails, the run stops there (already-applied migrations stay applied — each runs in its own transaction) and the error lists exactly which migrations were applied before the failure and which remain, plus the failing file path.
 
-:::note `up --force` is gone
+:::note{title="up --force is gone"}
 Older CLI versions had an `up --force` flag; the rebuilt runner has no force mode for `up` — fix the failing migration and re-run.
 :::
 
-## down
+## down {#down}
 
 Rollback migrations, newest first. **By default only the single most recent migration is rolled back.**
 
@@ -206,14 +205,14 @@ kysera migrate down --dry-run
 
 **JSON shapes** — `{ rolledBack, count, duration, dryRun: false }` for a real run; a dry run has the same `{ dryRun: true, count, plan, table, dialect }` shape as `up --dry-run --json`.
 
-:::warning Rollback semantics
+:::warning{title="Rollback semantics"}
 - `down` with no options rolls back exactly **one** migration — and does so without a confirmation prompt. Use `--dry-run` first if you're unsure what's on top.
 - `--to <name>` rolls back everything executed *after* `<name>`, leaving `<name>` itself applied.
 - `--all` is guarded: it prompts on a TTY and **fails** in CI/pipes/JSON mode unless `--force` is given — destructive operations never auto-proceed.
 - If a recorded migration's file has been deleted, `down` refuses (`FILE_NOT_FOUND`) rather than silently skipping it and leaving schema and bookkeeping out of sync. Restore the file, or adopt the current state with `baseline`.
 :::
 
-## status
+## status {#status}
 
 Show executed vs pending migrations. Read-only.
 
@@ -253,7 +252,7 @@ $ kysera migrate status --json
 
 With `--verbose --json` a `database` object is added (dialect, schema, connection) — the connection string is always credential-redacted.
 
-## list
+## list {#list}
 
 List migrations, optionally filtered. Read-only; works without a reachable database when the migrations directory doesn't exist yet (emits `[]`).
 
@@ -286,7 +285,7 @@ $ kysera migrate list --json
 ]
 ```
 
-## baseline
+## baseline {#baseline}
 
 Mark migrations as executed **without running them** — for adopting a schema that already exists (created by hand, by another tool, or by a database restore).
 
@@ -317,7 +316,7 @@ kysera migrate baseline --all
 kysera migrate up
 ```
 
-## verify
+## verify {#verify}
 
 Compare executed migrations against the files on disk using the SHA-256 checksums recorded at execution time. This is your guard against history rewrites: a migration edited *after* it ran means the file no longer describes what the database went through.
 
@@ -358,7 +357,7 @@ $ kysera migrate verify --json
 }
 ```
 
-## reset
+## reset {#reset}
 
 Rollback **all** migrations. Optionally re-run and re-seed afterwards.
 
@@ -378,7 +377,7 @@ kysera migrate reset --force
 | `--json`              | Output results as JSON                     |
 | `-s, --schema <name>` | PostgreSQL schema name (default: `public`)  |
 
-## fresh
+## fresh {#fresh}
 
 Drop **all tables** in the schema (not just migrated ones), then run every migration from scratch.
 
@@ -397,11 +396,11 @@ kysera migrate fresh --force
 | `--json`              | Output results as JSON                     |
 | `-s, --schema <name>` | PostgreSQL schema name (default: `public`)  |
 
-:::danger reset and fresh destroy data
+:::danger{title="reset and fresh destroy data"}
 `reset` runs every `down()` in reverse order; `fresh` drops every table in the target schema (CASCADE on PostgreSQL) including ones no migration created. Both prompt for confirmation on a TTY and **fail without `--force`** when headless. Take a backup first (`kysera db dump -o backup.sql`).
 :::
 
-## CI Recipes
+## CI Recipes {#ci-recipes}
 
 ```bash
 # Fail the pipeline when migrations are pending
@@ -419,7 +418,7 @@ kysera migrate up --json
 
 Concurrent deploy jobs are safe on PostgreSQL/MySQL: the advisory lock makes the second runner wait, then fail with `MIGRATION_LOCKED` (also present as `error.code` in `--json` mode on stderr) if the first is still going after `migrations.lockTimeout`.
 
-## Multi-Tenant Schemas
+## Multi-Tenant Schemas {#multi-tenant-schemas}
 
 Every subcommand accepts `-s, --schema <name>` to operate on a PostgreSQL schema other than `public` — each schema gets its own tracking table. Precedence: `--schema` flag > `migrations.schema` > `database.schema` > `public`. See [schema](/docs/cli/schema) for provisioning tenant schemas.
 
@@ -428,7 +427,7 @@ kysera migrate up --schema tenant_acme
 kysera migrate status --schema tenant_acme --json
 ```
 
-## See Also
+## See Also {#see-also}
 
 - [@kysera/migrations](/docs/api/migrations) — the library runner the CLI is built on
 - [db](/docs/cli/db) — dump/restore around destructive operations

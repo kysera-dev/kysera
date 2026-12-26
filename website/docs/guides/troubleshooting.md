@@ -1,24 +1,23 @@
 ---
-sidebar_position: 6
 title: Troubleshooting & FAQ
 description: Common issues, solutions, and frequently asked questions for Kysera
 ---
 
-# Troubleshooting & FAQ
+# Troubleshooting & FAQ {#troubleshooting-faq}
 
 This guide covers common issues you might encounter when using Kysera and provides solutions and workarounds.
 
-## Troubleshooting
+## Troubleshooting {#troubleshooting}
 
-### Common Errors
+### Common Errors {#common-errors}
 
-#### "OFFSET/FETCH NEXT is not supported without ORDER BY" (MSSQL)
+#### "OFFSET/FETCH NEXT is not supported without ORDER BY" (MSSQL) {#offsetfetch-next-is-not-supported-without-order-by-mssql}
 
 **Cause:** Microsoft SQL Server requires an `ORDER BY` clause when using offset pagination.
 
 **Solution:** Always include `.orderBy()` before calling pagination methods:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // ❌ This will fail on MSSQL
 const result = await db
@@ -52,7 +51,7 @@ const result = await paginate(
 
 ---
 
-#### "Invalid pagination cursor" errors
+#### "Invalid pagination cursor" errors {#invalid-pagination-cursor-errors}
 
 **Cause:** The cursor is from a different query or has been corrupted/tampered with.
 
@@ -80,7 +79,7 @@ const nextPage = await paginateCursor(
 
 ---
 
-#### "Cannot find module '@kysera/executor'"
+#### "Cannot find module '@kysera/executor'" {#cannot-find-module-kyseraexecutor}
 
 **Cause:** Missing dependency. The executor package is required for plugin functionality.
 
@@ -98,13 +97,13 @@ pnpm update @kysera/core @kysera/executor @kysera/repository @kysera/dal
 
 ---
 
-#### Plugin not intercepting queries
+#### Plugin not intercepting queries {#plugin-not-intercepting-queries}
 
 **Cause:** Using raw Kysely instance instead of the executor.
 
 **Solution:** Create and use an executor with your plugins:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createExecutor } from '@kysera/executor'
 import { softDeletePlugin } from '@kysera/soft-delete'
@@ -138,13 +137,13 @@ const ctx = createContext(executor) // Pass executor, not db
 
 ---
 
-#### Type errors with dialect-specific code
+#### Type errors with dialect-specific code {#type-errors-with-dialect-specific-code}
 
 **Cause:** Boolean and data type handling differs between databases.
 
 **Solution:** Use dialect-specific values or utilities:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // SQLite uses 1/0 for booleans
 const sqliteQuery = db
@@ -172,7 +171,7 @@ const query = db
 
 ---
 
-#### Connection timeout with MSSQL
+#### Connection timeout with MSSQL {#connection-timeout-with-mssql}
 
 **Cause:** Database doesn't exist, incorrect connection string, or network issues.
 
@@ -223,15 +222,15 @@ CREATE DATABASE kysera_test;
 
 ---
 
-### Performance Issues
+### Performance Issues {#performance-issues}
 
-#### Slow offset pagination on large datasets
+#### Slow offset pagination on large datasets {#slow-offset-pagination-on-large-datasets}
 
 **Problem:** Offset pagination becomes slower as the offset increases because the database must scan and skip rows.
 
 **Solution:** Use cursor-based pagination for large datasets:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { paginateCursor } from '@kysera/core'
 
@@ -252,7 +251,7 @@ const result = await paginateCursor(
 
 ---
 
-#### Memory issues with large result sets
+#### Memory issues with large result sets {#memory-issues-with-large-result-sets}
 
 **Problem:** Loading thousands of rows into memory causes out-of-memory errors.
 
@@ -282,7 +281,7 @@ const result = await paginate(
 
 ---
 
-#### Slow queries with plugins
+#### Slow queries with plugins {#slow-queries-with-plugins}
 
 **Problem:** Multiple plugins chained together slow down queries.
 
@@ -313,11 +312,11 @@ const debugDb = withDebug(db, { logQuery: true, slowQueryThreshold: 100 })
 
 ---
 
-## FAQ
+## FAQ {#faq}
 
-### General Questions
+### General Questions {#general-questions}
 
-#### Q: Can I use Kysera without the executor?
+#### Q: Can I use Kysera without the executor? {#q-can-i-use-kysera-without-the-executor}
 
 **A:** Yes, but plugins won't intercept queries. The core utilities (pagination, error parsing, logging) work with raw Kysely:
 
@@ -342,7 +341,7 @@ For full plugin functionality (soft-delete, RLS, audit, etc.), use `createExecut
 
 ---
 
-#### Q: Which databases are supported?
+#### Q: Which databases are supported? {#q-which-databases-are-supported}
 
 **A:** Kysera supports all databases that Kysely supports:
 
@@ -358,11 +357,11 @@ For full plugin functionality (soft-delete, RLS, audit, etc.), use `createExecut
 
 ---
 
-#### Q: How do I handle different boolean types across databases?
+#### Q: How do I handle different boolean types across databases? {#q-how-do-i-handle-different-boolean-types-across-databases}
 
 **A:** Use dialect-specific values or create abstraction utilities:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { detectDialect } from '@kysera/core'
 
@@ -400,7 +399,7 @@ const isActive = (dialect: string) =>
 
 ---
 
-#### Q: Can I use multiple plugins together?
+#### Q: Can I use multiple plugins together? {#q-can-i-use-multiple-plugins-together}
 
 **A:** Yes, pass an array to `createExecutor()`:
 
@@ -432,7 +431,7 @@ Array order does not matter: execution order is resolved from each plugin's `pri
 
 ---
 
-#### Q: How do I run tests against multiple databases?
+#### Q: How do I run tests against multiple databases? {#q-how-do-i-run-tests-against-multiple-databases}
 
 **A:** Use environment variables to enable specific databases:
 
@@ -472,7 +471,7 @@ describe.skipIf(!shouldTestMysql)('MySQL tests', () => {
 
 ---
 
-#### Q: What's the maximum page size?
+#### Q: What's the maximum page size? {#q-whats-the-maximum-page-size}
 
 **A:** The maximum is **10,000 items per page**. Higher limits are clamped internally — the cap is module-private, so it cannot be imported or configured:
 
@@ -496,7 +495,7 @@ console.log(result.pagination.limit) // 10000
 
 **To override (not recommended):**
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Custom implementation without the cap
 const customPaginate = async (query, { page, limit }) => {
@@ -507,9 +506,9 @@ const customPaginate = async (query, { page, limit }) => {
 
 ---
 
-### Repository & DAL Questions
+### Repository & DAL Questions {#repository--dal-questions}
 
-#### Q: Should I use Repository or DAL?
+#### Q: Should I use Repository or DAL? {#q-should-i-use-repository-or-dal}
 
 **A:** Use both together (CQRS-lite pattern):
 
@@ -547,11 +546,11 @@ await orm.transaction(async ctx => {
 
 ---
 
-#### Q: How do I share plugins between Repository and DAL?
+#### Q: How do I share plugins between Repository and DAL? {#q-how-do-i-share-plugins-between-repository-and-dal}
 
 **A:** The executor enables plugin sharing:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createExecutor } from '@kysera/executor'
 import { createORM } from '@kysera/repository'
@@ -578,7 +577,7 @@ await orm.transaction(async ctx => {
 
 ---
 
-#### Q: Can I disable plugins for specific queries?
+#### Q: Can I disable plugins for specific queries? {#q-can-i-disable-plugins-for-specific-queries}
 
 **A:** Yes — bypass all plugins with the raw Kysely instance, or opt out of a single plugin's behavior with per-query metadata:
 
@@ -603,7 +602,7 @@ const allUsers = await db
 
 Alternatively, use per-query plugin metadata — soft-delete skips its filter when `includeDeleted` is set:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { withPluginMetadata } from '@kysera/executor'
 
@@ -617,13 +616,13 @@ const allUsers = await withPluginMetadata(executor, { includeDeleted: true })
 
 ---
 
-### Plugin Questions
+### Plugin Questions {#plugin-questions}
 
-#### Q: How do I create custom plugins?
+#### Q: How do I create custom plugins? {#q-how-do-i-create-custom-plugins}
 
 **A:** Implement the `Plugin` interface from `@kysera/executor`:
 
-```typescript
+```typescript example
 import type { Plugin, QueryBuilderContext } from '@kysera/executor'
 
 export function customPlugin(): Plugin {
@@ -659,7 +658,7 @@ See existing plugins for examples:
 
 ---
 
-#### Q: Do plugins work with transactions?
+#### Q: Do plugins work with transactions? {#q-do-plugins-work-with-transactions}
 
 **A:** Yes, plugins are preserved in transactions:
 
@@ -697,7 +696,7 @@ await orm.transaction(async ctx => {
 
 ---
 
-## Additional Resources
+## Additional Resources {#additional-resources}
 
 - [Core Concepts](/docs/core-concepts/overview)
 - [Pagination Guide](/docs/guides/pagination)

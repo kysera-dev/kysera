@@ -63,19 +63,19 @@
     "bun": ">=1.0.0"
   },
   "dependencies": {
-    "commander": "^15.0.0",
+    "commander": "^15.1.0",
     "kysely": "^0.29.10",
     "zod": "^4.6.7",
-    "dotenv": "^18.0.9",
+    "dotenv": "^18.0.10",
     "cosmiconfig": "^10.0.1",
     "cosmiconfig-typescript-loader": "^6.3.0",
     "execa": "^10.2.1",
-    "glob": "^14.0.3",
+    "glob": "15.0.15",
     "pg": "^8.23.1",
     "mysql2": "^3.27.0",
     "better-sqlite3": "^13.2.0",
     "@faker-js/faker": "^10.6.0",
-    "js-yaml": "^5.5.0",
+    "js-yaml": "^5.6.1",
     "@kysera/core": "workspace:*",
     "@kysera/dialects": "workspace:*",
     "@kysera/repository": "workspace:*",
@@ -90,13 +90,13 @@
     "@xec-sh/kit": "0.13.4"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.12",
     "tsup": "^9.0.0",
     "typescript": "~6.0.3",
-    "vitest": "^5.0.5",
-    "@vitest/coverage-v8": "^5.0.5",
-    "eslint": "^10.14.0",
-    "prettier": "^3.9.10"
+    "vitest": "^5.1.2",
+    "@vitest/coverage-v8": "^5.1.2",
+    "eslint": "^10.17.0",
+    "prettier": "^3.10.3"
   },
   "sideEffects": false
 }

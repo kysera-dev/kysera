@@ -1,22 +1,21 @@
 ---
-sidebar_position: 1
 title: API Overview
 description: API reference overview for all Kysera packages
 ---
 
-# API Reference
+# API Reference {#api-reference}
 
 Complete API documentation for all Kysera packages.
 
-:::info What is Kysera?
+:::info{title="What is Kysera?"}
 Kysera is a **type-safe data access toolkit** built on Kysely, not a traditional ORM. It provides composable patterns (Repository, DAL) and plugins for common database features, while maintaining Kysely's lightweight philosophy and full SQL control.
 :::
 
-:::tip Unified Execution Layer
+:::tip{title="Unified Execution Layer"}
 Kysera now features a **Unified Execution Layer** powered by `@kysera/executor`. This foundation package enables plugins to work seamlessly with both Repository and DAL patterns through query interception. [Learn more about the architecture](#architecture-overview).
 :::
 
-## Architecture Overview
+## Architecture Overview {#architecture-overview}
 
 Kysera follows a layered architecture with `@kysera/executor` as the foundation:
 
@@ -38,9 +37,9 @@ flowchart TB
 - **Query interceptors** (e.g., soft-delete filters, RLS policies) apply to supported builder calls through the executor in both Repository and DAL code. See [interception limits](/docs/api/executor#limitations).
 - **Repository extensions** provide methods such as `repo.softDelete()` and `repo.restore()` and wrap repository writes for timestamps and audit logging.
 
-## Package Index
+## Package Index {#package-index}
 
-### Core Packages
+### Core Packages {#core-packages}
 
 | Package                                    | Description                                        | Bundle Size |
 | ------------------------------------------ | -------------------------------------------------- | ----------- |
@@ -49,7 +48,7 @@ flowchart TB
 | [@kysera/repository](/docs/api/repository) | Repository pattern with validation                 | ~22 KB      |
 | [@kysera/dal](/docs/api/dal)               | Functional Data Access Layer                       | ~4 KB       |
 
-### Infrastructure Packages
+### Infrastructure Packages {#infrastructure-packages}
 
 | Package                                    | Description                                            | Bundle Size |
 | ------------------------------------------ | ------------------------------------------------------ | ----------- |
@@ -59,7 +58,7 @@ flowchart TB
 | [@kysera/testing](/docs/api/testing)       | Testing utilities and factories                        | ~6 KB       |
 | [@kysera/migrations](/docs/api/migrations) | Database migration system                              | ~12 KB      |
 
-### Plugin Packages
+### Plugin Packages {#plugin-packages}
 
 | Package                                      | Description                          | Bundle Size |
 | -------------------------------------------- | ------------------------------------ | ----------- |
@@ -68,7 +67,7 @@ flowchart TB
 | [@kysera/audit](/docs/api/audit)             | Comprehensive audit logging          | ~12 KB      |
 | [@kysera/rls](/docs/api/rls)                 | Row-Level Security for multi-tenancy | ~53 KB      |
 
-## @kysera/core
+## @kysera/core {#kyseracore}
 
 Core utilities including error handling, pagination, and logging.
 
@@ -82,7 +81,7 @@ Core utilities including error handling, pagination, and logging.
 import { parseDatabaseError, paginate, consoleLogger } from '@kysera/core'
 ```
 
-## Package Dependencies
+## Package Dependencies {#package-dependencies}
 
 Understanding the dependency hierarchy helps you choose the right packages. Solid arrows are runtime dependencies; dashed arrows are peer dependencies or type-only imports:
 
@@ -145,7 +144,7 @@ All four plugin packages depend on `@kysera/core` at runtime and declare `@kyser
 - `@kysera/timestamps`: Repository only (no query interception needed)
 - `@kysera/audit`: Repository only (no query interception needed)
 
-## @kysera/executor
+## @kysera/executor {#kyseraexecutor}
 
 **Foundation package** - Unified plugin execution layer enabling plugins to work with both Repository and DAL patterns. [Full Documentation →](/docs/api/executor)
 
@@ -181,7 +180,7 @@ await executor.transaction().execute(async trx => {
 })
 ```
 
-## @kysera/repository
+## @kysera/repository {#kyserarepository}
 
 Type-safe repository pattern implementation with full plugin support. [Full Documentation →](/docs/api/repository)
 
@@ -197,7 +196,7 @@ import { createRepositoryFactory, createORM, withPlugins } from '@kysera/reposit
 
 **Plugin Integration:** Uses `@kysera/executor` internally, supporting both query interceptors (`interceptQuery`) and repository extensions (`extendRepository`).
 
-## @kysera/dal
+## @kysera/dal {#kyseradal}
 
 Functional Data Access Layer for composable queries with query interceptor support via `KyseraExecutor`. [Full Documentation →](/docs/api/dal)
 
@@ -207,7 +206,7 @@ import { createQuery, withTransaction, createContext, compose, parallel } from '
 
 **Plugin Integration:** Works with `@kysera/executor` to support query interceptor plugins (soft-delete, RLS, etc.). Repository extension plugins are not available in DAL.
 
-## @kysera/dialects
+## @kysera/dialects {#kyseradialects}
 
 Dialect-specific utilities for PostgreSQL, MySQL, SQLite, and MSSQL. [Full Documentation →](/docs/api/dialects)
 
@@ -257,7 +256,7 @@ try {
 }
 ```
 
-## @kysera/infra
+## @kysera/infra {#kyserainfra}
 
 Infrastructure utilities for production applications.
 
@@ -271,7 +270,7 @@ import {
 } from '@kysera/infra'
 ```
 
-## @kysera/debug
+## @kysera/debug {#kyseradebug}
 
 Debug and profiling utilities.
 
@@ -279,7 +278,7 @@ Debug and profiling utilities.
 import { withDebug, QueryProfiler, formatSQL, highlightSQL } from '@kysera/debug'
 ```
 
-## @kysera/testing
+## @kysera/testing {#kyseratesting}
 
 Testing utilities for Kysera applications.
 
@@ -287,7 +286,7 @@ Testing utilities for Kysera applications.
 import { testInTransaction, createFactory, cleanDatabase, seedDatabase } from '@kysera/testing'
 ```
 
-## @kysera/migrations
+## @kysera/migrations {#kyseramigrations}
 
 Database migration system.
 
@@ -300,9 +299,9 @@ import {
 } from '@kysera/migrations'
 ```
 
-## Plugin Packages
+## Plugin Packages {#plugin-packages-1}
 
-### @kysera/soft-delete
+### @kysera/soft-delete {#kyserasoft-delete}
 
 Mark records as deleted without removing them.
 
@@ -314,7 +313,7 @@ const orm = await createORM(db, [softDeletePlugin({ deletedAtColumn: 'deleted_at
 // Methods added: softDelete, restore, hardDelete, findWithDeleted, etc.
 ```
 
-### @kysera/timestamps
+### @kysera/timestamps {#kyseratimestamps}
 
 Automatic timestamp management.
 
@@ -328,7 +327,7 @@ const orm = await createORM(db, [
 // created_at and updated_at are set automatically
 ```
 
-### @kysera/audit
+### @kysera/audit {#kyseraaudit}
 
 Comprehensive audit logging.
 
@@ -346,11 +345,11 @@ const orm = await createORM(db, [
 // Methods added: getAuditHistory, getAuditLog, restoreFromAudit
 ```
 
-### @kysera/rls
+### @kysera/rls {#kyserarls}
 
 Row-Level Security for multi-tenant applications.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { rlsPlugin, defineRLSSchema, filter, allow, rlsContext } from '@kysera/rls'
 
@@ -371,9 +370,9 @@ await rlsContext.runAsync({ auth: { userId: 1, tenantId: 'acme', roles: [] } }, 
 })
 ```
 
-## Quick Reference
+## Quick Reference {#quick-reference}
 
-### Creating a Repository
+### Creating a Repository {#creating-a-repository}
 
 ```typescript
 import { createRepositoryFactory, zodAdapter } from '@kysera/repository'
@@ -402,11 +401,11 @@ const userRepo = factory.create({
 
 Raw Zod schemas do not satisfy the `ValidationSchema` interface expected by `schemas` — wrap them with `zodAdapter()` (or `valibotAdapter()` / `typeboxAdapter()` for other validators).
 
-### Using Plugins (Unified Approach)
+### Using Plugins (Unified Approach) {#using-plugins-unified-approach}
 
 With the Unified Execution Layer, create an executor with plugins that work across both Repository and DAL:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createExecutor } from '@kysera/executor'
 import { createORM } from '@kysera/repository'
@@ -445,7 +444,7 @@ const users = await getUsers(executor)
 - Both patterns share the same query interceptors for consistent behavior
 - `createORM` is a plugin container/repository manager, not a traditional ORM
 
-### Error Handling
+### Error Handling {#error-handling}
 
 ```typescript
 import { parseDatabaseError, UniqueConstraintError, ForeignKeyError } from '@kysera/core'
@@ -465,7 +464,7 @@ try {
 }
 ```
 
-### Health Checks
+### Health Checks {#health-checks}
 
 ```typescript
 import { checkDatabaseHealth, HealthMonitor } from '@kysera/infra'
@@ -483,7 +482,7 @@ monitor.start(result => {
 })
 ```
 
-### Pagination
+### Pagination {#pagination}
 
 ```typescript
 import { paginate, paginateCursor } from '@kysera/core'
@@ -507,7 +506,7 @@ const result = await paginateCursor(db.selectFrom('posts').selectAll(), {
 // }
 ```
 
-### Transactions with Plugins
+### Transactions with Plugins {#transactions-with-plugins}
 
 Use the transaction handle for every write and the callback context for every DAL read.
 
@@ -558,7 +557,7 @@ await executor.transaction().execute(async trx => {
 })
 ```
 
-## Version Compatibility
+## Version Compatibility {#version-compatibility}
 
 | Package | Kysely | Node.js | Bun |
 | --- | --- | --- | --- |
@@ -568,7 +567,7 @@ await executor.transaction().execute(async trx => {
 
 The workspace uses Kysely 0.29.10. Zod `^4.3.6` is required by `@kysera/migrations` and optional for `@kysera/repository`. See [Node.js, Bun, and Deno](/docs/guides/runtimes) for the driver and runtime test matrix.
 
-## Database Support
+## Database Support {#database-support}
 
 The table summarizes database features. Individual helper support varies. In particular, the [repository upsert helpers](/docs/api/repository#upsert-helpers) require an explicit `ON CONFLICT` target, and the repository does not translate `RETURNING` to SQL Server `OUTPUT`.
 

@@ -1,14 +1,13 @@
 ---
-sidebar_position: 3
 title: E-Commerce
 description: Complex transaction patterns for e-commerce
 ---
 
-# E-Commerce Application
+# E-Commerce Application {#e-commerce-application}
 
 Advanced patterns for production e-commerce systems with complex transactions.
 
-## Features
+## Features {#features}
 
 - Complex ACID transactions
 - Inventory management with optimistic locking
@@ -17,9 +16,9 @@ Advanced patterns for production e-commerce systems with complex transactions.
 - Stock validation
 - Repository pattern with Zod validation
 
-## Database Schema
+## Database Schema {#database-schema}
 
-```typescript
+```typescript example
 // TypeScript schema types (from examples/e-commerce/src/db/schema.ts)
 
 export interface CategoriesTable {
@@ -79,11 +78,11 @@ export interface InventoryMovementsTable {
 }
 ```
 
-## Order State Machine
+## Order State Machine {#order-state-machine}
 
 The order repository implements a state machine for order status transitions:
 
-```typescript
+```typescript example
 // From examples/e-commerce/src/repositories/order.repository.ts
 
 export type OrderStatus = 'pending' | 'processing' | 'shipped' | 'delivered' | 'cancelled'
@@ -105,11 +104,11 @@ export class InvalidStatusTransitionError extends Error {
 }
 ```
 
-## Checkout Transaction
+## Checkout Transaction {#checkout-transaction}
 
 The most critical operation - must be atomic. This example uses optimistic locking to prevent overselling. Here's the actual implementation from the example:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // From examples/e-commerce/src/index.ts
 
@@ -147,11 +146,11 @@ const order = await db.transaction().execute(async trx => {
 })
 ```
 
-### Alternative: With Plugins
+### Alternative: With Plugins {#alternative-with-plugins}
 
 For automatic audit logging or soft-delete support:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createExecutor } from '@kysera/executor'
 import { auditPlugin } from '@kysera/audit'
@@ -191,11 +190,11 @@ const order = await withTransaction(executor, async ctx => {
 })
 ```
 
-### Stock Management with Optimistic Locking
+### Stock Management with Optimistic Locking {#stock-management-with-optimistic-locking}
 
 The `decreaseStock` method uses optimistic locking to prevent race conditions. This is the actual implementation:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // From examples/e-commerce/src/repositories/product.repository.ts
 // Note: validateDbResults = process.env['NODE_ENV'] === 'development'
@@ -234,11 +233,11 @@ async decreaseStock(productId: number, quantity: number): Promise<Product> {
 - Database-level constraint prevents overselling
 - Simpler and often more performant than pessimistic locking
 
-## Update Order Status
+## Update Order Status {#update-order-status}
 
 The order repository provides state machine validation for status transitions:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // From examples/e-commerce/src/repositories/order.repository.ts
 
@@ -293,13 +292,13 @@ try {
 }
 ```
 
-## Shopping Cart Operations
+## Shopping Cart Operations {#shopping-cart-operations}
 
 The cart repository handles adding, updating, and managing cart items. Here are the key methods:
 
-### Add Item to Cart
+### Add Item to Cart {#add-item-to-cart}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // From examples/e-commerce/src/repositories/cart.repository.ts
 // Note: validateDbResults = process.env['NODE_ENV'] === 'development'
@@ -340,12 +339,12 @@ async addItem(input: unknown): Promise<CartItem> {
 }
 ```
 
-### Get Cart with Product Details
+### Get Cart with Product Details {#get-cart-with-product-details}
 
 Note: The cart items don't store price - prices are fetched via JOIN with products table:
 
-{/* doc-snippet: skip */}
-```typescript
+<!-- doc-snippet: skip -->
+```typescript example
 // From examples/e-commerce/src/repositories/cart.repository.ts
 
 export interface CartItemWithProduct {
@@ -396,7 +395,7 @@ async getCartWithProducts(userId: number): Promise<CartItemWithProduct[]> {
 - Subtotals are calculated at query time: `products.price * cart_items.quantity`
 - This ensures cart always reflects current product prices
 
-## Key Patterns Demonstrated
+## Key Patterns Demonstrated {#key-patterns-demonstrated}
 
 This example demonstrates the following production-ready patterns:
 
@@ -408,7 +407,7 @@ This example demonstrates the following production-ready patterns:
 6. **Price Consistency** - Cart prices are always fetched via JOIN, never stored
 7. **Error Handling** - Custom error types like `InsufficientStockError` and `InvalidStatusTransitionError`
 
-### Plugin Enhancements
+### Plugin Enhancements {#plugin-enhancements}
 
 You can enhance this example with:
 
@@ -417,11 +416,11 @@ You can enhance this example with:
 - **Plugin-Aware Transactions** - Use `withTransaction(executor)` from `@kysera/dal` to propagate plugins
 - **CQRS-lite Pattern** - Combine Repository for writes with DAL queries for complex analytics
 
-## Additional Patterns to Consider
+## Additional Patterns to Consider {#additional-patterns-to-consider}
 
 The example includes the `inventory_movements` table in the schema but doesn't currently use it. For production systems, you may want to consider these additional patterns:
 
-### Pessimistic Locking with `forUpdate()`
+### Pessimistic Locking with `forUpdate()` {#pessimistic-locking-with-forupdate}
 
 **Note: The current example does NOT use pessimistic locking.** However, for high-contention scenarios where optimistic locking leads to frequent retries, you could implement:
 
@@ -458,7 +457,7 @@ async function checkoutWithPessimisticLocking(userId: number): Promise<Order> {
 - ❌ May impact throughput
 - ❌ Risk of deadlocks if not careful
 
-### Inventory Movement Tracking
+### Inventory Movement Tracking {#inventory-movement-tracking}
 
 **Note: The example defines `inventory_movements` table but doesn't use it yet.** For audit trails and inventory reconciliation, you would add:
 
@@ -476,7 +475,7 @@ await trx
 
 This would provide a complete audit trail of all inventory changes for reconciliation and debugging.
 
-## Running the Example
+## Running the Example {#running-the-example}
 
 The full runnable application lives in the repository at
 [examples/e-commerce](https://github.com/kysera-dev/kysera/tree/main/examples/e-commerce).
@@ -496,7 +495,7 @@ pnpm migrate   # create tables
 pnpm dev
 ```
 
-## Dependencies
+## Dependencies {#dependencies}
 
 This example uses the following packages:
 
@@ -518,7 +517,7 @@ This example uses the following packages:
 - `pg` - PostgreSQL driver
 - `zod` - Runtime validation
 
-## Repository Structure
+## Repository Structure {#repository-structure}
 
 ```text
 examples/e-commerce/src/

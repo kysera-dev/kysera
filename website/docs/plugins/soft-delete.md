@@ -1,22 +1,21 @@
 ---
-sidebar_position: 2
 title: Soft Delete
 description: Soft delete plugin for Kysera
 ---
 
-# Soft Delete Plugin
+# Soft Delete Plugin {#soft-delete-plugin}
 
 Mark records as deleted without permanently removing them from the database. Soft-delete filtering works automatically with both **Repository** and **DAL** patterns through the unified `@kysera/executor` layer.
 
-## Installation
+## Installation {#installation}
 
 ```bash
 npm install @kysera/soft-delete
 ```
 
-## Quick Start
+## Quick Start {#quick-start}
 
-### Repository Pattern
+### Repository Pattern {#repository-pattern}
 
 ```typescript
 import { createORM } from '@kysera/repository'
@@ -42,9 +41,9 @@ await userRepo.restore(userId)
 await userRepo.hardDelete(userId)
 ```
 
-### DAL Pattern
+### DAL Pattern {#dal-pattern}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createQuery, createContext } from '@kysera/dal'
 import { createExecutor, withPluginMetadata } from '@kysera/executor'
@@ -65,7 +64,7 @@ const getAllUsers = createQuery((ctx: DbContext<Database>) => ctx.db.selectFrom(
 const allUsers = await getAllUsers(createContext(withDeleted)) // Includes soft-deleted
 ```
 
-## Configuration
+## Configuration {#configuration}
 
 All options are optional with sensible defaults:
 
@@ -114,7 +113,7 @@ interface SoftDeleteOptions {
 }
 ```
 
-### Configuration Examples
+### Configuration Examples {#configuration-examples}
 
 ```typescript
 // Custom deleted column name
@@ -134,11 +133,11 @@ import { consoleLogger } from '@kysera/core'
 softDeletePlugin({ logger: consoleLogger })
 ```
 
-## Repository Extensions
+## Repository Extensions {#repository-extensions}
 
 The plugin adds the following methods to repositories created with `@kysera/repository`:
 
-### Single Record Operations
+### Single Record Operations {#single-record-operations}
 
 ```typescript
 interface SoftDeleteMethods<T> {
@@ -156,7 +155,7 @@ interface SoftDeleteMethods<T> {
 | `hardDelete(id)`      | Permanently deletes record (real DELETE) | void                | N/A                                     |
 | `findWithDeleted(id)` | Finds by ID including soft-deleted       | Record or null      | N/A                                     |
 
-### Batch Operations
+### Batch Operations {#batch-operations}
 
 ```typescript
 interface SoftDeleteMethods<T> {
@@ -172,7 +171,7 @@ interface SoftDeleteMethods<T> {
 | `restoreMany(ids)`    | Restores multiple records            | Array of restored records     | N/A                                         |
 | `hardDeleteMany(ids)` | Permanently deletes multiple records | void                          | N/A                                         |
 
-### Query Methods
+### Query Methods {#query-methods}
 
 ```typescript
 interface SoftDeleteMethods<T> {
@@ -188,11 +187,11 @@ interface SoftDeleteMethods<T> {
 | `findAllWithDeleted()` | Returns all records including soft-deleted        | Array of all records         |
 | `findDeleted()`        | Returns only soft-deleted records                 | Array of deleted records     |
 
-## Automatic Query Filtering
+## Automatic Query Filtering {#automatic-query-filtering}
 
 SELECT queries automatically exclude soft-deleted records in both Repository and DAL patterns:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Repository pattern - automatic filtering
 const users = await userRepo.findAll()
@@ -204,7 +203,7 @@ const users = await getUsers(ctx)
 // SQL: SELECT * FROM users WHERE deleted_at IS NULL
 ```
 
-### How It Works
+### How It Works {#how-it-works}
 
 The plugin uses query interception from `@kysera/executor`:
 
@@ -229,7 +228,7 @@ mistaken for a soft-delete table — `selectFrom('active_users')` on a CTE gets
 no filter. The CTE *body* is still built through the executor and is filtered
 normally.
 
-### Filtering Behavior
+### Filtering Behavior {#filtering-behavior}
 
 | Query Type | Filtered? | Notes                                |
 | ---------- | --------- | ------------------------------------ |
@@ -240,9 +239,9 @@ normally.
 
 **Important**: DELETE statements are narrowed to active rows but NOT automatically converted to soft deletes. This is by design for simplicity and explicitness. Use the `softDelete()` method to perform soft deletes.
 
-## Usage Examples
+## Usage Examples {#usage-examples}
 
-### Repository Pattern Examples
+### Repository Pattern Examples {#repository-pattern-examples}
 
 ```typescript
 import { createORM } from '@kysera/repository'
@@ -268,9 +267,9 @@ const deleted = await userRepo.findDeleted() // Only deleted
 const user = await userRepo.findWithDeleted(id) // Find by ID including deleted
 ```
 
-### DAL Pattern Examples
+### DAL Pattern Examples {#dal-pattern-examples}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createQuery, createContext, withTransaction } from '@kysera/dal'
 import { createExecutor, withPluginMetadata } from '@kysera/executor'
@@ -302,7 +301,7 @@ const restoreUser = createQuery((ctx: DbContext<Database>, userId: number) =>
 await restoreUser(withDeleted, userId)
 ```
 
-### Combined Pattern (CQRS-lite)
+### Combined Pattern (CQRS-lite) {#combined-pattern-cqrs-lite}
 
 ```typescript
 import { createORM } from '@kysera/repository'
@@ -342,7 +341,7 @@ await orm.transaction(async (ctx) => {
 })
 ```
 
-## Database Schema
+## Database Schema {#database-schema}
 
 Ensure your tables have the deleted_at column:
 
@@ -360,11 +359,11 @@ ALTER TABLE users ADD COLUMN deleted_at TEXT DEFAULT NULL;
 CREATE INDEX idx_users_deleted_at ON users(deleted_at);
 ```
 
-## Transaction Support
+## Transaction Support {#transaction-support}
 
 Bind repositories to the transaction with `withTransaction(trx)` before making changes. Calling `orm.createRepository` alone still binds the repository to the outer executor.
 
-### Repository Pattern
+### Repository Pattern {#repository-pattern-1}
 
 ```typescript
 import { createORM } from '@kysera/repository'
@@ -385,7 +384,7 @@ await orm.transaction(async ctx => {
 })
 ```
 
-### DAL Pattern
+### DAL Pattern {#dal-pattern-1}
 
 ```typescript
 import { withTransaction } from '@kysera/dal'
@@ -410,11 +409,11 @@ await withTransaction(executor, async txCtx => {
 })
 ```
 
-### Cascade Soft Delete
+### Cascade Soft Delete {#cascade-soft-delete}
 
 For related entities, manually implement cascade soft delete:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 await orm.transaction(async ctx => {
   const trx = ctx.db as import('kysely').Transaction<Database>
@@ -436,14 +435,14 @@ await orm.transaction(async ctx => {
 
 **Plugins are automatically propagated to transactions**, so soft-delete filtering works correctly in both patterns.
 
-## Per-Query Override
+## Per-Query Override {#per-query-override}
 
 You can opt queries out of the soft-delete filter without disabling any other
 plugin by deriving a metadata-scoped executor.
 
-### Using withPluginMetadata (Recommended)
+### Using withPluginMetadata (Recommended) {#using-withpluginmetadata-recommended}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { withPluginMetadata } from '@kysera/executor'
 import { createQuery } from '@kysera/dal'
@@ -463,7 +462,7 @@ to it. The soft-delete plugin skips its filter when
 `metadata.includeDeleted === true`; security plugins such as RLS deliberately
 ignore this channel, so the opt-out cannot widen tenant visibility.
 
-### Why not getRawDb?
+### Why not getRawDb? {#why-not-getrawdb}
 
 `getRawDb()` returns the raw Kysely instance and bypasses **all** plugin
 interceptors — not just soft-delete. With an RLS plugin installed, that turns
@@ -471,9 +470,9 @@ a harmless "include deleted rows" query into a cross-tenant data leak. Reserve
 `getRawDb()` for genuinely plugin-free internals and use `withPluginMetadata`
 for scoped opt-outs.
 
-## Best Practices
+## Best Practices {#best-practices}
 
-### 1. Schema Design
+### 1. Schema Design {#1-schema-design}
 
 Always use nullable `deleted_at` columns:
 
@@ -485,7 +484,7 @@ interface UsersTable {
 }
 ```
 
-### 2. Database Indexes
+### 2. Database Indexes {#2-database-indexes}
 
 Create partial indexes for active records (PostgreSQL):
 
@@ -505,11 +504,11 @@ For MySQL and SQLite, use regular indexes:
 CREATE INDEX idx_users_deleted_at ON users(deleted_at);
 ```
 
-### 3. Periodic Cleanup
+### 3. Periodic Cleanup {#3-periodic-cleanup}
 
 Hard delete old soft-deleted records to prevent table bloat:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createQuery } from '@kysera/dal'
 import { withPluginMetadata } from '@kysera/executor'
@@ -532,11 +531,11 @@ const withDeleted = withPluginMetadata(executor, { includeDeleted: true })
 await cleanupOldDeleted(withDeleted, 90)
 ```
 
-### 4. Cascade Operations
+### 4. Cascade Operations {#4-cascade-operations}
 
 Implement cascade soft delete for related entities:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 await orm.transaction(async ctx => {
   const trx = ctx.db as import('kysely').Transaction<Database>
@@ -555,7 +554,7 @@ await orm.transaction(async ctx => {
 })
 ```
 
-### 5. Unique Constraints
+### 5. Unique Constraints {#5-unique-constraints}
 
 To enforce one active row per email, remove any unconditional unique constraint on `email` as part of a reviewed migration. `UNIQUE (email, deleted_at)` allows multiple active rows because `deleted_at` is nullable. Before restoring a deleted record, handle a potential conflict with a newer active row.
 
@@ -575,7 +574,7 @@ ALTER TABLE users
   ADD UNIQUE INDEX idx_users_email_unique (active_email);
 ```
 
-## Schema Validation (Optional)
+## Schema Validation (Optional) {#schema-validation-optional}
 
 The soft-delete plugin optionally supports Zod schema validation for configuration:
 
@@ -595,11 +594,11 @@ const config = SoftDeleteOptionsSchema.parse({
 The main `@kysera/soft-delete` package works without Zod installed. Only import from `/schema` if you need runtime validation.
 :::
 
-## Architecture
+## Architecture {#architecture}
 
 The soft-delete plugin uses the unified `@kysera/executor` layer:
 
-### Plugin Interface
+### Plugin Interface {#plugin-interface}
 
 The plugin implements the standard `Plugin` interface from `@kysera/executor`:
 
@@ -612,7 +611,7 @@ interface Plugin {
 }
 ```
 
-### How It Works
+### How It Works {#how-it-works-1}
 
 1. **Query Interception**: The `interceptQuery()` hook adds `WHERE deleted_at IS NULL` to SELECT queries and narrows the row scope of UPDATE/DELETE statements
 2. **Repository Extensions**: The `extendRepository()` hook adds soft-delete methods (softDelete, restore, etc.)
@@ -623,7 +622,7 @@ interface Plugin {
 
 On PostgreSQL and SQLite, `softDelete()` folds its post-update read-back into a single `UPDATE ... RETURNING` statement (v0.10+); MySQL and MSSQL keep the two-statement UPDATE + SELECT path. Results and errors are identical on all dialects.
 
-### Method Override Pattern
+### Method Override Pattern {#method-override-pattern}
 
 **IMPORTANT**: Soft deleting itself uses the **Method Override** pattern — a `DELETE` is never silently converted:
 
@@ -637,14 +636,14 @@ On PostgreSQL and SQLite, `softDelete()` folds its post-update read-back into a 
 
 **This design is intentional for simplicity and explicitness.** Users must explicitly call `softDelete()` instead of `delete()` to perform soft deletes.
 
-### Performance Characteristics
+### Performance Characteristics {#performance-characteristics}
 
 - **SELECT overhead**: Minimal (adds one WHERE clause)
 - **Batch operations**: Single query for multiple records
 - **Index support**: Partial indexes recommended (PostgreSQL)
 - **Transaction support**: Full ACID compliance
 
-## See Also
+## See Also {#see-also}
 
 - [Plugin Overview](/docs/plugins/overview)
 - [Plugin Authoring Guide](/docs/plugins/authoring-guide)

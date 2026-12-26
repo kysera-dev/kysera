@@ -1,16 +1,15 @@
 ---
-sidebar_position: 5
 title: Row-Level Security
 description: Row-level security plugin for multi-tenant applications
 ---
 
-# Row-Level Security (RLS) Plugin
+# Row-Level Security (RLS) Plugin {#row-level-security-rls-plugin}
 
 Implement declarative authorization policies for multi-tenant applications with automatic query transformation using AsyncLocalStorage for context propagation.
 
 The RLS plugin uses the unified `@kysera/executor` Plugin interface and works with both **Repository** and **DAL** patterns through query interception.
 
-:::caution Breaking Change in v0.8.0
+:::caution{title="Breaking Change in v0.8.0"}
 **SECURITY: `requireContext` now defaults to `true` (secure-by-default)**
 
 Starting from v0.8.0, the RLS plugin requires an RLS context by default. If you're upgrading from an earlier version and your application allows queries without RLS context (e.g., background jobs, system operations), you need to explicitly configure the plugin:
@@ -35,7 +34,7 @@ See [Migration from v0.7](#migration-from-v07) for details.
 :::
 
 
-## Installation
+## Installation {#installation}
 
 ```bash
 npm install @kysera/rls
@@ -43,9 +42,9 @@ npm install @kysera/rls
 
 `kysely` and `@kysera/executor` are **required** peer dependencies. `@kysera/repository` is an optional peer — install it when you use the Repository pattern (`createORM`), which unlocks the value-level policy checks and repository extensions described below. `zod` is optional and only needed for the `@kysera/rls/schema` validation subpath.
 
-## Basic Usage
+## Basic Usage {#basic-usage}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createORM } from '@kysera/repository'
 import { rlsPlugin, defineRLSSchema, allow, filter, rlsContext } from '@kysera/rls'
@@ -78,9 +77,9 @@ await rlsContext.runAsync({ auth: { userId: 1, tenantId: 'acme', roles: ['user']
 })
 ```
 
-## Configuration
+## Configuration {#configuration}
 
-### Plugin Options
+### Plugin Options {#plugin-options}
 
 ```typescript
 interface RLSPluginOptions<DB = unknown> {
@@ -117,11 +116,11 @@ interface RLSPluginOptions<DB = unknown> {
 
 To validate these options at runtime, the optional `@kysera/rls/schema` subpath (requires `zod`) exports `RLSPluginOptionsSchema` together with its `RLSPluginOptionsInput` / `RLSPluginOptionsOutput` types.
 
-### Security Configuration (v0.8.0+)
+### Security Configuration (v0.8.0+) {#security-configuration-v080}
 
 The RLS plugin provides multiple security modes to balance safety and flexibility:
 
-#### Secure Mode (Default - Recommended)
+#### Secure Mode (Default - Recommended) {#secure-mode-default---recommended}
 
 **Configuration:**
 ```typescript
@@ -139,7 +138,7 @@ const plugin = rlsPlugin({
 
 **When to use:** Multi-tenant SaaS, user-facing applications, any system where data isolation is critical.
 
-#### System Operations Mode
+#### System Operations Mode {#system-operations-mode}
 
 **Configuration:**
 ```typescript
@@ -165,7 +164,7 @@ await rlsContext.asSystemAsync(async () => {
 })
 ```
 
-#### Defensive Mode
+#### Defensive Mode {#defensive-mode}
 
 **Configuration:**
 ```typescript
@@ -183,7 +182,7 @@ const plugin = rlsPlugin({
 
 **When to use:** Transitioning legacy applications to RLS, mixed code paths with gradual rollout.
 
-#### Security Matrix
+#### Security Matrix {#security-matrix}
 
 | requireContext | allowUnfilteredQueries | Missing Context Behavior                      | Use Case                    |
 |----------------|------------------------|-----------------------------------------------|-----------------------------|
@@ -191,7 +190,7 @@ const plugin = rlsPlugin({
 | `false`        | `false` (default)    | **Returns empty results; UPDATE/DELETE match zero rows** (safe) | RLS migration, defensive    |
 | `false`        | `true`               | **Allows unfiltered access** (⚠️ unsafe)      | Background jobs, migrations |
 
-:::danger Security Warning
+:::danger{title="Security Warning"}
 Only use `allowUnfilteredQueries: true` if you:
 1. Understand the security implications
 2. Have other security controls in place (e.g., network isolation)
@@ -201,7 +200,7 @@ Only use `allowUnfilteredQueries: true` if you:
 **This setting can expose sensitive data across tenant boundaries. Use system context instead whenever possible.**
 :::
 
-#### Examples
+#### Examples {#examples}
 
 **Production SaaS Application:**
 ```typescript
@@ -276,7 +275,7 @@ async function cleanupExpiredPosts() {
 }
 ```
 
-### Table Schema Options
+### Table Schema Options {#table-schema-options}
 
 ```typescript
 interface TableRLSConfig {
@@ -304,7 +303,7 @@ interface PolicyDefinition {
 
 You rarely write these by hand — the [policy builders](#policy-builders) below return them.
 
-### Bypass Options Comparison
+### Bypass Options Comparison {#bypass-options-comparison}
 
 **Plugin-level bypass** (`excludeTables`, `bypassRoles`):
 
@@ -318,7 +317,7 @@ You rarely write these by hand — the [policy builders](#policy-builders) below
 - Set in the table's schema definition
 - Useful for table-specific admin access
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Example: Using both levels
 const orm = await createORM(db, [
@@ -341,7 +340,7 @@ const rlsSchema = defineRLSSchema<Database>({
 })
 ```
 
-## Policy Builders
+## Policy Builders {#policy-builders}
 
 All four builders take an optional final argument `options?: PolicyOptions` and return a `ConditionalPolicyDefinition` (a `PolicyDefinition` that may additionally carry an activation condition):
 
@@ -354,11 +353,11 @@ interface PolicyOptions {
 }
 ```
 
-### allow
+### allow {#allow}
 
 Grant permission based on condition. Returns `true` to allow access, `false` to deny.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Authors can update their own posts
 allow('update', ctx => ctx.auth.userId === ctx.row?.author_id)
@@ -375,11 +374,11 @@ allow(['update', 'delete'], ctx => ctx.auth.userId === ctx.row?.author_id, {
 
 **Operations:** `'read'`, `'create'`, `'update'`, `'delete'`, `'all'`, or an array of operations.
 
-### deny
+### deny {#deny}
 
 Explicitly deny access. Takes precedence over allow policies. Returns `true` to deny access.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Never allow deleting system users
 deny('delete', ctx => ctx.row?.is_system === true)
@@ -396,11 +395,11 @@ deny('all')
 
 **Priority:** Deny policies default to priority `100` (higher than allow policies).
 
-### filter
+### filter {#filter}
 
 Add WHERE conditions to queries. Returns an object with column-value pairs. Filter predicates are applied to SELECT queries **and to the row scope of UPDATE and DELETE statements** — the policy registry ignores the declared operation when collecting filters, so a `filter('read', ...)` also narrows which rows an UPDATE or DELETE can touch.
 
-:::warning Synchronous Only
+:::warning{title="Synchronous Only"}
 **Filter conditions must be synchronous functions.** Async filter policies are not supported because filters are applied directly to query builders at query construction time. Use `allow()` or `validate()` policies if you need async operations.
 :::
 
@@ -430,11 +429,11 @@ filter('read', ctx => ({ organization_id: ctx.auth.organizationIds ?? [] }))
 
 **Condition values:** plain values compile to `=` comparisons and `null` to `IS NULL`. Pass an array directly to get a SQL `IN` clause — an empty array produces an impossible condition, so the query matches no rows. `undefined` values are skipped.
 
-### validate
+### validate {#validate}
 
 Validate input data before create/update operations. Returns `true` if data is valid, `false` otherwise.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Users can only create posts for themselves
 validate('create', ctx => ctx.data?.author_id === ctx.auth.userId)
@@ -452,9 +451,9 @@ validate('update', ctx => {
 
 **Operations:** `'create'`, `'update'`, or `'all'` (expands to both create and update).
 
-## Schema Definition
+## Schema Definition {#schema-definition}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 const rlsSchema = defineRLSSchema<Database>({
   // Table-specific policies
@@ -494,11 +493,11 @@ const fullSchema = mergeRLSSchemas(tenantSchema, roleSchema, customSchema)
 
 `defineRLSSchema<DB>(schema: RLSSchema<DB>)` validates the schema and returns it; the table keys are type-constrained to the tables of `DB`. Every listed table must provide `policies` as an **array** — anything else (e.g. `public_content: {}`) throws `RLSSchemaError`. An empty `policies: []` array alone is not full access either: with the default `defaultDeny: true`, mutations on that table are denied because no allow policy can ever match. Full, unfiltered access is expressed by omitting the table from the schema (or via `excludeTables`), or — to keep the table listed explicitly — `{ policies: [], defaultDeny: false }`, which applies no filters and allows all mutations.
 
-## Context Management
+## Context Management {#context-management}
 
 RLS uses Node.js `AsyncLocalStorage` to automatically propagate context through async operations without manual parameter passing.
 
-### Setting Context
+### Setting Context {#setting-context}
 
 ```typescript
 import { rlsContext, createRLSContext } from '@kysera/rls'
@@ -535,7 +534,7 @@ await withRLSContextAsync(
 )
 ```
 
-### RLS Context Structure
+### RLS Context Structure {#rls-context-structure}
 
 ```typescript
 interface RLSContext<TUser = unknown, TMeta = unknown> {
@@ -546,7 +545,7 @@ interface RLSContext<TUser = unknown, TMeta = unknown> {
 }
 ```
 
-### Auth Context Structure
+### Auth Context Structure {#auth-context-structure}
 
 ```typescript
 interface RLSAuthContext<TUser = unknown> {
@@ -561,9 +560,9 @@ interface RLSAuthContext<TUser = unknown> {
 }
 ```
 
-### Context Helper Methods
+### Context Helper Methods {#context-helper-methods}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Get current context (throws if not set)
 const ctx = rlsContext.getContext()
@@ -598,7 +597,7 @@ if (rlsContext.isSystem()) {
 }
 ```
 
-### System Context (Bypass RLS)
+### System Context (Bypass RLS) {#system-context-bypass-rls}
 
 ```typescript
 // Create system context from existing context
@@ -625,9 +624,9 @@ await rlsContext.runAsync(
 
 **Note:** `asSystem()` and `asSystemAsync()` require an existing RLS context and throw `RLSContextError` if none exists.
 
-## Policy Evaluation
+## Policy Evaluation {#policy-evaluation}
 
-### Context Available in Policies
+### Context Available in Policies {#context-available-in-policies}
 
 ```typescript
 interface PolicyEvaluationContext {
@@ -642,7 +641,7 @@ interface PolicyEvaluationContext {
 }
 ```
 
-### Policy Evaluation Flow
+### Policy Evaluation Flow {#policy-evaluation-flow}
 
 At initialization the plugin compiles the schema into a `PolicyRegistry` (also exported for advanced use), which groups each table's policies into allows, denies, filters, and validates. Policies are then evaluated differently depending on operation type:
 
@@ -692,7 +691,7 @@ flowchart TD
 
 Deny policies are evaluated first and override everything else — a single `true` throws `RLSPolicyViolation`. Validate policies (create and update only) must all pass. Allow policies then need at least one match, and `defaultDeny: true` rejects every mutation on a table with no active allow policy at all. Activation gates resolve once per check, and an inactive allow policy counts as absent — which under `defaultDeny` still denies.
 
-### Policy Type Summary
+### Policy Type Summary {#policy-type-summary}
 
 | Type         | Operations     | Evaluation              | Behavior              |
 | ------------ | -------------- | ----------------------- | --------------------- |
@@ -701,11 +700,11 @@ Deny policies are evaluated first and override everything else — a single `tru
 | **validate** | create, update | After deny              | All must be true      |
 | **allow**    | All mutations  | Last                    | ≥1 must be true       |
 
-## Repository Extensions
+## Repository Extensions {#repository-extensions}
 
 When using RLS with Repository pattern, the plugin automatically extends repositories with RLS-aware methods.
 
-### withoutRLS
+### withoutRLS {#withoutrls}
 
 Execute operations bypassing RLS (requires existing context):
 
@@ -719,7 +718,7 @@ const result = await repo.withoutRLS(async () => {
 
 **Equivalent to:** `rlsContext.asSystemAsync()`
 
-### canAccess
+### canAccess {#canaccess}
 
 Check if current user can perform operation on a row:
 
@@ -743,7 +742,7 @@ const canRead = await postRepo.canAccess('read', post)
 
 **Returns:** `true` if access is allowed, `false` otherwise. Never throws.
 
-### Bulk Mutations
+### Bulk Mutations {#bulk-mutations}
 
 `bulkCreate` / `bulkUpdate` / `bulkDelete` enforce the same value-based
 policies as N single-row calls — a bulk mutation is never a policy bypass:
@@ -762,7 +761,7 @@ policies as N single-row calls — a bulk mutation is never a policy bypass:
 Per-row evaluation is bounded by `maxBulkRowChecks` (default `1000`). A
 larger batch throws `RLSPolicyEvaluationError` instead of silently degrading:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // RLSPolicyEvaluationError: bulk mutation targets 5000 rows, but value-based
 // policies (...) require per-row evaluation, bounded at maxBulkRowChecks=1000.
@@ -771,7 +770,7 @@ larger batch throws `RLSPolicyEvaluationError` instead of silently degrading:
 await repo.bulkUpdate(fiveThousandUpdates)
 ```
 
-:::caution Soft-delete bulk methods
+:::caution{title="Soft-delete bulk methods"}
 The soft-delete plugin's own methods (`softDelete`, `restore`,
 `softDeleteMany`, `restoreMany`, `hardDelete`, `hardDeleteMany`) are scoped
 by `filter()` policies at the SQL level, but value-based `allow`/`deny`
@@ -785,11 +784,11 @@ Like the single-row wrappers, bulk checks are check-then-act: run them inside
 a transaction when concurrent writers could change row ownership between the
 check and the mutation (TOCTOU).
 
-## Multi-Tenant Patterns
+## Multi-Tenant Patterns {#multi-tenant-patterns}
 
-### Discriminator Column
+### Discriminator Column {#discriminator-column}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 const tenantSchema = defineRLSSchema<Database>({
   users: {
@@ -804,7 +803,7 @@ const tenantSchema = defineRLSSchema<Database>({
 })
 ```
 
-### Subdomain Extraction
+### Subdomain Extraction {#subdomain-extraction}
 
 ```typescript
 // Extract tenant from subdomain
@@ -816,7 +815,7 @@ await rlsContext.runAsync({ auth: { userId: user.id, tenantId, roles: user.roles
 })
 ```
 
-## Error Handling
+## Error Handling {#error-handling}
 
 ```typescript
 import {
@@ -850,7 +849,7 @@ try {
 }
 ```
 
-### Error Types
+### Error Types {#error-types}
 
 All RLS errors extend `RLSError`, which itself extends `DatabaseError` from `@kysera/core` — so existing `instanceof DatabaseError` handling catches them alongside other Kysera database errors.
 
@@ -870,7 +869,7 @@ All RLS errors extend `RLSError`, which itself extends `DatabaseError` from `@ky
 
 **Example:**
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // A policy with a bug
 allow('read', ctx => {
@@ -892,11 +891,11 @@ allow('read', ctx => {
 - Default message: `"No RLS context found. Ensure code runs within withRLSContext()"` (a custom message can be passed)
 - Should result in a 401 response
 
-## DAL Pattern Support
+## DAL Pattern Support {#dal-pattern-support}
 
 RLS filtering works automatically with DAL pattern through `@kysera/executor` query interception.
 
-### Usage with DAL
+### Usage with DAL {#usage-with-dal}
 
 ```typescript
 import { createQuery, createContext, withTransaction } from '@kysera/dal'
@@ -939,7 +938,7 @@ await rlsContext.runAsync(
 )
 ```
 
-### What Works with DAL
+### What Works with DAL {#what-works-with-dal}
 
 | Feature                               | Works in DAL? | Notes                                |
 | ------------------------------------- | ------------- | ------------------------------------ |
@@ -953,14 +952,14 @@ await rlsContext.runAsync(
 | `repo.withoutRLS()`                   | ❌ No         | Repository method only               |
 | `repo.canAccess()`                    | ❌ No         | Repository method only               |
 
-:::warning INSERT via DAL is not policy-checked
+:::warning{title="INSERT via DAL is not policy-checked"}
 An INSERT statement has no WHERE clause for RLS to narrow, and builder-level
 interception cannot see the values passed later to `.values()`. Route inserts
 through repositories (where `allow`/`validate`/`deny` policies run), or add
 database-native RLS as a backstop.
 :::
 
-### Filter vs Validation Policies
+### Filter vs Validation Policies {#filter-vs-validation-policies}
 
 - **Filter policies** (`filter()`) work in **both Repository and DAL** — applied via `interceptQuery()`
   to SELECT **and, since v0.9, to UPDATE/DELETE row scope**
@@ -968,11 +967,11 @@ database-native RLS as a backstop.
 
 For comprehensive comparison, see [Repository vs DAL Guide](/docs/guides/dal-vs-repository).
 
-## How RLS Works
+## How RLS Works {#how-rls-works}
 
 The RLS plugin implements row-level security at the **application layer** using `@kysera/executor` for query transformations:
 
-### Architecture
+### Architecture {#architecture}
 
 1. **createORM** or **createExecutor** creates a plugin-aware executor
 2. The executor wraps Kysely with a Proxy that intercepts query methods
@@ -982,9 +981,9 @@ The RLS plugin implements row-level security at the **application layer** using 
 6. Value-level mutation policies (`allow`/`deny`/`validate`) remain Repository-only, applied in `extendRepository`
 7. **Works with both Repository and DAL patterns** via unified Plugin interface
 
-### Query Interception
+### Query Interception {#query-interception}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Plugin implementation (simplified)
 interceptQuery(qb, context) {
@@ -1018,11 +1017,11 @@ interceptQuery(qb, context) {
 - `updateTable` → Filter predicates appended to WHERE in `interceptQuery` (v0.9); value-level allow/validate policies remain Repository-only
 - `deleteFrom` → Filter predicates appended to WHERE in `interceptQuery` (v0.9); value-level allow/validate policies remain Repository-only
 
-### getRawDb() for Internal Queries
+### getRawDb() for Internal Queries {#getrawdb-for-internal-queries}
 
 When implementing RLS policies that need to fetch existing rows (e.g., for update/delete validation), the plugin uses `getRawDb()` from `@kysera/executor` to bypass RLS filtering and prevent infinite recursion:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { getRawDb } from '@kysera/executor'
 
@@ -1039,13 +1038,13 @@ const existingRow = await rawDb
 
 This ensures that internal queries used for policy evaluation don't trigger RLS filtering themselves.
 
-:::tip PostgreSQL Native RLS
+:::tip{title="PostgreSQL Native RLS"}
 For database-level enforcement — defense in depth, or coverage of code paths that bypass the executor entirely — combine this plugin with PostgreSQL's native RLS. You don't need to hand-write `CREATE POLICY` SQL: the [`@kysera/rls/native` subpath](#database-native-rls-kyserarlsnative) generates the statements from the same schema and syncs the RLS context to `current_setting()` values.
 :::
 
-## Best Practices
+## Best Practices {#best-practices}
 
-### 1. Always Set Context with Timestamp
+### 1. Always Set Context with Timestamp {#1-always-set-context-with-timestamp}
 
 ```typescript
 // Every request should have RLS context
@@ -1069,7 +1068,7 @@ app.use(async (req, res, next) => {
 })
 ```
 
-### 2. Use System Context Sparingly
+### 2. Use System Context Sparingly {#2-use-system-context-sparingly}
 
 ```typescript
 // Only for background jobs, migrations, etc.
@@ -1085,7 +1084,7 @@ await rlsContext.runAsync(
 )
 ```
 
-### 3. Validate Context Requirements
+### 3. Validate Context Requirements {#3-validate-context-requirements}
 
 `createRLSContext(options: CreateRLSContextOptions)` accepts `{ auth, request?, meta? }`, validates the auth context, and sets `timestamp` for you:
 
@@ -1108,7 +1107,7 @@ try {
 }
 ```
 
-### 4. Test Policies Thoroughly
+### 4. Test Policies Thoroughly {#4-test-policies-thoroughly}
 
 ```typescript
 describe('Post RLS Policies', () => {
@@ -1154,9 +1153,9 @@ describe('Post RLS Policies', () => {
 })
 ```
 
-### 5. Use Named Policies for Debugging
+### 5. Use Named Policies for Debugging {#5-use-named-policies-for-debugging}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 const rlsSchema = defineRLSSchema<Database>({
   posts: {
@@ -1179,11 +1178,11 @@ const rlsSchema = defineRLSSchema<Database>({
 
 Named policies provide better error messages and audit logs.
 
-## Complete Usage Examples
+## Complete Usage Examples {#complete-usage-examples}
 
-### Multi-Tenant SaaS Application
+### Multi-Tenant SaaS Application {#multi-tenant-saas-application}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createORM } from '@kysera/repository'
 import { rlsPlugin, defineRLSSchema, filter, allow, deny, validate, rlsContext } from '@kysera/rls'
@@ -1294,9 +1293,9 @@ app.put('/api/posts/:id', async (req, res) => {
 })
 ```
 
-### Role-Based Access Control (RBAC)
+### Role-Based Access Control (RBAC) {#role-based-access-control-rbac}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { defineRLSSchema, allow, deny, filter } from '@kysera/rls'
 
@@ -1326,7 +1325,7 @@ const rbacSchema = defineRLSSchema<Database>({
 })
 ```
 
-### Using with DAL Pattern
+### Using with DAL Pattern {#using-with-dal-pattern}
 
 ```typescript
 import { createQuery, createContext, withTransaction } from '@kysera/dal'
@@ -1381,7 +1380,7 @@ await rlsContext.runAsync(
 )
 ```
 
-### CQRS-lite Pattern (Repository + DAL)
+### CQRS-lite Pattern (Repository + DAL) {#cqrs-lite-pattern-repository--dal}
 
 ```typescript
 import { createORM } from '@kysera/repository'
@@ -1438,9 +1437,9 @@ await rlsContext.runAsync(
 )
 ```
 
-## Migration from v0.7
+## Migration from v0.7 {#migration-from-v07}
 
-### Breaking Change: `requireContext` Default
+### Breaking Change: `requireContext` Default {#breaking-change-requirecontext-default}
 
 **What changed:**
 - v0.7.x: `requireContext` defaults to `false` (permissive)
@@ -1451,7 +1450,7 @@ The previous default allowed queries without RLS context, which could lead to ac
 
 **Migration strategies:**
 
-#### Strategy 1: Add RLS Context Everywhere (Recommended)
+#### Strategy 1: Add RLS Context Everywhere (Recommended) {#strategy-1-add-rls-context-everywhere-recommended}
 
 Update your application to always provide RLS context:
 
@@ -1478,7 +1477,7 @@ await rlsContext.runAsync(
 **Pros:** Most secure, explicit context, catches missing context at runtime
 **Cons:** Requires code changes throughout your application
 
-#### Strategy 2: Use System Context for Background Jobs
+#### Strategy 2: Use System Context for Background Jobs {#strategy-2-use-system-context-for-background-jobs}
 
 Keep secure defaults but use system context for privileged operations:
 
@@ -1515,7 +1514,7 @@ async function cleanupJob() {
 **Pros:** Secure by default, explicit intent for privileged access
 **Cons:** Requires wrapping background jobs in system context
 
-#### Strategy 3: Opt Out of Secure Defaults (Not Recommended)
+#### Strategy 3: Opt Out of Secure Defaults (Not Recommended) {#strategy-3-opt-out-of-secure-defaults-not-recommended}
 
 Restore the old behavior by explicitly setting `requireContext: false`:
 
@@ -1535,7 +1534,7 @@ const orm = await createORM(db, [
 
 **Use this only as a temporary measure during migration, then switch to Strategy 1 or 2.**
 
-### Breaking Change: `skipTables` Removed
+### Breaking Change: `skipTables` Removed {#breaking-change-skiptables-removed}
 
 **What changed in v0.8.0:**
 - The deprecated `skipTables` option has been removed
@@ -1543,7 +1542,7 @@ const orm = await createORM(db, [
 
 **Migration:**
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // ❌ No longer supported (removed in v0.8.0)
 rlsPlugin({
@@ -1564,7 +1563,7 @@ rlsPlugin({
 2. Replace all instances with `excludeTables`
 3. Test that excluded tables still bypass RLS
 
-### Testing Your Migration
+### Testing Your Migration {#testing-your-migration}
 
 After upgrading to v0.8.0, test these scenarios:
 
@@ -1612,11 +1611,11 @@ await rlsContext.runAsync(
 )
 ```
 
-## Advanced Features
+## Advanced Features {#advanced-features}
 
 The RLS plugin includes enterprise-grade features for complex authorization scenarios. The sections below cover the primary surface; see the package's index export for the full set of helper types and utilities.
 
-### Context Resolvers
+### Context Resolvers {#context-resolvers}
 
 Pre-fetch and cache async data (like organization memberships) before policy evaluation. This keeps policies synchronous and fast.
 
@@ -1658,17 +1657,17 @@ await rlsContext.runAsync(enhancedCtx, async () => {
 
 `cacheKey` may return `undefined` to disable caching for a given context; `cacheTtl` is in seconds (default 300).
 
-### Field-Level Access Control
+### Field-Level Access Control {#field-level-access-control}
 
 Control access to individual columns with masking support.
 
-:::caution Standalone API
+:::caution{title="Standalone API"}
 Field-level access control is **not wired into `rlsPlugin()`** — queries do not
 mask columns automatically. Create the registry and processor yourself and call
 `maskRows()` on query results manually.
 :::
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import {
   createFieldAccessRegistry,
@@ -1724,11 +1723,11 @@ The registry exposes `canReadField(table, field, ctx)` and `canWriteField(table,
 - `maskedField(maskFn, readCondition)` - Applies `maskFn(value)` unless the read condition passes
 - `publicReadRestrictedWrite(writeCondition)` - Anyone reads, the condition gates writes
 
-### Relationship-Based Access Control (ReBAC)
+### Relationship-Based Access Control (ReBAC) {#relationship-based-access-control-rebac}
 
 Define access based on relationships using EXISTS subqueries.
 
-:::caution Standalone API
+:::caution{title="Standalone API"}
 ReBAC is **not wired into `rlsPlugin()`** — relationship policies are not
 applied to intercepted queries. Create the registry and transformer yourself
 and run queries through `transform()` manually.
@@ -1770,7 +1769,7 @@ const products = await transformer
 
 `allowRelation(operation, relationshipPath, endCondition, options?)` and `denyRelation(...)` take the end condition as either a plain object or a function `(ctx) => Record<string, unknown>` — there is no dedicated end-condition type — plus optional `{ name?, priority? }`. Deny policies default to priority 100 and generate `NOT EXISTS`.
 
-### Policy Composition
+### Policy Composition {#policy-composition}
 
 Create reusable policy templates.
 
@@ -1816,7 +1815,7 @@ const schema = defineRLSSchema({
 - `extendPolicy(base, additional: PolicyDefinition[])` — appends policies to a template
 - `overridePolicy(base, overrides: Record<string, PolicyDefinition>)` — replaces a template's policies by their `name`
 
-### Audit Trail
+### Audit Trail {#audit-trail}
 
 Log all policy decisions with buffering and sampling.
 
@@ -1845,7 +1844,7 @@ await auditLogger.logDeny('delete', 'posts', 'status-check', {
 })
 ```
 
-### Policy Testing
+### Policy Testing {#policy-testing}
 
 Unit test policies without a database.
 
@@ -1877,11 +1876,11 @@ it('should apply tenant filter', () => {
 })
 ```
 
-### Conditional Policy Activation
+### Conditional Policy Activation {#conditional-policy-activation}
 
 Attach activation conditions to policies for environment-, feature-flag-, or time-gated behavior.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import {
   whenEnvironment,
@@ -1961,11 +1960,11 @@ const orm = await createORM(db, [
 ])
 ```
 
-:::info Sync-only, fail-active on error
+:::info{title="Sync-only, fail-active on error"}
 Activation conditions must be **synchronous** — they run inside query transformation. Async conditions are rejected with `RLSSchemaError` at plugin init (or on first use, if a non-`async` function returns a Promise). A condition that **throws** fails closed: the policy is treated as **active** — the most restrictive interpretation, so a broken gate never silently widens access — and the error is logged through the plugin logger. Resolve async inputs (flag services, config stores) before defining the policy and close over the result.
 :::
 
-### Database-Native RLS (`@kysera/rls/native`)
+### Database-Native RLS (`@kysera/rls/native`) {#database-native-rls-kyserarlsnative}
 
 The `@kysera/rls/native` subpath generates PostgreSQL-native RLS from the same schema, so the database enforces isolation even for connections that bypass the executor:
 
@@ -1974,7 +1973,7 @@ The `@kysera/rls/native` subpath generates PostgreSQL-native RLS from the same s
 - `syncContextToPostgres(db, { userId, tenantId?, roles?, permissions?, isSystem? })` — sets `app.user_id`, `app.tenant_id`, `app.roles`, `app.permissions`, and `app.is_system` via `set_config(..., true)` (transaction-scoped), so native policies can read them with `current_setting()`.
 - `clearPostgresContext(db)` — resets those settings.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { PostgresRLSGenerator, syncContextToPostgres } from '@kysera/rls/native'
 
@@ -1985,7 +1984,7 @@ const statements = generator.generateStatements(rlsSchema, { schemaName: 'public
 await syncContextToPostgres(trx, { userId: user.id, tenantId: user.tenantId })
 ```
 
-## See Also
+## See Also {#see-also}
 
 - [Plugin Overview](/docs/plugins/overview)
 - [Plugin Authoring Guide](/docs/plugins/authoring-guide)

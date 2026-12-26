@@ -1,20 +1,22 @@
 ---
-sidebar_position: 8
+symbols:
+  - SoftDeleteOptionsSchema
+  - SoftDeleteOptionsSchemaType
 title: '@kysera/soft-delete'
 description: Soft delete plugin API reference
 ---
 
-# @kysera/soft-delete
+# @kysera/soft-delete {#kysera-soft-delete}
 
 Soft delete plugin for Kysera - Mark records as deleted without permanently removing them from the database.
 
-## Installation
+## Installation {#installation}
 
 ```bash
 npm install @kysera/soft-delete
 ```
 
-## Overview
+## Overview {#overview}
 
 | Metric                | Value                                              |
 | --------------------- | -------------------------------------------------- |
@@ -22,9 +24,9 @@ npm install @kysera/soft-delete
 | **Dependencies**      | @kysera/core                                       |
 | **Peer Dependencies** | @kysera/executor, kysely >=0.29.0, zod (optional) |
 
-## Exports
+## Exports {#exports}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Main plugin
 export { softDeletePlugin } from './index'
@@ -36,11 +38,11 @@ export type { SoftDeleteOptions, SoftDeleteMethods, SoftDeleteRepository }
 export { SoftDeleteOptionsSchema, type SoftDeleteOptionsSchemaType } from './schema'
 ```
 
-:::info Separate Export
+:::info{title="Separate Export"}
 `SoftDeleteOptionsSchema` and `SoftDeleteOptionsSchemaType` are **not** exported from the package root. Import them from `@kysera/soft-delete/schema` — this keeps Zod an optional dependency.
 :::
 
-## Architecture
+## Architecture {#architecture}
 
 The soft-delete plugin uses the **Unified Execution Layer** (`@kysera/executor`) to work with both **Repository** and **DAL** patterns:
 
@@ -49,7 +51,7 @@ The soft-delete plugin uses the **Unified Execution Layer** (`@kysera/executor`)
 - **Repository Extensions**: Uses `extendRepository()` hook to add soft-delete methods to repositories
 - **Scoped Opt-Out**: Uses the `withPluginMetadata()` channel from executor when a query must see soft-deleted rows, keeping all other plugins active
 
-### How It Works
+### How It Works {#how-it-works}
 
 1. The executor wraps Kysely with a Proxy that intercepts `.selectFrom()`, `.updateTable()`, and `.deleteFrom()` calls
 2. When a query is built, the plugin's `interceptQuery()` is called
@@ -57,16 +59,16 @@ The soft-delete plugin uses the **Unified Execution Layer** (`@kysera/executor`)
 4. The filtered query is executed
 5. This works in **both Repository and DAL patterns** automatically
 
-## softDeletePlugin
+## softDeletePlugin {#softdeleteplugin}
 
 Creates a soft delete plugin instance.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function softDeletePlugin(options?: SoftDeleteOptions): Plugin
 ```
 
-### SoftDeleteOptions
+### SoftDeleteOptions {#softdeleteoptions}
 
 ```typescript
 interface SoftDeleteOptions {
@@ -115,9 +117,9 @@ interface SoftDeleteOptions {
 }
 ```
 
-### Configuration Examples
+### Configuration Examples {#configuration-examples}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { softDeletePlugin } from '@kysera/soft-delete'
 
@@ -151,11 +153,11 @@ const plugin = softDeletePlugin({
 })
 ```
 
-## Repository Pattern
+## Repository Pattern {#repository-pattern}
 
 When used with `@kysera/repository`, the plugin extends repositories with additional methods.
 
-### Setup with Repository
+### Setup with Repository {#setup-with-repository}
 
 ```typescript
 import { createORM } from '@kysera/repository'
@@ -178,7 +180,7 @@ await userRepo.softDelete(userId)
 await userRepo.restore(userId)
 ```
 
-### SoftDeleteMethods Interface
+### SoftDeleteMethods Interface {#softdeletemethods-interface}
 
 Repositories are extended with these methods:
 
@@ -201,11 +203,11 @@ interface SoftDeleteMethods<T> {
 }
 ```
 
-### softDelete
+### softDelete {#softdelete}
 
 Soft delete a record by setting the `deleted_at` timestamp.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 async softDelete(id: number | string): Promise<T>
 ```
@@ -225,11 +227,11 @@ const deletedUser = await userRepo.softDelete(userId)
 console.log(deletedUser.deleted_at) // Date timestamp
 ```
 
-### restore
+### restore {#restore}
 
 Restore a soft-deleted record by clearing the `deleted_at` timestamp.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 async restore(id: number | string): Promise<T>
 ```
@@ -255,11 +257,11 @@ const restoredUser = await userRepo.restore(userId)
 console.log(restoredUser.deleted_at) // null
 ```
 
-### hardDelete
+### hardDelete {#harddelete}
 
 Permanently delete a record from the database (bypasses soft delete).
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 async hardDelete(id: number | string): Promise<void>
 ```
@@ -275,11 +277,11 @@ await userRepo.hardDelete(userId)
 // Record is permanently removed from database
 ```
 
-### findWithDeleted
+### findWithDeleted {#findwithdeleted}
 
 Find a record by ID including soft-deleted records.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 async findWithDeleted(id: number | string): Promise<T | null>
 ```
@@ -292,7 +294,7 @@ async findWithDeleted(id: number | string): Promise<T | null>
 
 **Example:**
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Regular findById excludes soft-deleted
 const user = await userRepo.findById(userId) // null if soft-deleted
@@ -301,11 +303,11 @@ const user = await userRepo.findById(userId) // null if soft-deleted
 const user = await userRepo.findWithDeleted(userId) // Returns even if soft-deleted
 ```
 
-### findAllWithDeleted
+### findAllWithDeleted {#findallwithdeleted}
 
 Find all records including soft-deleted ones.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 async findAllWithDeleted(): Promise<T[]>
 ```
@@ -322,11 +324,11 @@ const activeUsers = await userRepo.findAll()
 const allUsers = await userRepo.findAllWithDeleted()
 ```
 
-### findDeleted
+### findDeleted {#finddeleted}
 
 Find only soft-deleted records.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 async findDeleted(): Promise<T[]>
 ```
@@ -340,11 +342,11 @@ const deletedUsers = await userRepo.findDeleted()
 console.log(`${deletedUsers.length} users in trash`)
 ```
 
-### softDeleteMany
+### softDeleteMany {#softdeletemany}
 
 Soft delete multiple records in a single query (bulk operation).
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 async softDeleteMany(ids: (number | string)[]): Promise<T[]>
 ```
@@ -369,11 +371,11 @@ if (deleted.length < 5) {
 }
 ```
 
-### restoreMany
+### restoreMany {#restoremany}
 
 Restore multiple soft-deleted records in a single query (bulk operation).
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 async restoreMany(ids: (number | string)[]): Promise<T[]>
 ```
@@ -391,11 +393,11 @@ const restored = await userRepo.restoreMany([1, 2, 3])
 console.log(`Restored ${restored.length} users`)
 ```
 
-### hardDeleteMany
+### hardDeleteMany {#harddeletemany}
 
 Permanently delete multiple records in a single query (bulk operation).
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 async hardDeleteMany(ids: (number | string)[]): Promise<void>
 ```
@@ -411,13 +413,13 @@ await userRepo.hardDeleteMany([1, 2, 3])
 // Records are permanently removed from database
 ```
 
-## DAL Pattern
+## DAL Pattern {#dal-pattern}
 
 The plugin works seamlessly with `@kysera/dal` through the unified executor layer.
 
-### Setup with DAL
+### Setup with DAL {#setup-with-dal}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createQuery, createContext, withTransaction } from '@kysera/dal'
 import { createExecutor } from '@kysera/executor'
@@ -438,7 +440,7 @@ const ctx = createContext(executor)
 const user = await getUser(ctx, '1')
 ```
 
-### Transaction Support (DAL)
+### Transaction Support (DAL) {#transaction-support-dal}
 
 Plugins are automatically propagated to transactions:
 
@@ -452,13 +454,13 @@ await withTransaction(executor, async txCtx => {
 })
 ```
 
-### Bypassing Filters (DAL)
+### Bypassing Filters (DAL) {#bypassing-filters-dal}
 
 To include soft-deleted rows in DAL queries, derive a metadata-scoped executor
 with `withPluginMetadata()` — only the soft-delete filter is switched off, and
 every other plugin (RLS, timestamps, ...) stays active:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { withPluginMetadata } from '@kysera/executor'
 
@@ -472,17 +474,17 @@ const getAllUsers = createQuery((ctx: DbContext<Database>) =>
 const allUsers = await getAllUsers(withDeleted)
 ```
 
-:::warning Avoid getRawDb() for this
+:::warning{title="Avoid getRawDb() for this"}
 `getRawDb()` bypasses **all** plugin interceptors, not just soft-delete. With
 an RLS plugin installed it removes tenant filtering too — a cross-tenant data
 leak. Use `withPluginMetadata()` for scoped opt-outs.
 :::
 
-## CQRS-lite Pattern
+## CQRS-lite Pattern {#cqrs-lite-pattern}
 
 Combine Repository (writes) and DAL (reads) with shared plugins:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createORM } from '@kysera/repository'
 import { createQuery, createContext } from '@kysera/dal'
@@ -514,7 +516,7 @@ await orm.transaction(async ctx => {
 })
 ```
 
-## Automatic Query Filtering
+## Automatic Query Filtering {#automatic-query-filtering}
 
 The plugin automatically filters out soft-deleted records from SELECT queries:
 
@@ -530,11 +532,11 @@ const allUsers = await userRepo.findAllWithDeleted()
 // SELECT * FROM users
 ```
 
-## Query Interception Implementation
+## Query Interception Implementation {#query-interception-implementation}
 
 The plugin uses `interceptQuery()` from the `@kysera/executor` Plugin interface:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Simplified plugin implementation
 {
@@ -567,7 +569,7 @@ The plugin uses `interceptQuery()` from the `@kysera/executor` Plugin interface:
 4. The modified query is executed
 5. Works in **both Repository and DAL patterns** automatically
 
-## Method Override Pattern
+## Method Override Pattern {#method-override-pattern}
 
 **IMPORTANT**: Soft deleting itself uses the **Method Override** pattern — a `DELETE` is never silently converted:
 
@@ -590,13 +592,13 @@ await userRepo.softDelete(userId) // Sets deleted_at
 await userRepo.hardDelete(userId) // Permanently deletes
 ```
 
-## Transaction Support
+## Transaction Support {#transaction-support}
 
 Soft delete operations respect ACID properties and work correctly with transactions.
 
-### Repository Pattern Transactions
+### Repository Pattern Transactions {#repository-pattern-transactions}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 await db.transaction().execute(async trx => {
   const txORM = await createORM(trx, [softDeletePlugin()])
@@ -609,7 +611,7 @@ await db.transaction().execute(async trx => {
 })
 ```
 
-### DAL Pattern Transactions
+### DAL Pattern Transactions {#dal-pattern-transactions}
 
 ```typescript
 await withTransaction(executor, async txCtx => {
@@ -621,11 +623,11 @@ await withTransaction(executor, async txCtx => {
 })
 ```
 
-### Cascade Soft Delete Pattern
+### Cascade Soft Delete Pattern {#cascade-soft-delete-pattern}
 
 For related entities, manually implement cascade soft delete:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 await db.transaction().execute(async trx => {
   const repos = createRepositories(trx)
@@ -640,14 +642,14 @@ await db.transaction().execute(async trx => {
 })
 ```
 
-## withPluginMetadata() - Scoped Opt-Out
+## withPluginMetadata() - Scoped Opt-Out {#withpluginmetadata---scoped-opt-out}
 
 Extension methods that must reach soft-deleted rows (`restore()`,
 `findAllWithDeleted()`, `findDeleted()`, ...) derive a metadata-scoped executor
 with `withPluginMetadata()` from `@kysera/executor`. Only the soft-delete
 filter reacts to the metadata; every other plugin stays active:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { withPluginMetadata } from '@kysera/executor'
 
@@ -668,14 +670,14 @@ const getAllUsersIncludingDeleted = createQuery((ctx: DbContext<Database>) =>
 const allUsers = await getAllUsersIncludingDeleted(withDeleted)
 ```
 
-:::warning Why not getRawDb()?
+:::warning{title="Why not getRawDb()?"}
 The previous `getRawDb()` escape bypassed **all** plugins — combined with RLS,
 `findAllWithDeleted()` leaked other tenants' rows. `getRawDb()` remains
 available for genuinely plugin-free internals, but scoped opt-outs should use
 `withPluginMetadata()`.
 :::
 
-## Database Schema
+## Database Schema {#database-schema}
 
 Ensure your tables have the `deleted_at` column:
 
@@ -693,9 +695,9 @@ ALTER TABLE users ADD COLUMN deleted_at TEXT DEFAULT NULL;
 CREATE INDEX idx_users_deleted_at ON users(deleted_at);
 ```
 
-## TypeScript Types
+## TypeScript Types {#typescript-types}
 
-### SoftDeleteRepository
+### SoftDeleteRepository {#softdeleterepository}
 
 ```typescript
 type SoftDeleteRepository<
@@ -710,7 +712,7 @@ The second parameter is your base repository type — the result combines its me
 type UserRepoWithSoftDelete = SoftDeleteRepository<User, Repository<User, Database>>
 ```
 
-### Database Schema Type
+### Database Schema Type {#database-schema-type}
 
 ```typescript
 interface UsersTable {
@@ -721,7 +723,7 @@ interface UsersTable {
 }
 ```
 
-### Plugin Type
+### Plugin Type {#plugin-type}
 
 ```typescript
 const plugin: Plugin = softDeletePlugin({
@@ -730,9 +732,9 @@ const plugin: Plugin = softDeletePlugin({
 })
 ```
 
-## Performance Considerations
+## Performance Considerations {#performance-considerations}
 
-### Batch Operations
+### Batch Operations {#batch-operations}
 
 Batch operations use efficient single queries:
 
@@ -742,7 +744,7 @@ Batch operations use efficient single queries:
 | 100     | 2000ms    | 20ms       | 100x    |
 | 1000    | 20000ms   | 50ms       | 400x    |
 
-### Partial Index (PostgreSQL)
+### Partial Index (PostgreSQL) {#partial-index-postgresql}
 
 ```sql
 -- Optimizes queries for active records
@@ -750,11 +752,11 @@ CREATE INDEX idx_users_active ON users(id)
 WHERE deleted_at IS NULL;
 ```
 
-### Query Performance
+### Query Performance {#query-performance}
 
 The soft-delete filter adds minimal overhead:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Automatic filter adds WHERE clause
 SELECT * FROM users WHERE deleted_at IS NULL
@@ -762,9 +764,9 @@ SELECT * FROM users WHERE deleted_at IS NULL
 // With index, this is very fast (index-only scan)
 ```
 
-## Best Practices
+## Best Practices {#best-practices}
 
-### 1. Use Nullable deleted_at
+### 1. Use Nullable deleted_at {#1-use-nullable-deleted_at}
 
 ```typescript
 interface UsersTable {
@@ -772,9 +774,9 @@ interface UsersTable {
 }
 ```
 
-### 2. Handle Cascade Delete
+### 2. Handle Cascade Delete {#2-handle-cascade-delete}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 await db.transaction().execute(async trx => {
   const repos = createRepos(trx)
@@ -788,7 +790,7 @@ await db.transaction().execute(async trx => {
 })
 ```
 
-### 3. Clean Up Old Records
+### 3. Clean Up Old Records {#3-clean-up-old-records}
 
 ```typescript
 // Periodically hard delete old soft-deleted records
@@ -798,7 +800,7 @@ cutoffDate.setDate(cutoffDate.getDate() - 90)
 await db.deleteFrom('users').where('deleted_at', '<', cutoffDate).execute()
 ```
 
-### 4. Combine with Other Plugins
+### 4. Combine with Other Plugins {#4-combine-with-other-plugins}
 
 ```typescript
 const orm = await createORM(db, [
@@ -808,7 +810,7 @@ const orm = await createORM(db, [
 ])
 ```
 
-### 5. Use Explicit Methods
+### 5. Use Explicit Methods {#5-use-explicit-methods}
 
 ```typescript
 // ❌ WRONG - delete() does NOT soft delete
@@ -821,7 +823,7 @@ await userRepo.softDelete(userId)
 await userRepo.hardDelete(userId)
 ```
 
-## Error Handling
+## Error Handling {#error-handling}
 
 ```typescript
 import { NotFoundError } from '@kysera/core'
@@ -836,11 +838,11 @@ try {
 }
 ```
 
-## Complete Examples
+## Complete Examples {#complete-examples}
 
-### Repository Pattern Example
+### Repository Pattern Example {#repository-pattern-example}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createORM, createRepositoryFactory } from '@kysera/repository'
 import { softDeletePlugin } from '@kysera/soft-delete'
@@ -880,9 +882,9 @@ const activeUsers = await userRepo.findAll()
 const allUsers = await userRepo.findAllWithDeleted()
 ```
 
-### DAL Pattern Example
+### DAL Pattern Example {#dal-pattern-example}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createQuery, createContext, withTransaction } from '@kysera/dal'
 import { createExecutor, withPluginMetadata } from '@kysera/executor'
@@ -904,9 +906,9 @@ const withDeleted = withPluginMetadata(executor, { includeDeleted: true })
 const allUsers = await getAllUsers(withDeleted) // Includes soft-deleted
 ```
 
-### CQRS-lite Example
+### CQRS-lite Example {#cqrs-lite-example}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createORM } from '@kysera/repository'
 import { createQuery } from '@kysera/dal'
@@ -934,7 +936,7 @@ await orm.transaction(async ctx => {
 })
 ```
 
-## See Also
+## See Also {#see-also}
 
 - [Soft Delete Plugin Guide](/docs/plugins/soft-delete)
 - [@kysera/executor](/docs/api/executor) - Unified Execution Layer

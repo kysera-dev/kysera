@@ -1,16 +1,15 @@
 ---
-sidebar_position: 3
 title: 'Querying Data'
 description: Guide to querying data with operators, sorting, and pagination
 ---
 
-# Querying Data
+# Querying Data {#querying-data}
 
 This guide covers how to effectively query data using Kysera Repository's MongoDB-style operators, sorting, and pagination features.
 
-## Basic Queries
+## Basic Queries {#basic-queries}
 
-### Simple Equality
+### Simple Equality {#simple-equality}
 
 The simplest form of querying uses direct equality:
 
@@ -26,7 +25,7 @@ const user = await userRepo.findOne({
 })
 ```
 
-### Multiple Conditions
+### Multiple Conditions {#multiple-conditions}
 
 Multiple conditions are combined with AND:
 
@@ -41,9 +40,9 @@ const premiumUsers = await userRepo.find({
 })
 ```
 
-## Using Operators
+## Using Operators {#using-operators}
 
-### Comparison Queries
+### Comparison Queries {#comparison-queries}
 
 ```typescript
 // Users 18 and older
@@ -64,7 +63,7 @@ const recentOrders = await orderRepo.find({
 })
 ```
 
-### IN Queries
+### IN Queries {#in-queries}
 
 ```typescript
 // Find users with specific roles
@@ -82,7 +81,7 @@ const visiblePosts = await postRepo.find({
 })
 ```
 
-:::info MongoDB NULL semantics
+:::info{title="MongoDB NULL semantics"}
 `$ne` and `$nin` follow MongoDB semantics: rows where the column is `NULL`
 **match** (`$ne: 30` returns rows with `age = 40` *and* rows with `age IS NULL`).
 Plain SQL `<>` / `NOT IN` would silently drop NULL rows — Kysera compiles
@@ -91,14 +90,14 @@ list (`$nin: [30, null]`) or combine with `$isNotNull: true`. Symmetrically,
 `$in: [40, null]` matches NULL rows too.
 :::
 
-:::warning Malformed operator values throw
+:::warning{title="Malformed operator values throw"}
 A valid operator with a malformed value (`$between: [30]`, `$isNull: 'yes'`,
 `$contains: null`, `$in: 'oops'`) throws `InvalidOperatorValueError` instead of
 silently dropping the filter. A silently dropped filter would return the whole
 table — a data-exposure hazard.
 :::
 
-### Text Search
+### Text Search {#text-search}
 
 ```typescript
 // Email domain search
@@ -123,20 +122,20 @@ const nameSearch = await userRepo.find({
 })
 ```
 
-:::info Portable $ilike
+:::info{title="Portable $ilike"}
 `$ilike` compiles to `LOWER(column) LIKE LOWER(pattern)`, which works on every
 supported dialect (PostgreSQL's native `ILIKE` keyword does not exist in
 MySQL/SQLite/MSSQL). If you need PostgreSQL's native `ILIKE` (e.g. for trigram
 indexes), drop to the DAL or a raw Kysely query.
 :::
 
-:::info LIKE Pattern Escaping
+:::info{title="LIKE Pattern Escaping"}
 The `$contains`, `$startsWith`, and `$endsWith` operators automatically escape special LIKE characters (`%`, `_`, `\`) in user input and add an `ESCAPE '\'` clause to the generated SQL. This prevents unintended wildcard matching when user input contains these characters.
 
 The `$like` and `$ilike` operators pass the pattern through as-is, so you control the wildcards yourself.
 :::
 
-### NULL Checks
+### NULL Checks {#null-checks}
 
 ```typescript
 // Users who haven't verified email
@@ -154,7 +153,7 @@ const featuredPosts = await postRepo.find({
 })
 ```
 
-### Range Queries
+### Range Queries {#range-queries}
 
 ```typescript
 // Products in price range
@@ -172,9 +171,9 @@ const thisWeekEvents = await eventRepo.find({
 })
 ```
 
-## Complex Queries
+## Complex Queries {#complex-queries}
 
-### OR Conditions
+### OR Conditions {#or-conditions}
 
 ```typescript
 // Find admins or verified users
@@ -188,7 +187,7 @@ const privilegedUsers = await userRepo.find({
 })
 ```
 
-### Nested Logic
+### Nested Logic {#nested-logic}
 
 ```typescript
 // Active users who are either admin OR (verified AND created recently)
@@ -208,7 +207,7 @@ const targetUsers = await userRepo.find({
 })
 ```
 
-### Real-World Example: E-commerce Product Search
+### Real-World Example: E-commerce Product Search {#real-world-example-e-commerce-product-search}
 
 ```typescript
 interface ProductSearchParams {
@@ -277,9 +276,9 @@ async function searchProducts(params: ProductSearchParams) {
 }
 ```
 
-## Sorting
+## Sorting {#sorting}
 
-### Single Column
+### Single Column {#single-column}
 
 ```typescript
 // Newest first
@@ -296,7 +295,7 @@ const sortedUsers = await userRepo.find({
 })
 ```
 
-### Multiple Columns
+### Multiple Columns {#multiple-columns}
 
 ```typescript
 // Sort by last name, then first name
@@ -317,9 +316,9 @@ const sortedTasks = await taskRepo.find({
 })
 ```
 
-## Pagination
+## Pagination {#pagination}
 
-### Offset-Based Pagination
+### Offset-Based Pagination {#offset-based-pagination}
 
 Best for: Admin panels, content management, smaller datasets.
 
@@ -347,7 +346,7 @@ async function getPaginatedUsers(page: number, pageSize: number = 20) {
 }
 ```
 
-### Cursor-Based Pagination
+### Cursor-Based Pagination {#cursor-based-pagination}
 
 Best for: Infinite scroll, real-time feeds, large datasets.
 
@@ -373,7 +372,7 @@ const page1 = await getUserFeed()
 const page2 = await getUserFeed(page1.nextCursor)
 ```
 
-## Column Selection
+## Column Selection {#column-selection}
 
 Select only the columns you need for better performance:
 
@@ -396,9 +395,9 @@ const userList = await userRepo.find({
 // userList: Pick<User, 'id' | 'name' | 'avatarUrl'>[]
 ```
 
-## Counting and Existence
+## Counting and Existence {#counting-and-existence}
 
-### Count Records
+### Count Records {#count-records}
 
 ```typescript
 // Total active users
@@ -415,7 +414,7 @@ const pendingCount = await orderRepo.count({
 })
 ```
 
-### Check Existence
+### Check Existence {#check-existence}
 
 ```typescript
 // Check if email is taken
@@ -433,11 +432,11 @@ const hasOrders = await orderRepo.exists({
 })
 ```
 
-## Working with Transactions
+## Working with Transactions {#working-with-transactions}
 
 Operators work seamlessly within transactions:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 await userRepo.transaction(async (trx) => {
   const txUserRepo = userRepo.withTransaction(trx)
@@ -462,9 +461,9 @@ await userRepo.transaction(async (trx) => {
 })
 ```
 
-## Performance Tips
+## Performance Tips {#performance-tips}
 
-### 1. Use Indexes
+### 1. Use Indexes {#1-use-indexes}
 
 Ensure your database has indexes on columns used in `where`, `orderBy`, and `sort`:
 
@@ -478,11 +477,11 @@ CREATE INDEX idx_orders_user_status ON orders(user_id, status);
 CREATE INDEX idx_products_category_price ON products(category, price);
 ```
 
-### 2. Limit Results
+### 2. Limit Results {#2-limit-results}
 
 Always use `limit` when you don't need all records:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Good
 const recent = await postRepo.find({
@@ -499,9 +498,9 @@ const all = await postRepo.find({
 const recent = all.slice(0, 10)
 ```
 
-### 3. Select Only Needed Columns
+### 3. Select Only Needed Columns {#3-select-only-needed-columns}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Good - only fetch what you need
 const list = await userRepo.find({
@@ -513,9 +512,9 @@ const list = await userRepo.find({
 const list = await userRepo.find({ limit: 100 })
 ```
 
-### 4. Use count() Instead of find().length
+### 4. Use count() Instead of find().length {#4-use-count-instead-of-findlength}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Good
 const count = await userRepo.count({
@@ -529,7 +528,7 @@ const users = await userRepo.find({
 const count = users.length
 ```
 
-## See Also
+## See Also {#see-also}
 
 - [Query Operators Reference](/docs/api/repository/operators) - Complete operator documentation
 - [Pagination Guide](/docs/guides/pagination) - Pagination patterns in depth

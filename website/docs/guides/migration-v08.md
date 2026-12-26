@@ -1,14 +1,13 @@
 ---
-sidebar_position: 7
 title: Migration Guide v0.7 → v0.8
 description: Upgrading from Kysera v0.7 to v0.8
 ---
 
-# Migration Guide: v0.7 → v0.8
+# Migration Guide: v0.7 → v0.8 {#migration-guide-v0-7-v0-8}
 
 This guide covers migrating from Kysera v0.7 to v0.8, which is a **major cleanup release** that removes deprecated APIs and standardizes naming conventions across the codebase.
 
-## Overview
+## Overview {#overview}
 
 **Version 0.8** is a breaking change release focused on:
 
@@ -17,19 +16,19 @@ This guide covers migrating from Kysera v0.7 to v0.8, which is a **major cleanup
 - **Standardized Naming** - Consistent use of `Dialect` type across all packages
 - **Cleaner API Surface** - Simplified imports and fewer legacy exports
 
-:::warning Breaking Changes
+:::warning{title="Breaking Changes"}
 v0.8 removes all deprecated APIs from v0.7. If you haven't migrated away from deprecated APIs yet, **review the v0.7 migration guide first**, then follow this guide to complete your upgrade to v0.8.
 :::
 
-## What's Changed in v0.8
+## What's Changed in v0.8 {#whats-changed-in-v08}
 
-### 1. Cursor Encoding Now Lazy-Loads Crypto
+### 1. Cursor Encoding Now Lazy-Loads Crypto {#1-cursor-encoding-now-lazy-loads-crypto}
 
 Cursor encoding inside `paginateCursor` and `paginateCursorSimple` now lazy-loads the cursor security machinery, so `node:crypto` is only pulled in when cursor signing/encryption is actually used. This preserves cross-runtime compatibility (Node.js, Bun, Deno) for consumers who don't need signed cursors.
 
 No call-site changes are required: both pagination functions were already async, and cursors remain opaque strings flowing through `pagination.nextCursor` and the `cursor` option. (`encodeCursor`/`decodeCursor` are internal helpers — they have never been public exports of `@kysera/core`.)
 
-### 2. Cursor Crypto Available as Subpath Export
+### 2. Cursor Crypto Available as Subpath Export {#2-cursor-crypto-available-as-subpath-export}
 
 Cursor signing and encryption functions are now available via a dedicated subpath export to avoid pulling in `node:crypto` for consumers who don't need it:
 
@@ -40,7 +39,7 @@ import { signCursor, verifyCursor, encryptCursor, decryptCursor } from '@kysera/
 
 The `CursorSecurityOptions` type is still re-exported from the main `@kysera/core` entry point.
 
-### 3. RLS Plugin: `requireContext` Now Defaults to `true`
+### 3. RLS Plugin: `requireContext` Now Defaults to `true` {#3-rls-plugin-requirecontext-now-defaults-to-true}
 
 **Impact:** This is a security improvement.
 
@@ -50,13 +49,13 @@ The RLS plugin now enforces context by default for improved security. Previously
 - Wrap them in `rlsContext.asSystemAsync()` (recommended)
 - Or explicitly set `requireContext: false` in the plugin options
 
-### 4. RLS Plugin: `skipTables` Option Removed
+### 4. RLS Plugin: `skipTables` Option Removed {#4-rls-plugin-skiptables-option-removed}
 
 The deprecated `skipTables` option in the RLS plugin has been completely removed. This option was deprecated in v0.7.x in favor of the more descriptive `excludeTables` option.
 
 **Impact:** If you're still using `skipTables`, your code will break in v0.8.
 
-### 5. `DatabaseDialect` Type Alias Removed
+### 5. `DatabaseDialect` Type Alias Removed {#5-databasedialect-type-alias-removed}
 
 The `DatabaseDialect` type alias has been removed from multiple packages:
 - `@kysera/dialects`
@@ -65,19 +64,19 @@ The `DatabaseDialect` type alias has been removed from multiple packages:
 
 **Impact:** If you're importing `DatabaseDialect` instead of `Dialect`, TypeScript will report errors.
 
-### 6. Cleaner Package Exports
+### 6. Cleaner Package Exports {#6-cleaner-package-exports}
 
 v0.8 removes legacy re-exports and standardizes the public API surface across all packages.
 
 **Impact:** Some undocumented or internal imports may no longer work.
 
-## Breaking Changes
+## Breaking Changes {#breaking-changes}
 
-:::danger Required Action
+:::danger{title="Required Action"}
 All deprecated APIs from v0.7 have been removed. You must update your code before upgrading to v0.8.
 :::
 
-### 3. RLS Plugin: `requireContext` Now Defaults to `true`
+### 3. RLS Plugin: `requireContext` Now Defaults to `true` {#3-rls-plugin-requirecontext-now-defaults-to-true-1}
 
 **What Changed:**
 The `requireContext` option now defaults to `true` instead of `false`. This is a security improvement that prevents accidental data leaks.
@@ -118,13 +117,13 @@ const executor = await createExecutor(db, [
 2. Wrap them in `rlsContext.asSystemAsync()` for explicit privileged access
 3. Or set `requireContext: false` if you need the old behavior (not recommended)
 
-### 4. RLS Plugin: `skipTables` Removed
+### 4. RLS Plugin: `skipTables` Removed {#4-rls-plugin-skiptables-removed}
 
 **What Changed:**
 The `skipTables` option is no longer available in the RLS plugin configuration.
 
 **Before (v0.7.x with deprecation warning):**
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { rlsPlugin } from '@kysera/rls'
 
@@ -159,13 +158,13 @@ const executor = await createExecutor(db, [
 grep -r "skipTables" --include="*.ts" --include="*.js"
 ```
 
-### 5. `DatabaseDialect` Type Alias Removed
+### 5. `DatabaseDialect` Type Alias Removed {#5-databasedialect-type-alias-removed-1}
 
 **What Changed:**
 The `DatabaseDialect` type alias has been removed. Use `Dialect` from `@kysera/core` instead.
 
 **Before (v0.7.x with deprecation notice):**
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { DatabaseDialect } from '@kysera/dialects'  // ❌ Removed in v0.8
 import { DatabaseDialect } from '@kysera/testing'   // ❌ Removed in v0.8
@@ -176,7 +175,7 @@ function query(dialect: DatabaseDialect) {
 ```
 
 **After (v0.8.0):**
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { Dialect } from '@kysera/core'  // ✅ Use this instead
 
@@ -213,9 +212,9 @@ function query(dialect: Dialect) {
 grep -r "DatabaseDialect" --include="*.ts" --include="*.d.ts"
 ```
 
-## Migration Steps
+## Migration Steps {#migration-steps}
 
-### Step 1: Review v0.7 Deprecations
+### Step 1: Review v0.7 Deprecations {#step-1-review-v07-deprecations}
 
 Before upgrading to v0.8, ensure you've migrated away from all v0.7 deprecations:
 
@@ -230,7 +229,7 @@ grep -r "DatabaseDialect" --include="*.ts" --include="*.d.ts"
 
 If you find any occurrences, follow the migration steps in the **Breaking Changes** section above.
 
-### Step 2: Update Dependencies
+### Step 2: Update Dependencies {#step-2-update-dependencies}
 
 Update all Kysera packages to v0.8.x:
 
@@ -259,12 +258,12 @@ pnpm add kysely@latest
 pnpm add zod@latest
 ```
 
-### Step 3: Update RLS Plugin Configuration
+### Step 3: Update RLS Plugin Configuration {#step-3-update-rls-plugin-configuration}
 
 Replace all `skipTables` options with `excludeTables`:
 
 **Before (v0.7.x):**
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createExecutor } from '@kysera/executor'
 import { rlsPlugin, filter } from '@kysera/rls'
@@ -287,7 +286,7 @@ const executor = await createExecutor(db, [
 ```
 
 **After (v0.8.0):**
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createExecutor } from '@kysera/executor'
 import { rlsPlugin, filter } from '@kysera/rls'
@@ -315,12 +314,12 @@ const executor = await createExecutor(db, [
 find . -name "*.ts" -exec sed -i '' 's/skipTables:/excludeTables:/g' {} +
 ```
 
-### Step 4: Update Type Imports
+### Step 4: Update Type Imports {#step-4-update-type-imports}
 
 Replace `DatabaseDialect` with `Dialect`:
 
 **Before (v0.7.x):**
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { DatabaseDialect } from '@kysera/dialects'
 import type { DatabaseDialect as TestDialect } from '@kysera/testing'
@@ -367,7 +366,7 @@ function setupTest(dialect: Dialect) {
 find . -name "*.ts" -exec sed -i '' 's/DatabaseDialect/Dialect/g' {} +
 ```
 
-### Step 5: Run Type Checking
+### Step 5: Run Type Checking {#step-5-run-type-checking}
 
 After updating imports and options, verify there are no type errors:
 
@@ -393,12 +392,12 @@ turbo typecheck
    ```
    **Fix:** Import `Dialect` instead
 
-### Step 6: Update Tests
+### Step 6: Update Tests {#step-6-update-tests}
 
 If your tests reference deprecated APIs, update them:
 
 **Before (v0.7.x):**
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createExecutor } from '@kysera/executor'
 import { rlsPlugin, filter } from '@kysera/rls'
@@ -442,7 +441,7 @@ describe('RLS Tests', () => {
 })
 ```
 
-### Step 7: Run Full Test Suite
+### Step 7: Run Full Test Suite {#step-7-run-full-test-suite}
 
 Verify all tests pass with v0.8:
 
@@ -457,7 +456,7 @@ pnpm test:coverage
 pnpm test:multi-db
 ```
 
-### Step 8: Update Documentation (If Applicable)
+### Step 8: Update Documentation (If Applicable) {#step-8-update-documentation-if-applicable}
 
 If you maintain internal documentation or code examples:
 
@@ -465,12 +464,12 @@ If you maintain internal documentation or code examples:
 2. Update all references to `DatabaseDialect` → `Dialect`
 3. Update version numbers in examples to v0.8.x
 
-## Complete Migration Example
+## Complete Migration Example {#complete-migration-example}
 
 Here's a full example showing all changes together:
 
 **Before (v0.7.x):**
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createExecutor } from '@kysera/executor'
 import { createORM } from '@kysera/repository'
@@ -510,7 +509,7 @@ async function setupDatabase() {
 ```
 
 **After (v0.8.0):**
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createExecutor } from '@kysera/executor'
 import { createORM } from '@kysera/repository'
@@ -549,25 +548,25 @@ async function setupDatabase() {
 }
 ```
 
-## Breaking Changes Summary
+## Breaking Changes Summary {#breaking-changes-summary}
 
 This is the complete list of breaking changes in v0.8.0:
 
-### @kysera/core
+### @kysera/core {#kyseracore}
 
 | Change                             | Previous Behavior            | New Behavior                                        |
 | ---------------------------------- | ---------------------------- | --------------------------------------------------- |
 | Internal cursor encoding           | Crypto loaded eagerly        | Lazy-loads crypto (no public API change)             |
 | Cursor crypto subpath              | Not available                | Available via `@kysera/core/cursor-crypto`           |
 
-### @kysera/rls
+### @kysera/rls {#kyserarls}
 
 | Change                           | Previous Behavior         | New Behavior                                      |
 | -------------------------------- | ------------------------- | ------------------------------------------------- |
 | `requireContext` default         | `false` (permissive)      | `true` (secure-by-default)                        |
 | `skipTables` option              | Deprecated but available  | **Removed** - use `excludeTables`                 |
 
-### Type Aliases
+### Type Aliases {#type-aliases}
 
 | Removed Type        | Replacement | Package              |
 | ------------------- | ----------- | -------------------- |
@@ -576,9 +575,9 @@ This is the complete list of breaking changes in v0.8.0:
 
 **Note:** `Dialect` is exported from `@kysera/core` and re-exported by `@kysera/dialects` and `@kysera/testing` for convenience.
 
-## Troubleshooting
+## Troubleshooting {#troubleshooting}
 
-### Issue: "RLSContextError: RLS context required"
+### Issue: "RLSContextError: RLS context required" {#issue-rlscontexterror-rls-context-required}
 
 **Full Error:**
 ```
@@ -614,7 +613,7 @@ rlsPlugin({
 })
 ```
 
-### Issue: "Property 'skipTables' does not exist"
+### Issue: "Property 'skipTables' does not exist" {#issue-property-skiptables-does-not-exist}
 
 **Full Error:**
 ```
@@ -626,7 +625,7 @@ Did you mean 'excludeTables'?
 
 **Solution:** Replace with `excludeTables`:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Before
 rlsPlugin({ schema, skipTables: ['logs'] })
@@ -635,7 +634,7 @@ rlsPlugin({ schema, skipTables: ['logs'] })
 rlsPlugin({ schema, excludeTables: ['logs'] })
 ```
 
-### Issue: "Cannot find name 'DatabaseDialect'"
+### Issue: "Cannot find name 'DatabaseDialect'" {#issue-cannot-find-name-databasedialect}
 
 **Full Error:**
 ```
@@ -646,7 +645,7 @@ Cannot find name 'DatabaseDialect'. Did you mean 'Dialect'?
 
 **Solution:** Import `Dialect` instead:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Before
 import type { DatabaseDialect } from '@kysera/dialects'
@@ -657,7 +656,7 @@ import type { Dialect } from '@kysera/dialects'
 import type { Dialect } from '@kysera/core'
 ```
 
-### Issue: Build Fails After Upgrade
+### Issue: Build Fails After Upgrade {#issue-build-fails-after-upgrade}
 
 **Cause:** Outdated type definitions or cached builds.
 
@@ -678,7 +677,7 @@ pnpm build
 pnpm typecheck
 ```
 
-### Issue: Tests Fail After Migration
+### Issue: Tests Fail After Migration {#issue-tests-fail-after-migration}
 
 **Cause:** Test utilities or mocks using deprecated APIs.
 
@@ -692,7 +691,7 @@ grep -r "DatabaseDialect" test/ --include="*.ts"
 
 Then update according to the migration steps above.
 
-### Issue: Third-Party Plugins Don't Work
+### Issue: Third-Party Plugins Don't Work {#issue-third-party-plugins-dont-work}
 
 **Cause:** Third-party plugins may still use deprecated APIs.
 
@@ -704,7 +703,7 @@ Then update according to the migration steps above.
 **Temporary Workaround:**
 Stay on v0.7.x until plugins are updated, or migrate to official Kysera plugins.
 
-## Migration Checklist
+## Migration Checklist {#migration-checklist}
 
 Use this checklist to ensure complete migration:
 
@@ -719,7 +718,7 @@ Use this checklist to ensure complete migration:
 - [ ] **Update docs** - Internal documentation updated (if applicable)
 - [ ] **Review changelog** - Check for any package-specific changes
 
-## Automated Migration Script
+## Automated Migration Script {#automated-migration-script}
 
 Use this bash script to automate most of the migration:
 
@@ -781,7 +780,7 @@ chmod +x kysera-v08-migrate.sh
 
 **Note:** Always review automated changes before committing!
 
-## Next Steps
+## Next Steps {#next-steps}
 
 After successfully migrating to v0.8:
 
@@ -790,14 +789,14 @@ After successfully migrating to v0.8:
 3. **Monitor for Issues:** Watch for edge cases in production
 4. **Plan the next upgrade:** v0.9 is available — see the [Migration Guide v0.8 → v0.9](/docs/guides/migration-v09)
 
-## Getting Help
+## Getting Help {#getting-help}
 
 If you encounter issues during migration:
 
 - **Documentation:** Check the [API Reference](/docs/api/overview)
 - **GitHub Issues:** [Report a bug or ask a question](https://github.com/kysera-dev/kysera/issues)
 
-## See Also
+## See Also {#see-also}
 
 - [Migration Guide v0.6 → v0.7](/docs/guides/migration-v07) - Previous migration guide
 - [RLS Plugin](/docs/plugins/rls) - Row-Level Security documentation

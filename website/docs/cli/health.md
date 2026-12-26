@@ -1,16 +1,15 @@
 ---
-sidebar_position: 6
 title: health
 description: Health monitoring commands
 ---
 
-# kysera health
+# kysera health {#kysera-health}
 
 Database health monitoring and metrics.
 
-## Commands
+## Commands {#commands}
 
-### check
+### check {#check}
 
 Perform health check.
 
@@ -55,7 +54,7 @@ Query Metrics
 Last Check: 2024-01-15 10:30:00
 ```
 
-### watch
+### watch {#watch}
 
 Continuous monitoring mode. Clears screen and updates results at each interval. Available as a standalone command or via `check --watch`:
 
@@ -81,7 +80,7 @@ Press `Ctrl+C` to stop monitoring.
 kysera health watch --log health.log
 ```
 
-### metrics
+### metrics {#metrics}
 
 Detailed metrics report.
 
@@ -124,7 +123,7 @@ Pool Usage
   Timeouts:     0
 ```
 
-## Health Status
+## Health Status {#health-status}
 
 | Status    | Condition                 |
 | --------- | ------------------------- |
@@ -132,7 +131,7 @@ Pool Usage
 | DEGRADED  | 100ms < Latency < 500ms   |
 | UNHEALTHY | Latency > 500ms or errors |
 
-## JSON Output
+## JSON Output {#json-output}
 
 ```bash
 kysera health check --json
@@ -157,7 +156,7 @@ kysera health check --json
 
 Each `checks` entry carries `name`, `status`, and `message`. The `metrics` object gains `databaseVersion`, `poolMetrics`, and `queryMetrics` when the dialect and configuration expose them.
 
-## Use in CI/CD
+## Use in CI/CD {#use-in-cicd}
 
 ```bash
 # Exit with error if unhealthy
@@ -167,7 +166,7 @@ kysera health check || exit 1
 timeout 30s kysera health check
 ```
 
-## HTTP Endpoint Integration
+## HTTP Endpoint Integration {#http-endpoint-integration}
 
 Use CLI for Kubernetes probes:
 

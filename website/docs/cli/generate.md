@@ -1,14 +1,13 @@
 ---
-sidebar_position: 4
 title: generate
 description: Code generation commands
 ---
 
-# kysera generate
+# kysera generate {#kysera-generate}
 
 Generate type-safe code from database schema (alias: `kysera g`). Two workflows are covered: `generate database` keeps a single Kysely schema file in sync with the live database (the codegen most projects want first), while `model`/`repository`/`schema`/`crud` scaffold per-table application code you then own and edit.
 
-## Commands
+## Commands {#commands}
 
 | Command                        | Description                                                       |
 | ------------------------------ | ----------------------------------------------------------------- |
@@ -18,7 +17,7 @@ Generate type-safe code from database schema (alias: `kysera g`). Two workflows 
 | `schema [table]`               | Generate Zod schemas from a table                                  |
 | `crud <table>`                 | Generate the complete stack (model + schema + repository)          |
 
-### database
+### database {#database}
 
 Generate a single Kysely schema file — one interface per table plus the aggregated `Database` interface — by introspecting the connected database. Columns with defaults or auto-increment are wrapped in `Generated<>`, so inserts and selects type correctly.
 
@@ -44,7 +43,7 @@ kysera g db-types            # same command via aliases
 
 **Generated file:**
 
-```typescript
+```typescript example
 // src/db/schema.ts
 /**
  * Kysely database schema types.
@@ -101,7 +100,7 @@ kysera generate database --watch --poll-interval 5
 
 In watch mode with `--json`, each regeneration emits one compact JSON line so the stream stays machine-parseable. Transient introspection failures (connection loss, mid-migration states) are reported and retried on the next poll.
 
-### model
+### model {#model}
 
 Generate model interfaces.
 
@@ -127,7 +126,7 @@ The `[table]` argument is optional — omit it to pick the table interactively.
 
 **Generated:**
 
-```typescript
+```typescript example
 // src/models/user.ts
 import { Generated } from 'kysely'
 
@@ -149,7 +148,7 @@ export type NewUser = Omit<User, 'id' | 'createdAt'>
 export type UserUpdate = Partial<NewUser>
 ```
 
-### repository
+### repository {#repository}
 
 Generate repository class.
 
@@ -177,7 +176,7 @@ The `[table]` argument is optional — omit it to pick the table interactively.
 
 The generator emits a class with the standard CRUD surface (`findById`, `findAll`, `create`, `update`, `delete`, `count`, plus pagination when enabled). With `--with-soft-delete`, reads filter on `deleted_at` and `delete` becomes a soft delete:
 
-```typescript
+```typescript example
 // src/repositories/user.repository.ts
 import { Kysely } from 'kysely'
 import type { User, NewUser, UserUpdate, UserTable } from '../models/user.js'
@@ -213,7 +212,7 @@ export class UserRepository {
 }
 ```
 
-### schema
+### schema {#schema}
 
 Generate Zod validation schemas.
 
@@ -239,7 +238,7 @@ The `[table]` argument is optional — omit it to pick the table interactively.
 
 Four schemas per table — entity, `New*` (insert), `Update*` (independently defined, not derived from the insert schema), and `*FilterSchema` — plus `validate*` and `safeParse*` helpers:
 
-```typescript
+```typescript example
 // src/schemas/user.schema.ts
 import { z } from 'zod'
 
@@ -279,7 +278,7 @@ export const safeParseNewUser = (data: unknown) => NewUserSchema.safeParse(data)
 export const safeParseUpdateUser = (data: unknown) => UpdateUserSchema.safeParse(data)
 ```
 
-### crud
+### crud {#crud}
 
 Generate complete CRUD stack.
 
@@ -312,7 +311,7 @@ src/
 └── index.ts (exports)
 ```
 
-## Examples
+## Examples {#examples}
 
 ```bash
 # Generate model for users table
@@ -328,7 +327,7 @@ kysera generate crud Order --output-dir ./src/domain
 kysera generate crud User --overwrite
 ```
 
-## Type Mapping
+## Type Mapping {#type-mapping}
 
 | Database Type       | TypeScript Type |
 | ------------------- | --------------- |
@@ -339,16 +338,16 @@ kysera generate crud User --overwrite
 | json, jsonb         | unknown         |
 | uuid                | string          |
 
-## Best Practices
+## Best Practices {#best-practices}
 
-### 1. Generate After Schema Changes
+### 1. Generate After Schema Changes {#1-generate-after-schema-changes}
 
 ```bash
 kysera migrate up
 kysera generate crud User --overwrite
 ```
 
-### 2. Customize Generated Code
+### 2. Customize Generated Code {#2-customize-generated-code}
 
 Generated code is a starting point. Customize:
 
@@ -356,7 +355,7 @@ Generated code is a starting point. Customize:
 - Row mapping logic
 - Additional methods
 
-### 3. Use Consistent Naming
+### 3. Use Consistent Naming {#3-use-consistent-naming}
 
 ```bash
 # Singular table names generate better code

@@ -6,6 +6,9 @@ on:
       - main
     paths:
       - 'website/**'
+      - '.xec/**'
+      - '.github/registry.ts'
+      - 'package.json'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
       - 'patches/**'
@@ -14,8 +17,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
@@ -24,6 +25,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -40,9 +42,17 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
 
-      - name: Build website
-        working-directory: website
-        run: pnpm build
+      - name: Install Chromium for the pinned Playwright version
+        env:
+          NPM_CONFIG_USERCONFIG: /dev/null
+          PNPM_CONFIG_HOME: ${{ runner.temp }}/website-check
+        run: pnpm --dir website exec playwright install --with-deps chromium
+
+      - name: Verify Lumen sources, production routes and Chromium
+        env:
+          NPM_CONFIG_USERCONFIG: /dev/null
+          PNPM_CONFIG_HOME: ${{ runner.temp }}/website-check
+        run: pnpm exec xec verify --level website
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
@@ -50,6 +60,10 @@ jobs:
           path: website/build
 
   deploy:
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

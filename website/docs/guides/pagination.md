@@ -1,14 +1,13 @@
 ---
-sidebar_position: 4
 title: Pagination
 description: Pagination strategies and implementation
 ---
 
-# Pagination
+# Pagination {#pagination}
 
 Implementing efficient pagination with Kysera.
 
-## Lightweight Offset (applyOffset)
+## Lightweight Offset (applyOffset) {#lightweight-offset-applyoffset}
 
 When you don't need total count, use `applyOffset` for a ~50% performance boost:
 
@@ -50,7 +49,7 @@ applyOffset(query, { limit: 20000 }) // Uses 100 (internal max for applyOffset)
 applyOffset(query, { limit: -5 }) // Uses 1 (minimum)
 ```
 
-## Offset Pagination
+## Offset Pagination {#offset-pagination}
 
 Traditional page-based pagination with total count.
 
@@ -76,7 +75,7 @@ console.log(result)
 // }
 ```
 
-### Bounds Checking
+### Bounds Checking {#bounds-checking}
 
 Kysera automatically enforces safe limits to prevent performance issues:
 
@@ -101,14 +100,14 @@ paginate(
 
 **Important:** High page numbers with offset pagination can skip many rows and degrade performance. For large datasets or high page numbers, use cursor pagination instead.
 
-### When to Use
+### When to Use {#when-to-use}
 
 - Need page numbers (e.g., "Page 3 of 10")
 - Small to medium datasets
 - Random page access needed
 - Admin panels, simple lists
 
-### Pros and Cons
+### Pros and Cons {#pros-and-cons}
 
 | Pros                | Cons                           |
 | ------------------- | ------------------------------ |
@@ -117,7 +116,7 @@ paginate(
 | Jump to any page    | Performance degrades           |
 | Built-in bounds     | Max limit of 10,000 rows per page |
 
-## Cursor Pagination
+## Cursor Pagination {#cursor-pagination}
 
 Efficient keyset-based pagination.
 
@@ -144,11 +143,11 @@ const page2 = await paginateCursor(db.selectFrom('posts').selectAll(), {
 })
 ```
 
-### Bounds Checking
+### Bounds Checking {#bounds-checking-1}
 
 Cursor pagination also enforces limit bounds for safety:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Limit bounds automatically enforced (internal max = 10,000)
 paginateCursor(query, { orderBy: [...], limit: 0 }) // Uses 0 (special case: no results)
@@ -176,7 +175,7 @@ paginateCursor(
 )
 ```
 
-### When to Use
+### When to Use {#when-to-use-1}
 
 - Large datasets
 - Infinite scroll UI
@@ -185,7 +184,7 @@ paginateCursor(
 - Mobile apps
 - When you need consistent performance at any dataset size
 
-### Pros and Cons
+### Pros and Cons {#pros-and-cons-1}
 
 | Pros                     | Cons                   |
 | ------------------------ | ---------------------- |
@@ -194,7 +193,7 @@ paginateCursor(
 | Consistent performance   | More complex           |
 | No page limit            | Requires unique order  |
 
-## Repository Pagination
+## Repository Pagination {#repository-pagination}
 
 Using repository methods:
 
@@ -216,9 +215,9 @@ const result = await userRepo.paginateCursor({
 })
 ```
 
-## API Implementation
+## API Implementation {#api-implementation}
 
-### REST API with Offset
+### REST API with Offset {#rest-api-with-offset}
 
 ```typescript
 app.get('/posts', async (req, res) => {
@@ -246,7 +245,7 @@ app.get('/posts', async (req, res) => {
 })
 ```
 
-### REST API with Cursor
+### REST API with Cursor {#rest-api-with-cursor}
 
 ```typescript
 app.get('/posts', async (req, res) => {
@@ -275,7 +274,7 @@ app.get('/posts', async (req, res) => {
 })
 ```
 
-## Date Range Filtering
+## Date Range Filtering {#date-range-filtering}
 
 Combine with pagination for filtered results:
 
@@ -305,21 +304,21 @@ const recentPosts = await applyDateRange(
 ).execute()
 ```
 
-## Database-Specific Behavior
+## Database-Specific Behavior {#database-specific-behavior}
 
-### Supported Databases
+### Supported Databases {#supported-databases}
 
 Kysera pagination supports **PostgreSQL**, **MySQL**, **SQLite**, and **MSSQL**. The dialect is **not** auto-detected: `paginate` and `paginateCursor` only read the `dialect` option and default to standard `LIMIT/OFFSET` SQL. On MSSQL you **must** pass `dialect: 'mssql'` to get valid SQL.
 
-### MSSQL Requirements and Optimizations
+### MSSQL Requirements and Optimizations {#mssql-requirements-and-optimizations}
 
 MSSQL has specific requirements and optimizations for pagination:
 
-#### Offset Pagination
+#### Offset Pagination {#offset-pagination-1}
 
 MSSQL **requires** an `ORDER BY` clause when using offset pagination. Kysera uses the MSSQL `OFFSET/FETCH NEXT` syntax:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { paginate } from '@kysera/core'
 
@@ -350,7 +349,7 @@ const result = await paginate(
 // "Invalid usage of the option NEXT in the FETCH statement."
 ```
 
-#### Cursor Pagination
+#### Cursor Pagination {#cursor-pagination-1}
 
 MSSQL cursor pagination uses the `TOP` clause for efficient queries:
 
@@ -377,7 +376,7 @@ const page1 = await paginateCursor(
 
 **Why TOP 21 for limit 20?** The extra row is fetched to determine if there's a next page (`hasNext`).
 
-### Multi-Column Cursor Conditions
+### Multi-Column Cursor Conditions {#multi-column-cursor-conditions}
 
 Multi-column cursors generate compound OR conditions — the same SQL shape on every dialect, regardless of column directions:
 
@@ -420,7 +419,7 @@ const mixed = await paginateCursor(
 
 With a multi-column index matching your ORDER BY, these compound conditions remain efficient at any depth.
 
-### MySQL and SQLite
+### MySQL and SQLite {#mysql-and-sqlite}
 
 MySQL and SQLite use standard `LIMIT/OFFSET` syntax:
 
@@ -455,7 +454,7 @@ const page1 = await paginateCursor(
 // LIMIT 20
 ```
 
-### Specifying the Dialect
+### Specifying the Dialect {#specifying-the-dialect}
 
 The `dialect` option is what controls SQL generation — `paginate` and `paginateCursor` never inspect your Kysely instance. When omitted, they emit standard `LIMIT/OFFSET` SQL, which works on PostgreSQL, MySQL, and SQLite. MSSQL is the exception: you must pass `dialect: 'mssql'` explicitly, or the generated SQL will fail on the server:
 
@@ -486,9 +485,9 @@ const result = await paginate(
 )
 ```
 
-## Database Optimization
+## Database Optimization {#database-optimization}
 
-### Indexes for Cursor Pagination
+### Indexes for Cursor Pagination {#indexes-for-cursor-pagination}
 
 ```sql
 -- PostgreSQL / MySQL / MSSQL
@@ -505,7 +504,7 @@ CREATE INDEX idx_posts_cursor_mssql ON posts (created_at DESC, id DESC)
 INCLUDE (title, content, author_id);
 ```
 
-### Partial Indexes
+### Partial Indexes {#partial-indexes}
 
 ```sql
 -- PostgreSQL: Partial index for published posts only
@@ -517,11 +516,11 @@ CREATE INDEX idx_active_posts_mssql ON posts (created_at DESC, id DESC)
 WHERE status = 'published';
 ```
 
-## Cursor Security
+## Cursor Security {#cursor-security}
 
 Prevent cursor tampering with signing and encryption.
 
-### Why Cursor Security Matters
+### Why Cursor Security Matters {#why-cursor-security-matters}
 
 Cursors are base64-encoded values that can be decoded and modified by clients. Without protection, malicious users can:
 
@@ -530,7 +529,7 @@ Cursors are base64-encoded values that can be decoded and modified by clients. W
 - Bypass pagination limits
 - Access data outside their permission scope
 
-### HMAC Signing (Recommended)
+### HMAC Signing (Recommended) {#hmac-signing-recommended}
 
 Sign cursors with HMAC to detect tampering:
 
@@ -569,7 +568,7 @@ const page2 = await paginateCursor(db.selectFrom('posts').selectAll(), {
 
 **Tampered cursors throw `BadRequestError`:**
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 try {
   await paginateCursor(query, {
@@ -582,7 +581,7 @@ try {
 }
 ```
 
-### AES-256-GCM Encryption (Maximum Security)
+### AES-256-GCM Encryption (Maximum Security) {#aes-256-gcm-encryption-maximum-security}
 
 Encrypt cursors to hide their contents completely:
 
@@ -616,7 +615,7 @@ const page1 = await paginateCursor(db.selectFrom('posts').selectAll(), {
 | HMAC signing    | Fast   | High       | +64 bytes   |
 | AES-256-GCM     | Good   | Maximum    | +128 bytes  |
 
-### API Implementation with Security
+### API Implementation with Security {#api-implementation-with-security}
 
 ```typescript
 import { paginateCursor } from '@kysera/core'
@@ -662,11 +661,11 @@ app.get('/api/posts', async (req, res) => {
 })
 ```
 
-### Secret Key Management
+### Secret Key Management {#secret-key-management}
 
 **Best practices:**
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // ✅ Good: Environment variable
 const secret = process.env.CURSOR_SECRET!
@@ -698,11 +697,11 @@ openssl rand -hex 32
 CURSOR_SECRET=a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0u1v2w3x4y5z6
 ```
 
-### Algorithm Selection
+### Algorithm Selection {#algorithm-selection}
 
 Choose HMAC algorithm based on security requirements:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // SHA-256 (default) - Fast, secure for most use cases
 security: { secret, algorithm: 'sha256' }
@@ -714,11 +713,11 @@ security: { secret, algorithm: 'sha384' }
 security: { secret, algorithm: 'sha512' }
 ```
 
-### Migration from Unsigned Cursors
+### Migration from Unsigned Cursors {#migration-from-unsigned-cursors}
 
 If you have existing unsigned cursors in client apps:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Option 1: Gradual migration with fallback
 async function paginateWithMigration(query, options) {
@@ -752,9 +751,9 @@ if (cursor.startsWith('v2:')) {
 }
 ```
 
-## Best Practices
+## Best Practices {#best-practices}
 
-### 1. Always Include Tie-Breaker
+### 1. Always Include Tie-Breaker {#1-always-include-tie-breaker}
 
 ```typescript
 // Good: Unique tie-breaker prevents duplicates
@@ -771,15 +770,15 @@ if (cursor.startsWith('v2:')) {
 }
 ```
 
-### 2. Limit Maximum Page Size
+### 2. Limit Maximum Page Size {#2-limit-maximum-page-size}
 
 ```typescript
 const limit = Math.min(parseInt(req.query.limit) || 20, 100)
 ```
 
-### 3. Use Cursor for Large Datasets
+### 3. Use Cursor for Large Datasets {#3-use-cursor-for-large-datasets}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Large dataset? Use cursor
 if (totalCount > 1000) {
@@ -789,11 +788,11 @@ if (totalCount > 1000) {
 return paginate(query, options)
 ```
 
-### 4. Cache Total Count
+### 4. Cache Total Count {#4-cache-total-count}
 
 For offset pagination, total count query can be expensive:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Cache total count
 const cacheKey = `posts:count:${JSON.stringify(where)}`
@@ -805,7 +804,7 @@ if (!total) {
 }
 ```
 
-### 5. Consider Deferred Pagination
+### 5. Consider Deferred Pagination {#5-consider-deferred-pagination}
 
 For complex queries, fetch IDs first:
 

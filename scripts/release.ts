@@ -15,19 +15,8 @@
  * - Git tagging and GitHub releases (commit + tag happen BEFORE publish so a
  *   failed publish never leaves npm ahead of git)
  *
- * Options:
- * --list-packages, --list  List all packages with relative paths and exit
- * --version <x.y.z>        Release as the given version (skips the prompt)
- * --skip-tests             Skip running tests
- * --skip-build             Skip building packages
- * --skip-publish           Skip publishing to npm
- * --dry-run                Simulate release without modifying anything
- * --force                  Allow a non-primary branch or older version; tree must stay clean
- * --yes                    Accept release/push prompts (requires --version)
- * --github-release         Create the GitHub Release after a successful push
- * --github-only            Finish GitHub for an existing remote tag; never publish npm
- * --resume-from <checkout> Resume the exact tag using its complete set of sealed archives
- * --registry-only          Use local release tags and Verdaccio. Never update GitHub refs.
+ * Invoked by xec release. Both entry points preview by default.
+ * All candidate builds, tests, archive checks and release locks stay here.
  */
 
 import { execFileSync } from 'node:child_process'
@@ -35,7 +24,9 @@ import * as fs from 'node:fs/promises'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { glob } from 'glob'
-import { prism, select, text, confirm, password } from '@xec-sh/kit'
+import { prism, confirm, password } from '@xec-sh/kit'
+import { parseArgs, type ReleaseOptions } from './release-options.js'
+export { parseArgs } from './release-options.js'
 import semver from 'semver'
 import {
   command,
@@ -69,21 +60,6 @@ interface Package {
   private: boolean
 }
 
-interface ReleaseOptions {
-  version?: string
-  resumeFrom?: string
-  skipTests?: boolean
-  skipBuild?: boolean
-  skipPublish?: boolean
-  dryRun?: boolean
-  force?: boolean
-  listPackages?: boolean
-  registryOnly?: boolean
-  yes?: boolean
-  githubRelease?: boolean
-  githubOnly?: boolean
-}
-
 /**
  * Extract a printable message from an unknown thrown value
  */
@@ -91,30 +67,8 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-/**
- * Execute command with proper error handling
- */
-function exec(cmd: string, options: { cwd?: string; silent?: boolean } = {}): string {
-  const { cwd = ROOT_DIR, silent = false } = options
-
-  try {
-    // Typed as string (encoding set), but with stdio 'inherit' Node actually
-    // returns null — the annotation reflects the runtime, not the lib types.
-    const [program, ...args] = cmd.split(' ')
-    if (!program) throw new Error('Empty release command')
-    const result = execFileSync(program, args, {
-      cwd,
-      encoding: 'utf-8',
-      stdio: silent ? 'pipe' : 'inherit'
-    }) as string | null
-    return result?.trim() ?? ''
-  } catch (error) {
-    if (!silent) {
-      console.error(prism.red(`❌ Command failed: ${cmd}`))
-      console.error(errorMessage(error))
-    }
-    throw error
-  }
+function pnpm(...args: string[]): void {
+  execFileSync('pnpm', args, { cwd: ROOT_DIR, stdio: 'inherit', shell: false })
 }
 
 /**
@@ -247,7 +201,7 @@ async function updatePackageVersion(packagePath: string, version: string): Promi
  * Check git status
  */
 function checkGitStatus(options: ReleaseOptions): void {
-  const status = exec('git status --porcelain', { silent: true })
+  const status = command(ROOT_DIR, 'git', ['status', '--porcelain'])
 
   if (status && !options.dryRun) {
     console.error(prism.red('❌ Working directory is not clean:'))
@@ -255,8 +209,8 @@ function checkGitStatus(options: ReleaseOptions): void {
     throw new Error('Please commit or stash your changes')
   }
 
-  const branch = exec('git branch --show-current', { silent: true })
-  if (branch !== 'main' && branch !== 'master' && !options.force) {
+  const branch = command(ROOT_DIR, 'git', ['branch', '--show-current'])
+  if (branch !== 'main' && branch !== 'master') {
     throw new Error(`Must be on main branch (currently on ${branch})`)
   }
 }
@@ -503,60 +457,11 @@ async function updateChangelog(entry: string): Promise<void> {
 }
 
 /**
- * Prompt for version
- */
-async function promptVersion(currentVersion: string): Promise<string> {
-  const versionType = await select({
-    message: `Current version is ${currentVersion}. Select version type:`,
-    options: [
-      { label: `Patch (${semver.inc(currentVersion, 'patch')})`, value: 'patch' },
-      { label: `Minor (${semver.inc(currentVersion, 'minor')})`, value: 'minor' },
-      { label: `Major (${semver.inc(currentVersion, 'major')})`, value: 'major' },
-      { label: 'Prerelease', value: 'prerelease' },
-      { label: 'Custom', value: 'custom' }
-    ]
-  })
-
-  let newVersion: string
-
-  if (versionType === 'custom') {
-    const customVersion = await text({
-      message: 'Enter custom version:',
-      validate: value => {
-        if (!semver.valid(value)) {
-          return 'Invalid version format'
-        }
-        return undefined
-      }
-    })
-    newVersion = customVersion as string
-  } else if (versionType === 'prerelease') {
-    const prereleaseId = await select({
-      message: 'Select prerelease type:',
-      options: [
-        { label: 'Alpha', value: 'alpha' },
-        { label: 'Beta', value: 'beta' },
-        { label: 'RC', value: 'rc' }
-      ]
-    })
-    // select() may resolve to a cancel symbol — accept only the known ids
-    if (typeof prereleaseId !== 'string') {
-      throw new Error('Release cancelled')
-    }
-    newVersion = semver.inc(currentVersion, 'prerelease', prereleaseId) ?? currentVersion
-  } else {
-    newVersion = semver.inc(currentVersion, versionType as semver.ReleaseType) ?? currentVersion
-  }
-
-  return newVersion
-}
-
-/**
  * Build all packages
  */
 function buildPackages(): void {
   console.log(prism.cyan('🔨 Building packages...'))
-  exec('pnpm build')
+  pnpm('build')
   console.log(prism.green('✅ Build completed'))
 }
 
@@ -706,7 +611,7 @@ async function pushRelease(version: string, options: ReleaseOptions): Promise<bo
   }
 
   const shouldPush =
-    options.yes === true
+    options.yes
       ? true
       : await confirm({
           message: `Push the current branch and v${version} to origin?`,
@@ -717,78 +622,6 @@ async function pushRelease(version: string, options: ReleaseOptions): Promise<bo
   pushReleaseRefs(ROOT_DIR, version)
   console.log(prism.green('✅ Pushed release branch and current tag'))
   return true
-}
-
-/**
- * Parse CLI arguments
- */
-export function parseArgs(args: string[]): ReleaseOptions {
-  const flags = new Set([
-    '--skip-tests',
-    '--skip-build',
-    '--skip-publish',
-    '--dry-run',
-    '--force',
-    '--list-packages',
-    '--list',
-    '--registry-only',
-    '--yes',
-    '--github-release',
-    '--github-only'
-  ])
-  for (let index = 0; index < args.length; index++) {
-    const arg = args[index]
-    if (!arg) throw new Error('Empty release argument')
-    if (arg === '--version' || arg === '--resume-from') {
-      const value = args[++index]
-      if (!value || value.startsWith('--')) throw new Error(`${arg} requires a value`)
-      continue
-    }
-    if (!flags.has(arg) && !arg.startsWith('--version='))
-      throw new Error(`Unknown release option: ${arg}`)
-  }
-  if (args.filter(arg => arg === '--version' || arg.startsWith('--version=')).length > 1)
-    throw new Error('Specify --version once')
-  const options: ReleaseOptions = {
-    skipTests: args.includes('--skip-tests'),
-    skipBuild: args.includes('--skip-build'),
-    skipPublish: args.includes('--skip-publish'),
-    dryRun: args.includes('--dry-run'),
-    force: args.includes('--force'),
-    listPackages: args.includes('--list-packages') || args.includes('--list'),
-    registryOnly: args.includes('--registry-only'),
-    yes: args.includes('--yes'),
-    githubRelease: args.includes('--github-release'),
-    githubOnly: args.includes('--github-only')
-  }
-
-  const versionFlagIndex = args.indexOf('--version')
-  const flagValue = versionFlagIndex !== -1 ? args[versionFlagIndex + 1] : undefined
-  if (flagValue) {
-    options.version = flagValue
-  }
-  const eqValue = args.find(arg => arg.startsWith('--version='))?.slice('--version='.length)
-  if (eqValue) {
-    options.version = eqValue
-  }
-  if (args.some(arg => arg === '--version=')) throw new Error('--version requires a value')
-  if ((options.yes || options.githubOnly) && !options.version)
-    throw new Error('--yes and --github-only require --version')
-  if (options.version) releaseTag(options.version)
-  if (options.registryOnly && (!options.version || options.githubOnly || options.githubRelease || options.force ||
-      options.skipTests || options.skipBuild || options.listPackages))
-    throw new Error('--registry-only requires a checked version without GitHub changes or skipped checks')
-  const resumeIndex = args.indexOf('--resume-from')
-  if (resumeIndex !== -1) {
-    const checkout = args[resumeIndex + 1]
-    if (!checkout || resumeIndex !== args.lastIndexOf('--resume-from') || !options.version)
-      throw new Error('Specify --resume-from once with an explicit --version')
-    if (options.force || options.skipBuild || options.skipTests || options.skipPublish || options.githubOnly || options.listPackages)
-      throw new Error('--resume-from accepts only --version, --dry-run, --yes, --registry-only or --github-release')
-    options.resumeFrom = checkout
-  }
-
-  return options
 }
 
 /**
@@ -833,6 +666,7 @@ async function main(): Promise<void> {
     return
   }
 
+  if (!options.version) throw new Error('Missing release version')
   const unlock = options.dryRun ? null : await acquireReleaseLock(ROOT_DIR)
   try {
     // 1. Check git status
@@ -853,8 +687,8 @@ async function main(): Promise<void> {
     console.log(prism.gray(`Current version: ${currentVersion}`))
     console.log(prism.gray(`Found ${packages.length} packages`))
 
-    // 3. Resolve new version (flag or prompt)
-    const newVersion = options.version ?? (await promptVersion(currentVersion))
+    // 3. Check the requested version and tag.
+    const newVersion = options.version
 
     releaseTag(newVersion)
     assertReleaseHead(ROOT_DIR, newVersion)
@@ -867,9 +701,9 @@ async function main(): Promise<void> {
       console.log(
         prism.yellow(`⚠️  Version ${newVersion} matches current — resuming interrupted release`)
       )
-    } else if (!options.force && !semver.gt(newVersion, currentVersion)) {
+    } else if (!semver.gt(newVersion, currentVersion)) {
       throw new Error(
-        `Version ${newVersion} must be greater than current ${currentVersion} (use --force to override)`
+        `Version ${newVersion} must be greater than current ${currentVersion}`
       )
     }
 
@@ -886,17 +720,6 @@ async function main(): Promise<void> {
       console.log(changelogEntry)
     }
 
-    if (!options.dryRun && !options.version && changelogEntry) {
-      const proceed = await confirm({
-        message: `Release v${newVersion} with the changelog above?`,
-        initialValue: true
-      })
-      if (proceed !== true) {
-        console.log(prism.yellow('Release cancelled'))
-        return
-      }
-    }
-
     // 5. Update versions + changelog (skipped entirely in dry-run)
     if (options.dryRun) {
       console.log(prism.yellow('[DRY RUN] Skipping version and changelog writes'))
@@ -909,9 +732,11 @@ async function main(): Promise<void> {
         console.log(prism.gray(`  Updated ${pkg.name} to ${newVersion}`))
       }
       console.log(prism.green('✅ Versions updated'))
-      exec(semver.eq(newVersion, currentVersion)
-        ? 'pnpm install --frozen-lockfile --ignore-scripts'
-        : 'pnpm install --no-frozen-lockfile --ignore-scripts')
+      pnpm(
+        'install',
+        semver.eq(newVersion, currentVersion) ? '--frozen-lockfile' : '--no-frozen-lockfile',
+        '--ignore-scripts'
+      )
 
       if (changelogEntry) {
         await updateChangelog(changelogEntry)
@@ -927,9 +752,9 @@ async function main(): Promise<void> {
         'package.json', 'CHANGELOG.md', 'pnpm-lock.yaml',
         ...packages.map(pkg => path.relative(ROOT_DIR, path.join(pkg.path, 'package.json')))
       ])
-      if (!options.skipBuild) buildPackages()
-      if (!options.skipTests) await runReleaseTests(ROOT_DIR, newVersion)
-      if (!options.skipPublish || options.registryOnly) exec('pnpm run audit:deps')
+      buildPackages()
+      await runReleaseTests(ROOT_DIR, newVersion)
+      pnpm('run', 'audit:deps')
       artifacts = await prepareArtifacts(packages, newVersion)
       // Detect conflicts throughout the batch before tagging or pushing any refs.
       if (!options.skipPublish) for (const artifact of artifacts) registryArtifactMatches(ROOT_DIR, artifact)
@@ -942,7 +767,9 @@ async function main(): Promise<void> {
       assertReleaseHead(ROOT_DIR, newVersion)
       if (!localReleaseCommit(ROOT_DIR, newVersion)) throw new Error('Missing local release tag')
     }
-    if (!options.skipPublish) {
+    if (options.registryOnly && options.dryRun && !options.skipPublish) {
+      console.log('[DRY RUN] Use --skip-publish for preparation and --resume-from for publication')
+    } else if (!options.skipPublish) {
       if (!pushed && !options.registryOnly && !options.dryRun)
         throw new Error(
           'Release is prepared locally. Push its branch and tag before publishing npm; resume with the same --version'
@@ -972,7 +799,7 @@ async function main(): Promise<void> {
       console.log(`Git refs: ${options.registryOnly ? 'local tag only' : pushed ? 'pushed' : 'pending'}`)
       if (!options.registryOnly && (!options.githubRelease || !pushed))
         console.log(
-          `Finish GitHub only: bun run ./scripts/release.ts --version ${newVersion} --github-only`
+          `Preview GitHub completion: pnpm exec xec release ${newVersion} --github-only`
         )
     }
   } catch (error) {

@@ -1,26 +1,25 @@
 ---
-sidebar_position: 4
 title: '@kysera/executor'
 description: Unified Execution Layer API reference
 ---
 
-# @kysera/executor
+# @kysera/executor {#kysera-executor}
 
 Unified Execution Layer for Kysera - Plugin-aware Kysely wrapper that enables plugins to work seamlessly with both Repository and DAL patterns.
 
-## Installation
+## Installation {#installation}
 
 ```bash
 npm install @kysera/executor kysely
 ```
 
-## Overview
+## Overview {#overview}
 
 **Dependencies:** None (peer: kysely >=0.29.0)
 
 `@kysera/executor` provides a unified plugin system that works seamlessly with both Repository and DAL patterns. It wraps Kysely instances with plugin interception capabilities while maintaining full type safety and zero overhead when plugins aren't active.
 
-## Key Features
+## Key Features {#key-features}
 
 - **Unified Plugin System** - Single plugin architecture for both Repository and DAL
 - **Zero Overhead** - No performance penalty when no interceptor plugins are registered
@@ -29,7 +28,7 @@ npm install @kysera/executor kysely
 - **Plugin Validation** - Detects conflicts, missing dependencies, and circular dependencies
 - **Cross-Runtime** - Works with Node.js, Bun, and Deno
 
-## Quick Start
+## Quick Start {#quick-start}
 
 ```typescript
 import { createExecutor } from '@kysera/executor'
@@ -89,13 +88,13 @@ interception is never silently lost:
 All other Kysely methods pass through unchanged (native `#private` getters
 like `db.schema`, `db.fn`, `db.dynamic` work correctly through the proxy).
 
-## Core Functions
+## Core Functions {#core-functions}
 
-### createExecutor
+### createExecutor {#createexecutor}
 
 Creates a plugin-aware executor with async plugin initialization.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 async function createExecutor<DB>(
   db: Kysely<DB>,
@@ -114,7 +113,7 @@ async function createExecutor<DB>(
 
 **Example:**
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createExecutor } from '@kysera/executor'
 import { softDeletePlugin } from '@kysera/soft-delete'
@@ -146,11 +145,11 @@ Plugins are:
 - **No plugins / no interceptors:** Returns a lightweight Proxy that adds the `__kysera*` marker properties and skips query interception entirely (near-zero overhead). Derived-instance APIs (`transaction()`, `connection()`, `withSchema()`, `with()`) still return re-wrapped instances so the markers and plugins are preserved
 - **With interceptors:** Uses optimized Proxy with method caching
 
-### destroyExecutor
+### destroyExecutor {#destroyexecutor}
 
 Destroy an executor and call cleanup hooks for all plugins.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 async function destroyExecutor<DB>(executor: KyseraExecutor<DB>): Promise<void>
 ```
@@ -189,11 +188,11 @@ await destroyExecutor(executor)
 - Errors in `onDestroy` hooks are collected — every hook still runs, then one aggregate error is thrown at the end
 - Calling multiple times will invoke `onDestroy` hooks again -- ensure you only call it once
 
-### createExecutorSync
+### createExecutorSync {#createexecutorsync}
 
 Synchronous version of `createExecutor` that skips async plugin initialization.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function createExecutorSync<DB>(
   db: Kysely<DB>,
@@ -233,11 +232,11 @@ const users = await executor.selectFrom('users').selectAll().execute()
 - Does not call `plugin.onInit()` hooks
 - Plugins requiring async initialization will not work correctly
 
-### isKyseraExecutor
+### isKyseraExecutor {#iskyseraexecutor}
 
 Type guard to check if a value is a `KyseraExecutor`.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function isKyseraExecutor<DB>(value: Kysely<DB> | KyseraExecutor<DB>): value is KyseraExecutor<DB>
 ```
@@ -267,11 +266,11 @@ processDb(executor) // "Using 1 plugins"
 processDb(db) // "Plain Kysely instance"
 ```
 
-### getPlugins
+### getPlugins {#getplugins}
 
 Get the list of plugins from a KyseraExecutor.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function getPlugins<DB>(executor: KyseraExecutor<DB>): readonly Plugin[]
 ```
@@ -295,11 +294,11 @@ console.log(plugins.map(p => p.name))
 // (ordered by priority and dependencies)
 ```
 
-### getRawDb
+### getRawDb {#getrawdb}
 
 Get the raw Kysely instance from an executor, bypassing plugin interceptors.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function getRawDb<DB>(executor: Kysely<DB>): Kysely<DB>
 ```
@@ -312,7 +311,7 @@ function getRawDb<DB>(executor: Kysely<DB>): Kysely<DB>
 
 **Example:**
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { getRawDb } from '@kysera/executor'
 
@@ -339,12 +338,12 @@ Use with caution - bypassing plugins can expose deleted records, violate RLS pol
 **Prefer `withPluginMetadata` when you only need to opt out of ONE plugin's
 behavior** — `getRawDb` disables every plugin at once.
 
-### withPluginMetadata
+### withPluginMetadata {#withpluginmetadata}
 
 Derive an executor whose plugin contexts start with the given metadata —
 the safe, scoped alternative to `getRawDb`.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function withPluginMetadata<DB>(
   executor: Kysely<DB>,
@@ -359,7 +358,7 @@ function withPluginMetadata<DB>(
 
 **Example:**
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { withPluginMetadata } from '@kysera/executor'
 
@@ -376,7 +375,7 @@ const rows = await withDeleted.selectFrom('users').selectAll().execute()
   (soft-delete's `findAllWithDeleted`/`restore`/`hardDelete` use exactly this)
 - Passing per-call *behavioral* flags a plugin reads from `context.metadata`
 
-:::danger Security contract for plugin authors
+:::danger{title="Security contract for plugin authors"}
 This channel is reachable by any caller holding the executor, **without any
 authentication context**. Plugins may honor behavioral opt-outs here
 (visibility of soft-deleted rows, verbosity), but must **never** honor
@@ -385,11 +384,11 @@ its only bypasses are context-bound and auditable (`ctx.auth.isSystem`,
 `bypassRoles`, `repo.withoutRLS()`).
 :::
 
-### wrapTransaction
+### wrapTransaction {#wraptransaction}
 
 Wrap a transaction with plugins from an executor.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function wrapTransaction<DB>(
   trx: Transaction<DB>,
@@ -422,11 +421,11 @@ await db.transaction().execute(async trx => {
 
 **Note:** Usually not needed - `executor.transaction()` automatically wraps transactions.
 
-### applyPlugins
+### applyPlugins {#applyplugins}
 
 Manually apply plugins to a query builder.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function applyPlugins<QB>(qb: QB, plugins: readonly Plugin[], context: QueryBuilderContext): QB
 ```
@@ -464,11 +463,11 @@ const users = await query.execute()
 - Custom query builder patterns
 - Testing plugin behavior in isolation
 
-### validatePlugins
+### validatePlugins {#validateplugins}
 
 Validate plugins for conflicts, dependencies, and circular dependencies.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function validatePlugins(plugins: readonly Plugin[]): void
 ```
@@ -515,11 +514,11 @@ type PluginValidationErrorType =
   | 'INITIALIZATION_FAILED'
 ```
 
-### resolvePluginOrder
+### resolvePluginOrder {#resolvepluginorder}
 
 Resolve plugin execution order using topological sort with priority.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function resolvePluginOrder(plugins: readonly Plugin[]): Plugin[]
 ```
@@ -561,12 +560,12 @@ console.log(sorted.map(p => p.name))
 - **50**: Audit plugins - capture final state
 - **0**: Standard plugins (default)
 
-### parseTableReference
+### parseTableReference {#parsetablereference}
 
 Parse a table expression string exactly the way Kysely does. Useful for custom
 plugins and tooling that need to resolve base table names from expressions.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function parseTableReference(expression: string): ParsedTableReference
 
@@ -595,9 +594,9 @@ Mirroring Kysely's own grammar (`parseAliasedTable`), the alias separator is
 the literal **lowercase** string `' as '` — `'users AS u'` is not split — and
 the schema separator is `.`.
 
-## Types
+## Types {#types}
 
-### Plugin
+### Plugin {#plugin}
 
 Plugin interface for extending Kysera functionality.
 
@@ -668,7 +667,7 @@ const loggingPlugin: Plugin = {
 }
 ```
 
-### QueryBuilderContext
+### QueryBuilderContext {#querybuildercontext}
 
 Context passed to `interceptQuery` hooks.
 
@@ -693,7 +692,7 @@ interface QueryBuilderContext {
 
 When `executor.withSchema()` is used, the `schema` property contains the current schema name. This allows plugins to adjust their behavior based on schema context:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 interceptQuery: (qb, context) => {
   if (context.schema === 'system') {
@@ -706,7 +705,7 @@ interceptQuery: (qb, context) => {
 
 **Example:**
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 interceptQuery: (qb, context) => {
   // Check operation type
@@ -725,7 +724,7 @@ interceptQuery: (qb, context) => {
 
 The `metadata` object serves two purposes: plugins can write values that other plugins in the chain read, and application code can seed it via `withPluginMetadata(executor, {...})` to opt out of a specific plugin's behavior (e.g., `{ includeDeleted: true }` for soft-delete).
 
-:::note Security contract
+:::note{title="Security contract"}
 The metadata channel is reachable by any caller holding the executor, without
 any authentication context. Plugins may honor *behavioral* opt-outs from it
 (row visibility, verbosity, ...) but must NOT honor security bypasses —
@@ -734,7 +733,7 @@ any authentication context. Plugins may honor *behavioral* opt-outs from it
 
 Plugins can use `context.metadata` to communicate:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Plugin A sets metadata
 const pluginA: Plugin = {
@@ -758,7 +757,7 @@ const pluginB: Plugin = {
 }
 ```
 
-### KyseraExecutor
+### KyseraExecutor {#kyseraexecutor-1}
 
 Plugin-aware Kysely wrapper type.
 
@@ -794,7 +793,7 @@ console.log(executor.__rawDb === db) // true
 const users = await executor.selectFrom('users').selectAll().execute()
 ```
 
-### KyseraTransaction
+### KyseraTransaction {#kyseratransaction}
 
 Plugin-aware Transaction wrapper type.
 
@@ -804,7 +803,7 @@ type KyseraTransaction<DB> = Transaction<DB> & KyseraExecutorMarker<DB>
 
 Transactions created from `KyseraExecutor` automatically inherit plugins:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 const executor = await createExecutor(db, [softDeletePlugin()])
 
@@ -818,7 +817,7 @@ await executor.transaction().execute(async trx => {
 })
 ```
 
-### ExecutorConfig
+### ExecutorConfig {#executorconfig}
 
 Configuration for executor creation.
 
@@ -831,7 +830,7 @@ interface ExecutorConfig {
 
 **Example:**
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Disable plugins in development
 const executor = await createExecutor(db, plugins, {
@@ -844,11 +843,11 @@ const executor = await createExecutor(db, plugins, {
 })
 ```
 
-### PluginValidationError
+### PluginValidationError {#pluginvalidationerror}
 
 Error thrown when plugin validation fails.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 class PluginValidationError extends Error {
   constructor(
@@ -904,7 +903,7 @@ try {
 }
 ```
 
-### BaseRepositoryLike
+### BaseRepositoryLike {#baserepositorylike}
 
 Base interface for repository-like objects that can be extended by plugins.
 
@@ -929,11 +928,11 @@ interface BaseRepositoryLike<DB = unknown> {
 
 This interface represents the minimum contract that a repository-like object must fulfill to be extended by plugins. It's designed to work with both the `@kysera/repository` pattern and custom repository implementations.
 
-### isRepositoryLike
+### isRepositoryLike {#isrepositorylike}
 
 Type guard to check if an object is a repository-like object.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function isRepositoryLike<DB = unknown>(obj: unknown): obj is BaseRepositoryLike<DB>
 ```
@@ -946,7 +945,7 @@ function isRepositoryLike<DB = unknown>(obj: unknown): obj is BaseRepositoryLike
 
 **Example:**
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { isRepositoryLike } from '@kysera/executor'
 
@@ -962,7 +961,7 @@ extendRepository<T extends object>(repo: T): T {
 }
 ```
 
-## Intercepted Methods
+## Intercepted Methods {#intercepted-methods}
 
 The executor intercepts these Kysely methods to apply plugins:
 
@@ -1028,11 +1027,11 @@ const result = await executor
 // soft-delete filter applied inside CTE definition
 ```
 
-## Limitations
+## Limitations {#limitations}
 
 While the executor provides powerful plugin capabilities, there are some limitations to be aware of:
 
-### 1. SQL Template Strings
+### 1. SQL Template Strings {#1-sql-template-strings-sql}
 
 Raw SQL template strings bypass plugin interception entirely:
 
@@ -1053,7 +1052,7 @@ const users = await executor.selectFrom('users').selectAll().execute()
 
 **Workaround:** Use Kysely's query builder methods instead of raw SQL when plugins are needed.
 
-### 2. CTEs (Common Table Expressions)
+### 2. CTEs (Common Table Expressions) {#2-ctes-common-table-expressions}
 
 CTEs using `.with()` and `.withRecursive()` **are** intercepted. The executor wraps the callback so that queries inside the CTE definition go through the plugin proxy, and the result of `.with()` is also wrapped:
 
@@ -1079,7 +1078,7 @@ const visible = await executor
   .execute()
 ```
 
-### 3. Dynamic Query Building
+### 3. Dynamic Query Building {#3-dynamic-query-building}
 
 Queries built outside the executor context don't get plugin interception:
 
@@ -1098,7 +1097,7 @@ const users = await executor.selectFrom('users').selectAll().execute()
 
 **Workaround:** Always start queries from the executor, not the raw database instance.
 
-### 4. Subqueries
+### 4. Subqueries {#4-subqueries}
 
 Subqueries created with `.selectFrom()` inside expressions don't trigger interception:
 
@@ -1133,7 +1132,7 @@ const visiblePosts = await executor
 
 **Workaround:** Use joins instead of subqueries, or manually apply plugin filters.
 
-### 5. Schema Introspection
+### 5. Schema Introspection {#5-schema-introspection}
 
 Kysely's schema introspection methods bypass plugins:
 
@@ -1147,11 +1146,11 @@ const tables = await executor.introspection.getTables()
 
 **Note:** This is expected behavior - introspection is metadata only and should not be filtered.
 
-## Usage Patterns
+## Usage Patterns {#usage-patterns}
 
-### With Repository Pattern
+### With Repository Pattern {#with-repository-pattern}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createExecutor } from '@kysera/executor'
 import { createORM } from '@kysera/repository'
@@ -1176,7 +1175,7 @@ const userRepo = orm.createRepository(exec => {
 await userRepo.softDelete(userId)
 ```
 
-### With DAL Pattern
+### With DAL Pattern {#with-dal-pattern}
 
 ```typescript
 import { createExecutor } from '@kysera/executor'
@@ -1202,7 +1201,7 @@ await withTransaction(executor, async ctx => {
 })
 ```
 
-### Transaction Propagation
+### Transaction Propagation {#transaction-propagation}
 
 Plugins automatically propagate through transactions:
 
@@ -1220,11 +1219,11 @@ await executor.transaction().execute(async trx => {
 })
 ```
 
-### Bypassing Plugins
+### Bypassing Plugins {#bypassing-plugins}
 
 Use `getRawDb` to bypass plugin interceptors:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 const executor = await createExecutor(db, [softDeletePlugin()])
 
@@ -1238,9 +1237,9 @@ const allUsers = await rawDb.selectFrom('users').selectAll().execute()
 // Returns ALL users including deleted
 ```
 
-### Custom Plugin Example
+### Custom Plugin Example {#custom-plugin-example}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import type { Plugin, QueryBuilderContext } from '@kysera/executor'
 
@@ -1273,15 +1272,15 @@ const users = await executor.selectFrom('users').selectAll().execute()
 // Automatically filtered by tenant_id = 'tenant-123'
 ```
 
-## Architecture
+## Architecture {#architecture}
 
-### How It Works
+### How It Works {#how-it-works}
 
 The executor uses different strategies based on plugin configuration:
 
 **1. Marker-Only Path** (no plugins, or no plugin has `interceptQuery`):
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Returns a lightweight Proxy that answers the marker properties
 // (__kysera, __plugins = the plugins you passed, __rawDb) and skips
@@ -1301,7 +1300,7 @@ query methods are bound to the underlying Kysely instance and passed through.
 
 **2. Proxy Path** (with interceptors):
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Creates Proxy to intercept method calls
 return new Proxy(db, {
@@ -1321,7 +1320,7 @@ return new Proxy(db, {
 })
 ```
 
-### Intercepted Methods
+### Intercepted Methods {#intercepted-methods-1}
 
 These methods trigger plugin interception:
 
@@ -1336,13 +1335,13 @@ These methods trigger plugin interception:
 
 Methods not listed above pass through without interception (bound to the target); derived-instance methods (`withSchema()`, `transaction()`, `with()`, ...) return re-wrapped instances so plugins are never silently lost.
 
-:::note Interception inside common table expressions
+:::note{title="Interception inside common table expressions"}
 In `with()` and `withRecursive()`, the callback receives a plugin-aware query creator. A physical table read such as `qb.selectFrom('users')` inside that callback runs the query interceptors. A subsequent unqualified read of the CTE name skips them, so the executor never adds an extra filter to the CTE result.
 
 A schema-qualified physical table or a write target still receives interception even if a CTE has the same name. A prebuilt expression passed directly to `with()` keeps the rules of the builder that created it. Construct it through the executor to apply Kysera filters.
 :::
 
-### Plugin Lifecycle
+### Plugin Lifecycle {#plugin-lifecycle}
 
 1. **Validation** - `validatePlugins()` checks for conflicts, dependencies, circular dependencies
 2. **Ordering** - `resolvePluginOrder()` performs topological sort with priority
@@ -1350,7 +1349,7 @@ A schema-qualified physical table or a write target still receives interception 
 4. **Filtering** - Only plugins with `interceptQuery` are cached as interceptors
 5. **Execution** - Interceptors applied on each intercepted method call
 
-### Transaction Handling
+### Transaction Handling {#transaction-handling}
 
 Transactions inherit plugins automatically:
 
@@ -1371,9 +1370,9 @@ types are exported as `WrappedTransactionBuilder<DB>` (from
 `execute`) and `WrappedControlledTransactionBuilder<DB>` (from
 `executor.startTransaction()`) for use in your own signatures.
 
-## Performance
+## Performance {#performance}
 
-### Zero Overhead Fast Paths
+### Zero Overhead Fast Paths {#zero-overhead-fast-paths}
 
 The executor uses multiple optimization strategies:
 
@@ -1384,9 +1383,9 @@ The executor uses multiple optimization strategies:
    - Cached intercepted methods
    - Cached transaction wrapper
 
-### Benchmarks
+### Benchmarks {#benchmarks}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Plain Kysely
 const db = new Kysely({ ... });
@@ -1409,22 +1408,22 @@ const users = await executor.selectFrom('users').selectAll().execute();
 // ~1.1x (Proxy overhead + plugin execution)
 ```
 
-## Schema Plugin
+## Schema Plugin {#schema-plugin}
 
 The executor package includes a built-in Schema Plugin for unified schema management across all queries.
 
-### schemaPlugin
+### schemaPlugin {#schemaplugin}
 
 Create a schema management plugin with validation and resolution capabilities.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { schemaPlugin, getResolvedSchema } from '@kysera/executor'
 
 function schemaPlugin(options?: SchemaPluginOptions): Plugin
 ```
 
-### SchemaPluginOptions
+### SchemaPluginOptions {#schemapluginoptions}
 
 ```typescript
 interface SchemaPluginOptions {
@@ -1441,7 +1440,7 @@ interface SchemaPluginOptions {
 }
 ```
 
-### Usage Examples
+### Usage Examples {#usage-examples}
 
 **Basic usage with default schema:**
 
@@ -1455,7 +1454,7 @@ const executor = await createExecutor(db, [
 const users = await executor.selectFrom('users').selectAll().execute()
 ```
 
-:::info Validation and metadata only — not query rewriting
+:::info{title="Validation and metadata only — not query rewriting"}
 `schemaPlugin` does **not** rewrite queries to another schema. Its `interceptQuery` only validates the schema (against `allowedSchemas`) and records the resolved schema in `context.metadata.__resolvedSchema` for downstream plugins. To actually route queries to a schema, use `executor.withSchema('...')` — as in the multi-tenant example below.
 :::
 
@@ -1534,7 +1533,7 @@ The resolved value is validated against `allowedSchemas` (throwing or falling ba
 
 **With schema validation:**
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 const executor = await createExecutor(db, [
   schemaPlugin({
@@ -1548,11 +1547,11 @@ const executor = await createExecutor(db, [
 ])
 ```
 
-### getResolvedSchema
+### getResolvedSchema {#getresolvedschema}
 
 Utility function to retrieve the resolved schema from query context metadata.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function getResolvedSchema(context: QueryBuilderContext): string | undefined
 ```
@@ -1573,11 +1572,11 @@ const myPlugin: Plugin = {
 }
 ```
 
-### SchemaValidationError
+### SchemaValidationError {#schemavalidationerror}
 
 Error thrown when schema validation fails.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 class SchemaValidationError extends Error {
   constructor(
@@ -1607,7 +1606,7 @@ try {
 
 During `createExecutor()` (i.e. thrown from `onInit`, e.g. an invalid `defaultSchema`), the error surfaces as a `PluginValidationError` of type `INITIALIZATION_FAILED` instead.
 
-### Plugin Details
+### Plugin Details {#plugin-details}
 
 - **Name:** `@kysera/schema`
 - **Version:** `1.0.0`
@@ -1615,7 +1614,7 @@ During `createExecutor()` (i.e. thrown from `onInit`, e.g. an invalid `defaultSc
 
 The CONTEXT-tier priority ensures the schema context is resolved before security plugins like RLS (priority 1000) and filter plugins like soft-delete (priority 500) process the query, so they can read `metadata.__resolvedSchema`.
 
-## See Also
+## See Also {#see-also}
 
 - [Repository API](/docs/api/repository) - Repository pattern reference
 - [DAL API](/docs/api/dal) - Functional Data Access Layer reference

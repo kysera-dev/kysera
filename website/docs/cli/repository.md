@@ -1,14 +1,13 @@
 ---
-sidebar_position: 10
 title: repository
 description: Repository introspection and management
 ---
 
-# kysera repository
+# kysera repository {#kysera-repository}
 
 Repository introspection and management tools for analyzing and validating your repository classes.
 
-## Commands
+## Commands {#commands}
 
 | Command    | Description                                |
 | ---------- | ------------------------------------------ |
@@ -17,7 +16,7 @@ Repository introspection and management tools for analyzing and validating your 
 | `validate` | Validate schemas against database          |
 | `methods`  | Show available repository methods          |
 
-## list
+## list {#list}
 
 List all repository classes found in the project.
 
@@ -25,7 +24,7 @@ List all repository classes found in the project.
 kysera repository list [options]
 ```
 
-### Options
+### Options {#options}
 
 | Option                   | Description                                         |
 | ------------------------ | --------------------------------------------------- |
@@ -36,7 +35,7 @@ kysera repository list [options]
 | `--json`                 | Output as JSON                                      |
 | `--config <path>`        | Path to configuration file                          |
 
-### Examples
+### Examples {#examples}
 
 ```bash
 # List all repositories
@@ -58,7 +57,7 @@ kysera repository list --pattern "**/*Repo.ts"
 kysera repository list --json
 ```
 
-### Output
+### Output {#output}
 
 **Table View (default):**
 
@@ -94,7 +93,7 @@ UserRepository
     ...
 ```
 
-### Summary
+### Summary {#summary}
 
 The command provides a summary showing:
 
@@ -103,7 +102,7 @@ The command provides a summary showing:
 - Percentage with pagination
 - Percentage with soft delete
 
-## inspect
+## inspect {#inspect}
 
 Inspect a specific repository in detail.
 
@@ -113,7 +112,7 @@ kysera repository inspect [options]
 
 The repository is selected with `-f/--file` or `-c/--className` — there is no positional argument.
 
-### Options
+### Options {#options-1}
 
 | Option                   | Description                |
 | ------------------------ | -------------------------- |
@@ -126,7 +125,7 @@ The repository is selected with `-f/--file` or `-c/--className` — there is no 
 | `--json`                 | Output as JSON             |
 | `--config <path>`        | Path to configuration file |
 
-### Examples
+### Examples {#examples-1}
 
 ```bash
 # Inspect by class name
@@ -142,7 +141,7 @@ kysera repository inspect -c UserRepository --show-dependencies --show-complexit
 kysera repository inspect -c UserRepository --show-database
 ```
 
-### Output
+### Output {#output-1}
 
 Inspection provides:
 
@@ -154,7 +153,7 @@ Inspection provides:
 - Plugins used
 - Validation schema details
 
-## validate
+## validate {#validate}
 
 Validate repository schemas against the actual database schema.
 
@@ -162,7 +161,7 @@ Validate repository schemas against the actual database schema.
 kysera repository validate [options]
 ```
 
-### Options
+### Options {#options-2}
 
 | Option                   | Description                                         |
 | ------------------------ | --------------------------------------------------- |
@@ -175,7 +174,7 @@ kysera repository validate [options]
 | `--json`                 | Output as JSON                                      |
 | `--config <path>`        | Path to configuration file                          |
 
-### Examples
+### Examples {#examples-2}
 
 ```bash
 # Validate all repositories
@@ -191,7 +190,7 @@ kysera repository validate -d lib
 kysera repository validate --fix
 ```
 
-### Validation Checks
+### Validation Checks {#validation-checks}
 
 The validator checks:
 
@@ -203,7 +202,7 @@ The validator checks:
 | Primary keys       | ID fields match primary key definition     |
 | Foreign keys       | References match foreign key constraints   |
 
-### Output
+### Output {#output-2}
 
 ```
 Validating repositories against database schema...
@@ -225,7 +224,7 @@ Summary:
   Errors: 1
 ```
 
-## methods
+## methods {#methods}
 
 Show available methods across all repositories.
 
@@ -233,7 +232,7 @@ Show available methods across all repositories.
 kysera repository methods [options]
 ```
 
-### Options
+### Options {#options-3}
 
 | Option                    | Description                                                |
 | ------------------------- | ---------------------------------------------------------- |
@@ -248,7 +247,7 @@ kysera repository methods [options]
 | `--json`                  | Output as JSON                                             |
 | `--config <path>`         | Path to configuration file                                 |
 
-### Examples
+### Examples {#examples-3}
 
 ```bash
 # List all methods
@@ -267,7 +266,7 @@ kysera repository methods --group-by type
 kysera repository methods -r UserRepository --markdown
 ```
 
-### Output
+### Output {#output-3}
 
 **Default view:**
 
@@ -302,9 +301,9 @@ UserRepository:
   ...
 ```
 
-## Use Cases
+## Use Cases {#use-cases}
 
-### Code Review
+### Code Review {#code-review}
 
 ```bash
 # Check repository coverage
@@ -314,7 +313,7 @@ kysera repository list
 kysera repository list --show-schemas
 ```
 
-### Database Sync
+### Database Sync {#database-sync}
 
 ```bash
 # Check for schema drift
@@ -324,7 +323,7 @@ kysera repository validate
 kysera repository validate --fix
 ```
 
-### Documentation
+### Documentation {#documentation}
 
 ```bash
 # Generate method inventory
@@ -334,7 +333,7 @@ kysera repository methods --file src/repositories/UserRepository.ts --json > rep
 kysera repository list --json --show-methods > repositories.json
 ```
 
-### Onboarding
+### Onboarding {#onboarding}
 
 ```bash
 # Understand available queries
@@ -344,11 +343,11 @@ kysera repository methods --filter "find*"
 kysera repository inspect -c UserRepository
 ```
 
-## Configuration
+## Configuration {#configuration}
 
 Repository commands scan the directory given by `-d/--directory` (default: `src`) with the `-p/--pattern` glob (default: `**/*Repository.ts`). Output locations for generated code come from the `generate` section of `kysera.config.ts`:
 
-```typescript
+```typescript example
 export default {
   generate: {
     repositories: './src/repositories',
@@ -358,7 +357,7 @@ export default {
 }
 ```
 
-## See Also
+## See Also {#see-also}
 
 - [Generate Commands](/docs/cli/generate) - Generate repository code
 - [@kysera/repository](/docs/api/repository) - Repository API

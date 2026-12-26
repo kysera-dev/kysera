@@ -1,18 +1,17 @@
 ---
-sidebar_position: 11
 title: schema
 description: PostgreSQL schema management commands
 ---
 
-# kysera schema
+# kysera schema {#kysera-schema}
 
 PostgreSQL schema management commands for multi-tenant and modular database architectures.
 
-:::info PostgreSQL Only
+:::info{title="PostgreSQL Only"}
 Schema management commands are only available for PostgreSQL databases. SQLite has no schema support, and MySQL uses databases as the equivalent concept.
 :::
 
-## Commands
+## Commands {#commands}
 
 | Command   | Description                              |
 | --------- | ---------------------------------------- |
@@ -25,7 +24,7 @@ Schema management commands are only available for PostgreSQL databases. SQLite h
 
 ---
 
-### list
+### list {#list}
 
 List all database schemas.
 
@@ -87,7 +86,7 @@ tenant_globex  15      app_user   1.87 MB   globex
 
 ---
 
-### create
+### create {#create}
 
 Create a new database schema.
 
@@ -148,7 +147,7 @@ kysera schema create 123 --tenant 123
 
 ---
 
-### drop
+### drop {#drop}
 
 Drop a database schema.
 
@@ -207,7 +206,7 @@ Warning: You are about to drop schema 'tenant_old'
 
 ---
 
-### info
+### info {#info}
 
 Show detailed information about a schema.
 
@@ -311,7 +310,7 @@ comments_post_fkey  comments post_id   public.posts.id            CASCADE   CASC
 
 ---
 
-### clone
+### clone {#clone}
 
 Clone a schema's structure (and optionally data) to a new schema.
 
@@ -381,7 +380,7 @@ Next steps:
 
 ---
 
-### compare
+### compare {#compare}
 
 Compare two schemas and show differences.
 
@@ -478,9 +477,9 @@ Summary:
 
 ---
 
-## Multi-Tenant Workflow
+## Multi-Tenant Workflow {#multi-tenant-workflow}
 
-### Initial Setup
+### Initial Setup {#initial-setup}
 
 1. **Create a template schema:**
 
@@ -516,7 +515,7 @@ Summary:
    kysera schema drop tenant_old --cascade --force
    ```
 
-### Schema Migration Strategy
+### Schema Migration Strategy {#schema-migration-strategy}
 
 When updating the database structure:
 
@@ -532,7 +531,7 @@ kysera migrate up --schema tenant_acme
 kysera migrate up --schema tenant_globex
 ```
 
-### Automated Tenant Provisioning
+### Automated Tenant Provisioning {#automated-tenant-provisioning}
 
 ```bash
 #!/bin/bash
@@ -549,13 +548,13 @@ echo "Tenant $TENANT_ID provisioned successfully"
 
 ---
 
-## Configuration
+## Configuration {#configuration}
 
-### Schema in Configuration File
+### Schema in Configuration File {#schema-in-configuration-file}
 
 You can set a default schema in `kysera.config.ts`:
 
-```typescript
+```typescript example
 export default {
   database: {
     dialect: 'postgres',
@@ -565,9 +564,9 @@ export default {
 }
 ```
 
-### Environment-Based Schema
+### Environment-Based Schema {#environment-based-schema}
 
-```typescript
+```typescript example
 export default {
   database: {
     // ...
@@ -578,7 +577,7 @@ export default {
 
 ---
 
-## Related Documentation
+## Related Documentation {#related-documentation}
 
 - [PostgreSQL Schema Management](/docs/api/dialects#schema-management-methods) - Programmatic API
 - [Multi-Tenant SaaS Example](/docs/examples/multi-tenant-saas) - Full example application

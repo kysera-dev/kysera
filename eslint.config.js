@@ -27,7 +27,7 @@ export default tseslint.config(
   {
     languageOptions: {
       parserOptions: {
-        project: ['./tsconfig.json', './packages/*/tsconfig.json', './apps/*/tsconfig.json', './examples/*/tsconfig.json', './scripts/tsconfig.json'],
+        project: ['./tsconfig.json', './packages/*/tsconfig.json', './apps/*/tsconfig.json', './examples/*/tsconfig.json', './scripts/tsconfig.json', './.xec/tsconfig.json'],
         tsconfigRootDir: import.meta.dirname
       }
     },

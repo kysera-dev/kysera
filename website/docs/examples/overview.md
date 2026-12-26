@@ -1,20 +1,19 @@
 ---
-sidebar_position: 1
 title: Examples Overview
 description: Production-ready example applications
 ---
 
-# Examples
+# Examples {#examples}
 
 Production-ready example applications demonstrating Kysera patterns.
 
-:::info Documentation vs Source Code
+:::info{title="Documentation vs Source Code"}
 This documentation shows **recommended production patterns** using the full Kysera API including plugins. The actual example applications in `/examples/` are **simplified demonstrations** that may not use all features shown here. Use these docs as a guide for building production applications.
 :::
 
-## Available Examples
+## Available Examples {#available-examples}
 
-### [Blog Application](/docs/examples/blog-app)
+### [Blog Application](/docs/examples/blog-app) {#blog-application}
 
 Foundational example demonstrating core Kysera features.
 
@@ -28,7 +27,7 @@ Foundational example demonstrating core Kysera features.
 
 **Best for:** Learning the basics, simple CRUD applications.
 
-### [E-Commerce Application](/docs/examples/e-commerce)
+### [E-Commerce Application](/docs/examples/e-commerce) {#e-commerce-application}
 
 Advanced patterns for production e-commerce systems.
 
@@ -42,7 +41,7 @@ Advanced patterns for production e-commerce systems.
 
 **Best for:** Understanding transactions, complex business logic.
 
-### [Multi-Tenant SaaS](/docs/examples/multi-tenant-saas)
+### [Multi-Tenant SaaS](/docs/examples/multi-tenant-saas) {#multi-tenant-saas}
 
 Enterprise multi-tenant architecture patterns.
 
@@ -56,19 +55,19 @@ Enterprise multi-tenant architecture patterns.
 
 **Best for:** SaaS applications, enterprise systems.
 
-## Learning Path
+## Learning Path {#learning-path}
 
 1. **Start with Blog App** - Learn repository pattern, validation, basic CRUD
 2. **Move to E-Commerce** - Understand transactions, state machines, locking
 3. **Explore Multi-Tenant** - Master tenant isolation, RLS, context management
 
-## Common Patterns
+## Common Patterns {#common-patterns}
 
-### Repository Factory
+### Repository Factory {#repository-factory}
 
 All examples use the hand-rolled repository factory pattern:
 
-```typescript
+```typescript example
 import type { Executor } from '@kysera/core'
 import type { Database, UsersTable } from '../db/schema.js'
 import { z } from 'zod'
@@ -98,7 +97,7 @@ export function createUserRepository(executor: Executor<Database>) {
 }
 ```
 
-### Transaction Usage
+### Transaction Usage {#transaction-usage}
 
 ```typescript
 await db.transaction().execute(async trx => {
@@ -121,9 +120,9 @@ await db.transaction().execute(async trx => {
 })
 ```
 
-### Validation Strategy
+### Validation Strategy {#validation-strategy}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Zod schemas for validation
 const CreateUserSchema = z.object({
@@ -140,7 +139,7 @@ const mapUserRow = (row: Selectable<UsersTable>): User => ({
 })
 ```
 
-## Running Examples
+## Running Examples {#running-examples}
 
 ```bash
 # Clone repository

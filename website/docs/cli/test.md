@@ -1,16 +1,15 @@
 ---
-sidebar_position: 7
 title: test
 description: Test environment commands
 ---
 
-# kysera test
+# kysera test {#kysera-test}
 
 Test environment setup and management.
 
-## Commands
+## Commands {#commands}
 
-### setup
+### setup {#setup}
 
 Set up test environment.
 
@@ -57,7 +56,7 @@ kysera test setup -e ci --clean
 kysera test setup --fixtures users posts
 ```
 
-### seed
+### seed {#seed}
 
 Seed test database.
 
@@ -97,7 +96,7 @@ kysera test seed --seed 42
 kysera test seed --custom ./tests/seeders/custom.ts
 ```
 
-### fixtures
+### fixtures {#fixtures}
 
 Manage test fixtures.
 
@@ -138,7 +137,7 @@ kysera test fixtures --save baseline
 kysera test fixtures --validate
 ```
 
-### teardown
+### teardown {#teardown}
 
 Clean up test environment.
 
@@ -161,9 +160,9 @@ kysera test teardown
 --config <path>           Path to configuration file
 ```
 
-## Fixture Format
+## Fixture Format {#fixture-format}
 
-### JSON Fixtures
+### JSON Fixtures {#json-fixtures}
 
 ```json
 // fixtures/users.json
@@ -175,11 +174,11 @@ kysera test teardown
 }
 ```
 
-### JavaScript/TypeScript Fixtures
+### JavaScript/TypeScript Fixtures {#javascripttypescript-fixtures}
 
 A fixture module default-exports an object with the target `table` and its `data` rows (`@kysera/cli` is binary-only, so there is no importable `Fixture` type):
 
-```typescript
+```typescript example
 // fixtures/users.ts
 export default {
   table: 'users',
@@ -190,9 +189,9 @@ export default {
 }
 ```
 
-## Workflow Examples
+## Workflow Examples {#workflow-examples}
 
-### Basic Test Setup
+### Basic Test Setup {#basic-test-setup}
 
 ```bash
 # Before tests
@@ -205,7 +204,7 @@ npm test
 kysera test teardown
 ```
 
-### CI/CD Pipeline
+### CI/CD Pipeline {#cicd-pipeline}
 
 ```yaml
 # .github/workflows/test.yml
@@ -222,7 +221,7 @@ jobs:
         if: always()
 ```
 
-### Parallel Testing
+### Parallel Testing {#parallel-testing}
 
 ```bash
 # Setup with parallel support
@@ -232,9 +231,9 @@ kysera test setup --parallel --isolation schema
 npm test -- --parallel
 ```
 
-## Best Practices
+## Best Practices {#best-practices}
 
-### 1. Use Transaction Isolation
+### 1. Use Transaction Isolation {#1-use-transaction-isolation}
 
 ```bash
 kysera test setup --isolation transaction
@@ -242,11 +241,11 @@ kysera test setup --isolation transaction
 
 Fastest option - each test runs in a transaction that rolls back.
 
-### 2. Keep Fixtures Minimal
+### 2. Keep Fixtures Minimal {#2-keep-fixtures-minimal}
 
 Only essential data for tests. Use factories for test-specific data.
 
-### 3. Clean Before Test Runs
+### 3. Clean Before Test Runs {#3-clean-before-test-runs}
 
 ```bash
 kysera test setup --clean
@@ -254,7 +253,7 @@ kysera test setup --clean
 
 Ensures consistent starting state.
 
-### 4. Separate Test Database
+### 4. Separate Test Database {#4-separate-test-database}
 
 ```bash
 kysera test setup -d myapp_test

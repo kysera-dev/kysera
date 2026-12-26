@@ -1,14 +1,13 @@
 ---
-sidebar_position: 6
 title: Plugin Authoring Guide
 description: How to create custom plugins for Kysera
 ---
 
-# Plugin Authoring Guide
+# Plugin Authoring Guide {#plugin-authoring-guide}
 
 Learn how to create custom plugins to extend Kysera's functionality using **@kysera/executor's** Unified Execution Layer.
 
-## Plugin Architecture
+## Plugin Architecture {#plugin-architecture}
 
 Kysera plugins are powered by **@kysera/executor**, which provides a unified execution layer for both Repository and DAL patterns. The architecture combines:
 
@@ -20,9 +19,9 @@ Kysera plugins are powered by **@kysera/executor**, which provides a unified exe
 
 Plugins can use both interception and method override together, providing flexibility while maintaining predictability.
 
-## Plugin Interface
+## Plugin Interface {#plugin-interface}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import type { Plugin } from '@kysera/executor'
 
@@ -68,7 +67,7 @@ interface QueryBuilderContext {
 - **`alias` / `tableExpression`**: Qualify column conditions with `context.alias ?? context.table` — once a table is aliased, SQL exposes only the alias as correlation name.
 - **`metadata`**: Plugin-to-plugin communication, and also seedable from application code via `withPluginMetadata(executor, {...})`. Plugins may honor *behavioral* opt-outs from it (row visibility, verbosity), but must NOT honor security bypasses — the channel is reachable by any caller holding the executor.
 
-### Intercepted Methods
+### Intercepted Methods {#intercepted-methods}
 
 The executor intercepts these Kysely methods for plugin processing:
 
@@ -84,11 +83,11 @@ const INTERCEPTED_METHODS = [
 ] as const
 ```
 
-## Creating a Plugin
+## Creating a Plugin {#creating-a-plugin}
 
-### Step 1: Define Options
+### Step 1: Define Options {#step-1-define-options}
 
-```typescript
+```typescript example
 export interface MyPluginOptions {
   enabled?: boolean
   customField?: string
@@ -96,10 +95,10 @@ export interface MyPluginOptions {
 }
 ```
 
-### Step 2: Create Plugin Factory
+### Step 2: Create Plugin Factory {#step-2-create-plugin-factory}
 
-{/* doc-snippet: skip */}
-```typescript
+<!-- doc-snippet: skip -->
+```typescript example
 import type { Plugin } from '@kysera/executor'
 import type { Kysely } from 'kysely'
 import { silentLogger, type KyseraLogger } from '@kysera/core'
@@ -180,21 +179,21 @@ export const myPlugin = (options: MyPluginOptions = {}): Plugin => {
 }
 ```
 
-### Step 3: Export Plugin
+### Step 3: Export Plugin {#step-3-export-plugin}
 
-```typescript
+```typescript example
 // src/index.ts
 export { myPlugin } from './plugin'
 export type { MyPluginOptions } from './plugin'
 ```
 
-## Plugin Patterns
+## Plugin Patterns {#plugin-patterns}
 
-### 1. Query Interception (Recommended for filtering)
+### 1. Query Interception (Recommended for filtering) {#1-query-interception-recommended-for-filtering}
 
 Modify queries before execution. Works in **both Repository and DAL patterns**:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import type { Plugin, QueryBuilderContext } from '@kysera/executor'
 
@@ -231,11 +230,11 @@ const myPlugin = (): Plugin => ({
 - `replaceInto` → `operation: 'replace'`
 - `mergeInto` → `operation: 'merge'`
 
-### 2. Repository Extension (Recommended for new methods)
+### 2. Repository Extension (Recommended for new methods) {#2-repository-extension-recommended-for-new-methods}
 
 Add or replace repository methods (Repository pattern only):
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 extendRepository(repo) {
   const baseRepo = repo as any
@@ -261,11 +260,11 @@ extendRepository(repo) {
 }
 ```
 
-### 3. Scoped Opt-Outs with withPluginMetadata
+### 3. Scoped Opt-Outs with withPluginMetadata {#3-scoped-opt-outs-with-withpluginmetadata}
 
 Extension methods sometimes need to see rows their own plugin normally hides — `findWithDeleted()` must skip the soft-delete filter, for example. Do **not** bypass the executor for this. Derive a metadata-scoped executor with `withPluginMetadata` and make your interceptor honor the flag:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { withPluginMetadata } from '@kysera/executor'
 
@@ -298,15 +297,15 @@ extendRepository(repo) {
 
 The metadata channel is scoped: only plugins that explicitly read a key react to it, and every other interceptor still runs. This is how the first-party soft-delete and audit plugins implement `findWithDeleted()`, `restore()`, and old-value capture. Plugins may honor *behavioral* opt-outs this way (row visibility, verbosity), but must never honor security bypasses — the channel is reachable by any caller holding the executor.
 
-:::danger getRawDb bypasses every plugin
+:::danger{title="getRawDb bypasses every plugin"}
 `getRawDb(executor)` returns the raw Kysely instance with **all** interception disabled — including security plugins. Implementing `findWithDeleted()` with `getRawDb` is exactly the anti-pattern removed in Kysera 0.9: combined with RLS it leaked other tenants' rows. Reserve `getRawDb` for genuinely plugin-free internals (e.g. dialect detection), never for row-visibility opt-outs.
 :::
 
-## Plugin Toolkit (@kysera/core)
+## Plugin Toolkit (@kysera/core) {#plugin-toolkit-kyseracore}
 
 `@kysera/core` exports a small plugin-base toolkit that the first-party plugins are built on. Use it to get consistent options, defaults, and table filtering:
 
-```typescript
+```typescript example
 import {
   createPluginConfig,
   createPluginMetadata,
@@ -351,11 +350,11 @@ export const myPlugin = (options: MyPluginOptions = {}): Plugin => {
 | `PLUGIN_PRIORITIES` | Priority tiers: `CONTEXT` 1100, `SECURITY` 1000, `FILTER` 500, `TRANSFORM` 100, `AUDIT` 50, `DEFAULT` 0, `DEBUG` -100 |
 | `TableFilterConfig` / `shouldApplyToTable(table, config)` | Whitelist/blacklist matching — a `tables` whitelist takes precedence over `excludeTables` |
 
-## Type Safety
+## Type Safety {#type-safety}
 
-### Define Extended Repository Type
+### Define Extended Repository Type {#define-extended-repository-type}
 
-```typescript
+```typescript example
 interface SoftDeleteMethods<T> {
   softDelete(id: number): Promise<T>
   restore(id: number): Promise<T>
@@ -366,9 +365,9 @@ interface SoftDeleteMethods<T> {
 export type SoftDeleteRepository<T, DB> = Repository<T, DB> & SoftDeleteMethods<T>
 ```
 
-### Export Options Schema
+### Export Options Schema {#export-options-schema}
 
-```typescript
+```typescript example
 import { z } from 'zod'
 
 export const SoftDeleteOptionsSchema = z.object({
@@ -381,9 +380,9 @@ export const SoftDeleteOptionsSchema = z.object({
 export type SoftDeleteOptions = z.infer<typeof SoftDeleteOptionsSchema>
 ```
 
-## Testing Plugins
+## Testing Plugins {#testing-plugins}
 
-### Unit Tests
+### Unit Tests {#unit-tests}
 
 ```typescript
 import { describe, it, expect } from 'vitest'
@@ -413,7 +412,7 @@ describe('MyPlugin', () => {
 })
 ```
 
-### Integration Tests
+### Integration Tests {#integration-tests}
 
 ```typescript
 import { createORM } from '@kysera/repository'
@@ -442,18 +441,18 @@ describe('MyPlugin Integration', () => {
 })
 ```
 
-## Best Practices
+## Best Practices {#best-practices}
 
-### 1. Use Semantic Versioning
+### 1. Use Semantic Versioning {#1-use-semantic-versioning}
 
-```typescript
+```typescript example
 export const myPlugin = (): Plugin => ({
   name: '@myorg/my-plugin',
   version: '1.0.0' // Follow semver
 })
 ```
 
-### 2. Document Limitations
+### 2. Document Limitations {#2-document-limitations}
 
 ```typescript
 /**
@@ -464,9 +463,9 @@ export const myPlugin = (): Plugin => ({
  */
 ```
 
-### 3. Handle Errors Gracefully
+### 3. Handle Errors Gracefully {#3-handle-errors-gracefully}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 extendRepository(repo) {
   if (!('tableName' in repo)) {
@@ -476,20 +475,20 @@ extendRepository(repo) {
 }
 ```
 
-### 4. Support Configuration
+### 4. Support Configuration {#4-support-configuration}
 
-{/* doc-snippet: skip */}
-```typescript
+<!-- doc-snippet: skip -->
+```typescript example
 export const myPlugin = (options: MyPluginOptions = {}): Plugin => {
   const config = { ...defaultOptions, ...options }
   // Use config throughout
 }
 ```
 
-### 5. Use Logging
+### 5. Use Logging {#5-use-logging}
 
-{/* doc-snippet: skip */}
-```typescript
+<!-- doc-snippet: skip -->
+```typescript example
 import { silentLogger, KyseraLogger } from '@kysera/core'
 
 export interface MyPluginOptions {
@@ -502,9 +501,9 @@ export const myPlugin = (options: MyPluginOptions = {}): Plugin => {
 }
 ```
 
-### 6. Declare Dependencies and Priority
+### 6. Declare Dependencies and Priority {#6-declare-dependencies-and-priority}
 
-```typescript
+```typescript example
 export const myPlugin = (): Plugin => ({
   name: '@myorg/my-plugin',
   version: '1.0.0',
@@ -539,10 +538,10 @@ export const myPlugin = (): Plugin => ({
 - Circular dependencies → `PluginValidationError`
 - Conflicts → `PluginValidationError`
 
-## Complete Example: Cache Plugin with Lifecycle
+## Complete Example: Cache Plugin with Lifecycle {#complete-example-cache-plugin-with-lifecycle}
 
-{/* doc-snippet: skip */}
-```typescript
+<!-- doc-snippet: skip -->
+```typescript example
 import type { Plugin, QueryBuilderContext } from '@kysera/executor'
 import type { Kysely } from 'kysely'
 import { silentLogger, type KyseraLogger } from '@kysera/core'
@@ -685,14 +684,14 @@ export const cachePlugin = (options: CachePluginOptions = {}): Plugin => {
 }
 ```
 
-### Lifecycle Best Practices
+### Lifecycle Best Practices {#lifecycle-best-practices}
 
 1. **onInit**: Set up resources (connections, intervals, caches)
 2. **interceptQuery/extendRepository**: Implement plugin functionality
 3. **onDestroy**: Clean up resources to prevent memory leaks
 
-{/* doc-snippet: skip */}
-```typescript
+<!-- doc-snippet: skip -->
+```typescript example
 export const myPlugin = (): Plugin => {
   let connection: DatabaseConnection | undefined
   let interval: NodeJS.Timeout | undefined

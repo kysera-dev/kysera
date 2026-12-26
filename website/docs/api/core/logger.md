@@ -1,21 +1,20 @@
 ---
-sidebar_position: 7
 title: Logger
 ---
 
-# Logger
+# Logger {#logger}
 
 Shared logging interface for the Kysera ecosystem. All packages can optionally accept this logger for consistent logging across your application.
 
-## Installation
+## Installation {#installation}
 
 ```bash
 npm install @kysera/core
 ```
 
-## API Reference
+## API Reference {#api-reference}
 
-### KyseraLogger Interface
+### KyseraLogger Interface {#kyseralogger-interface}
 
 ```typescript
 interface KyseraLogger {
@@ -30,7 +29,7 @@ interface KyseraLogger {
 
 A simple six-level interface (`trace` through `fatal`) that any logging library can implement.
 
-### consoleLogger
+### consoleLogger {#consolelogger}
 
 ```typescript
 import { consoleLogger } from '@kysera/core'
@@ -56,7 +55,7 @@ consoleLogger.fatal('Unrecoverable failure', error)
 
 Built-in console logger with `[kysera:level]` prefixes (`trace` maps to `console.debug`, `fatal` to `console.error` with a `FATAL:` prefix).
 
-### silentLogger
+### silentLogger {#silentlogger}
 
 ```typescript
 import { silentLogger } from '@kysera/core'
@@ -72,7 +71,7 @@ No-op logger for silent operation. Useful for:
 - Production environments where you want to disable verbose logging
 - Performance-critical code paths
 
-### createPrefixedLogger
+### createPrefixedLogger {#createprefixedlogger}
 
 ```typescript
 import { createPrefixedLogger, consoleLogger } from '@kysera/core'
@@ -93,9 +92,9 @@ userLogger.error('User not found', { id: 123 })
 
 **Returns:** `KyseraLogger` - A new logger with the prefix applied
 
-## Integration Examples
+## Integration Examples {#integration-examples}
 
-### With Debug Module
+### With Debug Module {#with-debug-module}
 
 ```typescript
 import { withDebug } from '@kysera/debug'
@@ -106,7 +105,7 @@ const debugDb = withDebug(db, {
 })
 ```
 
-### With Health Monitor
+### With Health Monitor {#with-health-monitor}
 
 ```typescript
 import { HealthMonitor } from '@kysera/infra'
@@ -118,7 +117,7 @@ const monitor = new HealthMonitor(db, {
 })
 ```
 
-### Custom Logger Implementation
+### Custom Logger Implementation {#custom-logger-implementation}
 
 Integrate with your preferred logging library:
 
@@ -138,7 +137,7 @@ const kyseraLogger: KyseraLogger = {
 }
 ```
 
-### Winston Integration
+### Winston Integration {#winston-integration}
 
 ```typescript
 import winston from 'winston'
@@ -159,9 +158,9 @@ const kyseraLogger: KyseraLogger = {
 }
 ```
 
-## Best Practices
+## Best Practices {#best-practices}
 
-### 1. Use Prefixed Loggers for Services
+### 1. Use Prefixed Loggers for Services {#1-use-prefixed-loggers-for-services}
 
 ```typescript
 class UserService {
@@ -174,7 +173,7 @@ class UserService {
 }
 ```
 
-### 2. Use Silent Logger in Tests
+### 2. Use Silent Logger in Tests {#2-use-silent-logger-in-tests}
 
 ```typescript
 import { silentLogger } from '@kysera/core'
@@ -184,7 +183,7 @@ const service = new MyService({
 })
 ```
 
-### 3. Environment-Based Logging
+### 3. Environment-Based Logging {#3-environment-based-logging}
 
 ```typescript
 import { consoleLogger, silentLogger } from '@kysera/core'
@@ -192,7 +191,7 @@ import { consoleLogger, silentLogger } from '@kysera/core'
 const logger = process.env.NODE_ENV === 'test' ? silentLogger : consoleLogger
 ```
 
-## Related
+## Related {#related}
 
 - [@kysera/debug](/docs/api/debug) - Query profiling with logging
 - [@kysera/infra](/docs/api/infra) - Health monitoring with logging

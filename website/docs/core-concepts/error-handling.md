@@ -1,15 +1,14 @@
 ---
-sidebar_position: 6
 title: Error Handling
 description: Error handling and typed errors in Kysera
 ---
 
-# Error Handling
+# Error Handling {#error-handling}
 
 
 Kysera provides a comprehensive error handling system with typed errors for different database operations. The error handling system includes improved error parsing for all supported databases.
 
-## Error Hierarchy
+## Error Hierarchy {#error-hierarchy}
 
 ```mermaid
 flowchart LR
@@ -30,13 +29,13 @@ flowchart LR
     TimestampsError --> TimestampColumnMissingError
 ```
 
-## Error Classes
+## Error Classes {#error-classes}
 
-### DatabaseError
+### DatabaseError {#databaseerror}
 
 Base error class for all database errors:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 class DatabaseError extends Error {
   readonly code: string
@@ -48,7 +47,7 @@ class DatabaseError extends Error {
 }
 ```
 
-### UniqueConstraintError
+### UniqueConstraintError {#uniqueconstrainterror}
 
 Thrown when a UNIQUE constraint is violated:
 
@@ -60,7 +59,7 @@ class UniqueConstraintError extends DatabaseError {
 }
 ```
 
-### ForeignKeyError
+### ForeignKeyError {#foreignkeyerror}
 
 Thrown when a FOREIGN KEY constraint is violated:
 
@@ -72,7 +71,7 @@ class ForeignKeyError extends DatabaseError {
 }
 ```
 
-### NotFoundError
+### NotFoundError {#notfounderror}
 
 Thrown when an entity is not found:
 
@@ -85,16 +84,16 @@ class NotFoundError extends DatabaseError {
 
 **Constructor:**
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 new NotFoundError(entity: string, filters?: Record<string, unknown>)
 ```
 
-### NotNullError
+### NotNullError {#notnullerror}
 
 Thrown when a NOT NULL constraint is violated:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 class NotNullError extends DatabaseError {
   readonly column: string
@@ -104,11 +103,11 @@ class NotNullError extends DatabaseError {
 }
 ```
 
-### CheckConstraintError
+### CheckConstraintError {#checkconstrainterror}
 
 Thrown when a CHECK constraint is violated:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 class CheckConstraintError extends DatabaseError {
   readonly constraint: string
@@ -118,7 +117,7 @@ class CheckConstraintError extends DatabaseError {
 }
 ```
 
-## Parsing Database Errors
+## Parsing Database Errors {#parsing-database-errors}
 
 Use `parseDatabaseError` to convert raw database errors into typed errors. The error parser intelligently handles database-specific error formats:
 
@@ -160,11 +159,11 @@ try {
 - **Database-Specific Parsing** - Handles PostgreSQL, MySQL, SQLite, and MSSQL error formats
 - **Detail Extraction** - Extracts constraint names, columns, and referenced tables from error messages
 
-## Multi-Database Support
+## Multi-Database Support {#multi-database-support}
 
 The error parser works with all supported databases:
 
-### PostgreSQL
+### PostgreSQL {#postgresql}
 
 ```typescript
 const error = parseDatabaseError(pgError, 'postgres')
@@ -176,7 +175,7 @@ const error = parseDatabaseError(pgError, 'postgres')
 // - Improved TRUNCATE error detection
 ```
 
-### MySQL
+### MySQL {#mysql}
 
 ```typescript
 const error = parseDatabaseError(mysqlError, 'mysql')
@@ -187,7 +186,7 @@ const error = parseDatabaseError(mysqlError, 'mysql')
 // - Enhanced constraint name extraction
 ```
 
-### SQLite
+### SQLite {#sqlite}
 
 ```typescript
 const error = parseDatabaseError(sqliteError, 'sqlite')
@@ -198,7 +197,7 @@ const error = parseDatabaseError(sqliteError, 'sqlite')
 // - Better column name extraction from error messages
 ```
 
-### MSSQL
+### MSSQL {#mssql}
 
 ```typescript
 const error = parseDatabaseError(mssqlError, 'mssql')
@@ -209,7 +208,7 @@ const error = parseDatabaseError(mssqlError, 'mssql')
 // - Constraint name extraction from error messages
 ```
 
-## Unified Error Codes
+## Unified Error Codes {#unified-error-codes}
 
 Kysera provides a unified error code system:
 
@@ -249,11 +248,11 @@ Kysera provides a unified error code system:
 'AUDIT_MISSING_VALUES'
 ```
 
-## Error Handling Patterns
+## Error Handling Patterns {#error-handling-patterns}
 
-### In Repositories
+### In Repositories {#in-repositories}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 async function createUser(data: CreateUserInput): Promise<User> {
   try {
@@ -270,7 +269,7 @@ async function createUser(data: CreateUserInput): Promise<User> {
 }
 ```
 
-### In API Handlers
+### In API Handlers {#in-api-handlers}
 
 ```typescript
 app.post('/users', async (req, res) => {
@@ -304,7 +303,7 @@ app.post('/users', async (req, res) => {
 })
 ```
 
-### Error Logging
+### Error Logging {#error-logging}
 
 ```typescript
 try {
@@ -321,7 +320,7 @@ try {
 }
 ```
 
-## JSON Serialization
+## JSON Serialization {#json-serialization}
 
 All errors support JSON serialization for API responses:
 
@@ -339,11 +338,11 @@ console.log(error.toJSON())
 // }
 ```
 
-## Best Practices
+## Best Practices {#best-practices}
 
-### 1. Use Typed Errors
+### 1. Use Typed Errors {#1-use-typed-errors}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Good: Specific error handling
 if (error instanceof UniqueConstraintError) {
@@ -356,7 +355,7 @@ if (error.message.includes('duplicate')) {
 }
 ```
 
-### 2. Don't Swallow Errors
+### 2. Don't Swallow Errors {#2-dont-swallow-errors}
 
 ```typescript
 // Bad: Silent error swallowing
@@ -378,7 +377,7 @@ try {
 }
 ```
 
-### 3. Preserve Error Context
+### 3. Preserve Error Context {#3-preserve-error-context}
 
 ```typescript
 // Good: Wrap with context

@@ -1,28 +1,27 @@
 ---
-sidebar_position: 5
 title: '@kysera/debug'
 description: Debug utilities API reference
 ---
 
-# @kysera/debug
+# @kysera/debug {#kysera-debug}
 
 Debug utilities for Kysera - query logging, profiling, SQL formatting, and performance analysis.
 
-## Installation
+## Installation {#installation}
 
 ```bash
 npm install @kysera/debug
 ```
 
-## Overview
+## Overview {#overview}
 
 **Dependencies:** @kysera/core (peer: kysely >=0.29.0)
 
-:::info Package Type
+:::info{title="Package Type"}
 This is a **utility package** providing debug and monitoring features. It's not part of the Repository/DAL pattern - it wraps Kysely instances directly.
 :::
 
-## Key Features
+## Key Features {#key-features}
 
 - **Query Logging** - Automatic logging of SQL queries and execution times
 - **Performance Metrics** - Collect and analyze query performance data
@@ -31,7 +30,7 @@ This is a **utility package** providing debug and monitoring features. It's not 
 - **Query Profiling** - Detailed performance analysis with statistics
 - **Circular Buffer** - Memory-efficient metrics storage
 
-## Quick Start
+## Quick Start {#quick-start}
 
 ```typescript
 import { Kysely } from 'kysely'
@@ -48,7 +47,7 @@ const metrics = debugDb.getMetrics()
 console.log(`Executed ${metrics.length} queries`)
 ```
 
-## withDebug()
+## withDebug() {#withdebug}
 
 Wraps a Kysely database instance with debug capabilities.
 
@@ -64,7 +63,7 @@ const debugDb = withDebug(db, {
 })
 ```
 
-### DebugOptions
+### DebugOptions {#debugoptions}
 
 ```typescript
 interface DebugOptions {
@@ -77,13 +76,13 @@ interface DebugOptions {
 }
 ```
 
-:::caution Query data
+:::caution{title="Query data"}
 `logParams: false` suppresses parameter logging. The in-memory metrics buffer still includes bound values. Avoid exporting raw metrics to shared logs. Set `logQuery: false` to silence ordinary SQL logs and supply a safe `onSlowQuery` callback if slow-query SQL also needs protection.
 :::
 
 With `logParams: true`, bigint values are logged as decimal strings. Cycles and throwing `toJSON` hooks produce `<unserializable>`. A diagnostic logger or slow-query callback that throws or rejects does not turn a completed database operation into a failed one.
 
-### DebugDatabase Methods
+### DebugDatabase Methods {#debugdatabase-methods}
 
 ```typescript
 interface DebugDatabase<DB> extends Kysely<DB> {
@@ -92,7 +91,7 @@ interface DebugDatabase<DB> extends Kysely<DB> {
 }
 ```
 
-### QueryMetrics
+### QueryMetrics {#querymetrics}
 
 ```typescript
 interface QueryMetrics {
@@ -103,7 +102,7 @@ interface QueryMetrics {
 }
 ```
 
-## QueryProfiler
+## QueryProfiler {#queryprofiler}
 
 Advanced profiler for detailed performance analysis.
 
@@ -139,7 +138,7 @@ console.log(`Recorded: ${profiler.count} queries`)
 profiler.clear()
 ```
 
-### ProfilerOptions
+### ProfilerOptions {#profileroptions}
 
 ```typescript
 interface ProfilerOptions {
@@ -149,7 +148,7 @@ interface ProfilerOptions {
 
 When the limit is reached, the oldest recorded queries are overwritten (backed by a [CircularBuffer](#circularbuffer)).
 
-### QueryProfiler Methods
+### QueryProfiler Methods {#queryprofiler-methods}
 
 | Method                      | Returns           | Description                            |
 | --------------------------- | ----------------- | -------------------------------------- |
@@ -160,7 +159,7 @@ When the limit is reached, the oldest recorded queries are overwritten (backed b
 | `clear()`                   | `void`            | Clear all recorded queries             |
 | `count` (getter)            | `number`          | Get the number of recorded queries     |
 
-### ProfilerSummary
+### ProfilerSummary {#profilersummary}
 
 ```typescript
 interface ProfilerSummary {
@@ -173,7 +172,7 @@ interface ProfilerSummary {
 }
 ```
 
-## CircularBuffer
+## CircularBuffer {#circularbuffer}
 
 The fixed-size ring buffer backing metrics storage is exported for standalone use. When full, the oldest entry is overwritten.
 
@@ -196,7 +195,7 @@ buffer.isEmpty // false
 buffer.clear() // Remove all items
 ```
 
-### CircularBuffer API
+### CircularBuffer API {#circularbuffer-api}
 
 | Member             | Returns   | Description                                          |
 | ------------------ | --------- | ---------------------------------------------------- |
@@ -211,9 +210,9 @@ buffer.clear() // Remove all items
 
 The constructor throws if `maxSize` is not a positive integer.
 
-## SQL Formatting Functions
+## SQL Formatting Functions {#sql-formatting-functions}
 
-### formatSQL()
+### formatSQL() {#formatsql}
 
 Format SQL with newlines before major keywords.
 
@@ -228,7 +227,7 @@ console.log(formatSQL(sql))
 // ORDER BY name
 ```
 
-### formatSQLPretty()
+### formatSQLPretty() {#formatsqlpretty}
 
 Format SQL with indentation for nested queries.
 
@@ -239,7 +238,7 @@ const sql = 'SELECT * FROM users WHERE id IN (SELECT user_id FROM orders)'
 console.log(formatSQLPretty(sql, 2)) // 2 spaces indent
 ```
 
-### minifySQL()
+### minifySQL() {#minifysql}
 
 Remove unnecessary whitespace.
 
@@ -254,7 +253,7 @@ console.log(minifySQL(sql))
 // SELECT id, name FROM users
 ```
 
-### highlightSQL()
+### highlightSQL() {#highlightsql}
 
 Highlight SQL keywords with ANSI color codes for terminal.
 
@@ -265,9 +264,9 @@ console.log(highlightSQL('SELECT * FROM users'))
 // Keywords highlighted in blue
 ```
 
-## Usage Examples
+## Usage Examples {#usage-examples}
 
-### Slow Query Detection
+### Slow Query Detection {#slow-query-detection}
 
 ```typescript
 const debugDb = withDebug(db, {
@@ -279,7 +278,7 @@ const debugDb = withDebug(db, {
 })
 ```
 
-### Production Monitoring
+### Production Monitoring {#production-monitoring}
 
 ```typescript
 const debugDb = withDebug(db, {
@@ -310,7 +309,7 @@ setInterval(() => {
 }, 60000)
 ```
 
-### Custom Logger
+### Custom Logger {#custom-logger}
 
 ```typescript
 import type { KyseraLogger } from '@kysera/core'
@@ -327,9 +326,9 @@ const customLogger: KyseraLogger = {
 const debugDb = withDebug(db, { logger: customLogger })
 ```
 
-## Performance Considerations
+## Performance Considerations {#performance-considerations}
 
-### Memory Management
+### Memory Management {#memory-management}
 
 The debug plugin uses a **circular buffer** for efficient metrics storage:
 
@@ -341,9 +340,9 @@ The debug plugin uses a **circular buffer** for efficient metrics storage:
 - Minimal memory overhead - fixed-size array
 - No garbage collection pressure from array resizing
 
-### Production Usage
+### Production Usage {#production-usage}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Disable verbose logging
 const debugDb = withDebug(db, {

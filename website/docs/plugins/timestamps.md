@@ -1,24 +1,23 @@
 ---
-sidebar_position: 4
 title: Timestamps
 description: Automatic timestamp management plugin for Kysera
 ---
 
-# Timestamps Plugin
+# Timestamps Plugin {#timestamps-plugin}
 
 Automatically manage `created_at` and `updated_at` timestamps on your entities. This is a **repository-level plugin**: it works by wrapping repository write methods via `extendRepository()` and has no query interceptor — writes made directly on the executor or through DAL queries are **not** timestamped.
 
-## Installation
+## Installation {#installation}
 
 ```bash
 npm install @kysera/timestamps
 ```
 
-## Basic Usage
+## Basic Usage {#basic-usage}
 
-### With Repository Pattern
+### With Repository Pattern {#with-repository-pattern}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createORM } from '@kysera/repository'
 import { timestampsPlugin } from '@kysera/timestamps'
@@ -43,7 +42,7 @@ console.log(post.created_at) // 2024-01-15T10:30:00.000Z
 await postRepo.update(post.id, { title: 'Updated Title' })
 ```
 
-### Executor and DAL Writes Are NOT Timestamped
+### Executor and DAL Writes Are NOT Timestamped {#executor-and-dal-writes-are-not-timestamped}
 
 The plugin has no `interceptQuery` hook — it only extends repositories. An insert issued directly on the executor (or from a DAL query) passes through unchanged:
 
@@ -74,7 +73,7 @@ console.log(post.created_at) // Set automatically
 
 For executor/DAL writes, set the columns yourself or rely on database defaults (`DEFAULT CURRENT_TIMESTAMP`).
 
-## Configuration
+## Configuration {#configuration}
 
 ```typescript
 interface TimestampsOptions {
@@ -90,7 +89,7 @@ interface TimestampsOptions {
 }
 ```
 
-### Primary Key Column Support
+### Primary Key Column Support {#primary-key-column-support}
 
 All methods that use ID-based filtering respect the `primaryKeyColumn` configuration option:
 
@@ -103,7 +102,7 @@ All methods that use ID-based filtering respect the `primaryKeyColumn` configura
 | `touchMany(ids)`  | ✅ Yes                   | Uses configured primary key |
 | `createMany()`    | ✅ On MySQL/MSSQL        | Fallback fetches inserted rows by primary key |
 
-:::tip UUID Primary Keys
+:::tip{title="UUID Primary Keys"}
 For tables with UUID or custom primary keys, configure `primaryKeyColumn`:
 
 ```typescript
@@ -113,7 +112,7 @@ timestampsPlugin({
 ```
 :::
 
-### Configuration Examples
+### Configuration Examples {#configuration-examples}
 
 ```typescript
 // Custom column names
@@ -144,11 +143,11 @@ timestampsPlugin({
 })
 ```
 
-## Added Methods
+## Added Methods {#added-methods}
 
 Besides the methods below, the plugin transparently wraps the base repository's `create()`, `update()`, `bulkCreate()`, and `bulkUpdate()` methods (when present), so single-row and bulk writes all receive the same timestamp injection — no separate call needed.
 
-### Date Range Queries
+### Date Range Queries {#date-range-queries}
 
 | Method                           | Description                 |
 | -------------------------------- | --------------------------- |
@@ -157,14 +156,14 @@ Besides the methods below, the plugin transparently wraps the base repository's 
 | `findCreatedBetween(start, end)` | Records created in range    |
 | `findUpdatedAfter(date)`         | Records updated after date  |
 
-### Recent Records
+### Recent Records {#recent-records}
 
 | Method                        | Description                         |
 | ----------------------------- | ----------------------------------- |
 | `findRecentlyCreated(limit?)` | Most recently created (default: 10) |
 | `findRecentlyUpdated(limit?)` | Most recently updated (default: 10) |
 
-### Batch Operations
+### Batch Operations {#batch-operations}
 
 | Method                   | Description                      | Returns |
 | ------------------------ | -------------------------------- | ------- |
@@ -172,7 +171,7 @@ Besides the methods below, the plugin transparently wraps the base repository's 
 | `updateMany(ids, input)` | Update with automatic timestamps | `T[]`   |
 | `touchMany(ids)`         | Update only timestamps           | `void`  |
 
-### Utilities
+### Utilities {#utilities}
 
 | Method                              | Description             | Returns                             |
 | ----------------------------------- | ----------------------- | ----------------------------------- |
@@ -181,11 +180,11 @@ Besides the methods below, the plugin transparently wraps the base repository's 
 | `updateWithoutTimestamp(id, input)` | Update bypassing plugin | `T`                                 |
 | `getTimestampColumns()`             | Get column names        | `{ createdAt: string; updatedAt: string }` |
 
-## Usage Examples
+## Usage Examples {#usage-examples}
 
-### Recent Records
+### Recent Records {#recent-records-1}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Get 10 most recently created posts
 const latestPosts = await postRepo.findRecentlyCreated()
@@ -197,7 +196,7 @@ const latestPosts = await postRepo.findRecentlyCreated(50)
 const recentlyUpdated = await postRepo.findRecentlyUpdated(25)
 ```
 
-### Date Range Queries
+### Date Range Queries {#date-range-queries-1}
 
 ```typescript
 // Posts from last week
@@ -212,7 +211,7 @@ const posts = await postRepo.findCreatedBetween('2024-01-01', '2024-01-31')
 const updatedPosts = await postRepo.findUpdatedAfter(yesterday)
 ```
 
-### Touch (Last Activity Tracking)
+### Touch (Last Activity Tracking) {#touch-last-activity-tracking}
 
 ```typescript
 // Update user's last activity
@@ -223,7 +222,7 @@ const user = await userRepo.findById(userId)
 console.log(`User last active: ${user.updated_at}`)
 ```
 
-### Batch Operations
+### Batch Operations {#batch-operations-1}
 
 ```typescript
 // Create many with automatic timestamps
@@ -244,7 +243,7 @@ await postRepo.touchMany([1, 2, 3, 4, 5])
 await userRepo.touchMany(['uuid-1', 'uuid-2', 'uuid-3'])
 ```
 
-### Bypassing Timestamps
+### Bypassing Timestamps {#bypassing-timestamps}
 
 ```typescript
 // Create without automatic timestamps
@@ -260,11 +259,11 @@ await postRepo.updateWithoutTimestamp(postId, {
 })
 ```
 
-## Database Compatibility
+## Database Compatibility {#database-compatibility}
 
 The timestamps plugin handles database-specific differences in how records are returned after INSERT operations:
 
-### RETURNING Clause Support
+### RETURNING Clause Support {#returning-clause-support}
 
 | Database   | RETURNING Support | Behavior                                       |
 | ---------- | ----------------- | ---------------------------------------------- |
@@ -273,7 +272,7 @@ The timestamps plugin handles database-specific differences in how records are r
 | MySQL      | ❌ Not supported  | Per-row insert-then-fetch fallback             |
 | MSSQL      | ❌ Not used       | Per-row insert-then-fetch fallback (the plugin does not use the OUTPUT clause) |
 
-### How the Fallback Works
+### How the Fallback Works {#how-the-fallback-works}
 
 On dialects without `RETURNING` support (MySQL, MSSQL), `createMany()` falls back to inserting rows **one at a time** and fetching each inserted row back by primary key:
 
@@ -298,7 +297,7 @@ for (const item of allRows) {
 - PostgreSQL/SQLite: `createMany()` is a single bulk INSERT with `RETURNING`
 - Consider using database defaults for timestamps in high-throughput MySQL/MSSQL scenarios
 
-## Database Schema
+## Database Schema {#database-schema}
 
 ```sql
 -- PostgreSQL
@@ -316,7 +315,7 @@ ALTER TABLE posts ADD COLUMN created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE posts ADD COLUMN updated_at TEXT;
 ```
 
-## Performance
+## Performance {#performance}
 
 The timestamps plugin adds minimal overhead:
 
@@ -328,7 +327,7 @@ The timestamps plugin adds minimal overhead:
 | createMany (PostgreSQL/SQLite)   | Single bulk INSERT with RETURNING              |
 | createMany (MySQL/MSSQL)         | 2 queries per row (insert + fetch by primary key) |
 
-## Schema Validation (Optional)
+## Schema Validation (Optional) {#schema-validation-optional}
 
 The plugin's configuration can be validated with Zod via the `/schema` subpath:
 
@@ -346,16 +345,16 @@ const result = TimestampsOptionsSchema.safeParse({
 The main `@kysera/timestamps` package works without Zod installed. Only import from `/schema` if you need runtime validation.
 :::
 
-## Best Practices
+## Best Practices {#best-practices}
 
-### 1. Index Timestamp Columns
+### 1. Index Timestamp Columns {#1-index-timestamp-columns}
 
 ```sql
 CREATE INDEX idx_posts_created_at ON posts(created_at DESC);
 CREATE INDEX idx_posts_updated_at ON posts(updated_at DESC);
 ```
 
-### 2. Use for Activity Tracking
+### 2. Use for Activity Tracking {#2-use-for-activity-tracking}
 
 ```typescript
 // Track user activity without explicit field
@@ -367,7 +366,7 @@ app.use(async (req, res, next) => {
 })
 ```
 
-### 3. Combine with Other Plugins
+### 3. Combine with Other Plugins {#3-combine-with-other-plugins}
 
 ```typescript
 const orm = await createORM(db, [
@@ -377,7 +376,7 @@ const orm = await createORM(db, [
 ])
 ```
 
-## See Also
+## See Also {#see-also}
 
 - [@kysera/timestamps API Reference](/docs/api/timestamps)
 - [Audit Plugin Guide](/docs/plugins/audit)

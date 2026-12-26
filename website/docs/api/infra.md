@@ -1,28 +1,27 @@
 ---
-sidebar_position: 4
 title: '@kysera/infra'
 description: Infrastructure utilities API reference
 ---
 
-# @kysera/infra
+# @kysera/infra {#kysera-infra}
 
 Infrastructure utilities for Kysera - health monitoring, resilience patterns, and graceful shutdown.
 
-## Installation
+## Installation {#installation}
 
 ```bash
 npm install @kysera/infra kysely
 ```
 
-## Overview
+## Overview {#overview}
 
 **Dependencies:** @kysera/core (peer: kysely >=0.29.0)
 
-:::info Package Type
+:::info{title="Package Type"}
 This is a **utility package** providing infrastructure and resilience features. It's not part of the Repository/DAL pattern - it works with Kysely instances directly.
 :::
 
-## Module Exports
+## Module Exports {#module-exports}
 
 Everything is available from the package root, plus four subpath exports for targeted imports:
 
@@ -38,7 +37,7 @@ import { registerShutdownHandlers } from '@kysera/infra/shutdown' // Graceful sh
 `CircuitBreakerError` is exported **only** from the `@kysera/infra/resilience` subpath, not from the package root.
 :::
 
-## Key Features
+## Key Features {#key-features}
 
 - **Health Monitoring** - Database connectivity checks with latency tracking
 - **Retry Logic** - Automatic retries with exponential backoff
@@ -47,7 +46,7 @@ import { registerShutdownHandlers } from '@kysera/infra/shutdown' // Graceful sh
 - **Graceful Shutdown** - Clean database connection termination
 - **Pool Metrics** - Connection pool monitoring (`pg`, `mysql2`, `better-sqlite3`, tarn; other pools report static placeholders flagged `detected: false`)
 
-## Quick Start
+## Quick Start {#quick-start}
 
 ```typescript
 import {
@@ -79,9 +78,9 @@ registerShutdownHandlers(db, {
 })
 ```
 
-## Health Monitoring
+## Health Monitoring {#health-monitoring}
 
-### Basic Health Check
+### Basic Health Check {#basic-health-check}
 
 ```typescript
 import { checkDatabaseHealth } from '@kysera/infra'
@@ -96,7 +95,7 @@ console.log(result.status) // 'healthy' | 'degraded' | 'unhealthy'
 - `degraded` - Latency 100-500ms
 - `unhealthy` - Latency > 500ms or connection failed
 
-### With Pool Metrics
+### With Pool Metrics {#with-pool-metrics}
 
 ```typescript
 import { checkDatabaseHealth, createMetricsPool } from '@kysera/infra'
@@ -108,7 +107,7 @@ console.log(result.metrics?.poolMetrics)
 // { totalConnections: 10, activeConnections: 2, idleConnections: 8, waitingRequests: 0 }
 ```
 
-### Extended Health Check
+### Extended Health Check {#extended-health-check}
 
 `performHealthCheck` wraps `checkDatabaseHealth` with an options object and verbose mode:
 
@@ -129,7 +128,7 @@ interface HealthCheckOptions {
 }
 ```
 
-### Continuous Monitoring
+### Continuous Monitoring {#continuous-monitoring}
 
 ```typescript
 import { HealthMonitor } from '@kysera/infra'
@@ -161,11 +160,11 @@ monitor.destroy() // Alias for stop() with explicit destruction semantics
 } // Automatically stopped when scope exits (Symbol.dispose calls stop())
 ```
 
-### Database Metrics
+### Database Metrics {#database-metrics}
 
 `getMetrics` aggregates real query statistics from a database wrapped with `withDebug()` from `@kysera/debug`:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { withDebug } from '@kysera/debug'
 import { getMetrics, hasDatabaseMetrics } from '@kysera/infra'
@@ -209,9 +208,9 @@ interface MetricsResult {
 }
 ```
 
-## Resilience Patterns
+## Resilience Patterns {#resilience-patterns}
 
-### Retry with Exponential Backoff
+### Retry with Exponential Backoff {#retry-with-exponential-backoff}
 
 ```typescript
 import { withRetry, isTransientError } from '@kysera/infra'
@@ -232,7 +231,7 @@ const result = await withRetry(() => db.selectFrom('users').execute(), {
 - MySQL: `ER_LOCK_DEADLOCK`, `ER_LOCK_WAIT_TIMEOUT`
 - SQLite: `SQLITE_BUSY`, `SQLITE_LOCKED`
 
-### Reusable Retry Wrapper
+### Reusable Retry Wrapper {#reusable-retry-wrapper}
 
 `createRetryWrapper` wraps a function once so every call retries with the same options:
 
@@ -245,7 +244,7 @@ const fetchUsersWithRetry = createRetryWrapper(fetchUsers, { maxAttempts: 3 })
 const users = await fetchUsersWithRetry() // Retries automatically
 ```
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function createRetryWrapper<TArgs extends unknown[], TResult>(
   fn: (...args: TArgs) => Promise<TResult>,
@@ -253,7 +252,7 @@ function createRetryWrapper<TArgs extends unknown[], TResult>(
 ): (...args: TArgs) => Promise<TResult>
 ```
 
-### Transaction Retry (Serialization Failures & Deadlocks)
+### Transaction Retry (Serialization Failures & Deadlocks) {#transaction-retry-serialization-failures--deadlocks}
 
 Under `SERIALIZABLE`/`REPEATABLE READ` isolation — or whenever two
 transactions deadlock — the database aborts one of them and expects the
@@ -261,7 +260,7 @@ transactions deadlock — the database aborts one of them and expects the
 callback in a **fresh transaction** per attempt, so aborted attempts leave no
 partial writes and retries see current data:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { withTransactionRetry } from '@kysera/infra'
 
@@ -324,7 +323,7 @@ Works with both `Kysely<DB>` and `KyseraExecutor<DB>` — it only calls
 `db.transaction().execute(fn)`, so a plugin-wrapped executor keeps its
 plugins active inside every attempt.
 
-### Circuit Breaker
+### Circuit Breaker {#circuit-breaker}
 
 ```typescript
 import { CircuitBreaker } from '@kysera/infra'
@@ -376,7 +375,7 @@ await breaker.forceOpen() // Force open for maintenance (async)
 
 `execute()` rejects with `CircuitBreakerError` when the circuit is open (`'Circuit breaker is open'`) or while a half-open test request is already in flight (`'Circuit breaker is testing recovery'`). It extends `DatabaseError` from `@kysera/core` and is exported only from the `@kysera/infra/resilience` subpath.
 
-### Combined Resilience
+### Combined Resilience {#combined-resilience}
 
 ```typescript
 const result = await breaker.execute(() =>
@@ -384,7 +383,7 @@ const result = await breaker.execute(() =>
 )
 ```
 
-## Connection Pool Metrics
+## Connection Pool Metrics {#connection-pool-metrics}
 
 ```typescript
 import { createMetricsPool, isMetricsPool } from '@kysera/infra'
@@ -409,9 +408,9 @@ Every result carries a `detected` flag so dashboards can tell truth from stub:
 
 Note for MSSQL: kysely's `MssqlDialect` constructs its tarn pool internally and does not expose it, so in a typical kysely MSSQL setup there is no pool object to hand to `createMetricsPool` — you get tarn metrics only when you construct or otherwise hold the tarn pool yourself.
 
-## Graceful Shutdown
+## Graceful Shutdown {#graceful-shutdown}
 
-### Automatic Signal Handlers
+### Automatic Signal Handlers {#automatic-signal-handlers}
 
 ```typescript
 import { registerShutdownHandlers } from '@kysera/infra'
@@ -426,7 +425,7 @@ registerShutdownHandlers(db, {
 })
 ```
 
-### Manual Shutdown
+### Manual Shutdown {#manual-shutdown}
 
 ```typescript
 import { gracefulShutdown, shutdownDatabase } from '@kysera/infra'
@@ -441,7 +440,7 @@ await gracefulShutdown(db, {
 await shutdownDatabase(db)
 ```
 
-### Shutdown Controller
+### Shutdown Controller {#shutdown-controller}
 
 ```typescript
 import { createShutdownController } from '@kysera/infra'
@@ -454,7 +453,7 @@ if (!shutdown.isShuttingDown()) {
 }
 ```
 
-### Drain Semantics
+### Drain Semantics {#drain-semantics}
 
 What `gracefulShutdown` actually does: run your `onShutdown` hook, then call
 `db.destroy()`, racing the whole thing against `timeout`. Draining behavior
@@ -476,7 +475,7 @@ therefore comes from the **driver's** destroy, not from Kysera:
 The pattern for a clean drain is: **stop intake → await in-flight work →
 shut down the pool**:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 process.on('SIGTERM', async () => {
   server.close() // 1. stop intake (no new HTTP requests / job pulls)
@@ -486,9 +485,9 @@ process.on('SIGTERM', async () => {
 })
 ```
 
-## API Reference
+## API Reference {#api-reference}
 
-### Health Types
+### Health Types {#health-types}
 
 ```typescript
 type HealthStatus = 'healthy' | 'degraded' | 'unhealthy'
@@ -516,9 +515,9 @@ interface HealthMonitorOptions {
 
 See [Database Metrics](#database-metrics) for `GetMetricsOptions`, `MetricsResult`, and the `hasDatabaseMetrics` type guard.
 
-### Resilience Types
+### Resilience Types {#resilience-types}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 interface RetryOptions {
   maxAttempts?: number // Default: 3
@@ -569,9 +568,9 @@ interface CircuitBreakerState {
 }
 ```
 
-### CircuitBreaker Class
+### CircuitBreaker Class {#circuitbreaker-class}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 class CircuitBreaker {
   // Constructor signatures
@@ -598,7 +597,7 @@ class CircuitBreakerError extends DatabaseError {
 }
 ```
 
-### Pool Types
+### Pool Types {#pool-types}
 
 ```typescript
 interface PoolMetrics {
@@ -617,7 +616,7 @@ interface MetricsPool extends DatabasePool {
 }
 ```
 
-### Shutdown Types
+### Shutdown Types {#shutdown-types}
 
 ```typescript
 interface ShutdownOptions {
@@ -631,7 +630,7 @@ interface RegisterShutdownOptions extends ShutdownOptions {
 }
 ```
 
-## Best Practices
+## Best Practices {#best-practices}
 
 1. **Always use health monitoring in production**
 2. **Combine retry and circuit breaker** for maximum resilience

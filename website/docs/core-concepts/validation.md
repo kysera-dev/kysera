@@ -1,17 +1,16 @@
 ---
-sidebar_position: 5
 title: Validation
 description: Validation strategies in Kysera
 ---
 
-# Validation
+# Validation {#validation}
 
 
 Kysera uses a smart validation strategy that balances type safety with performance. Validation is integrated at the data access layer and works seamlessly with the executor-based architecture.
 
-## Validation Strategy
+## Validation Strategy {#validation-strategy}
 
-### Input Validation (Always Enabled)
+### Input Validation (Always Enabled) {#input-validation-always-enabled}
 
 All external inputs are validated using validation adapters:
 
@@ -41,11 +40,11 @@ await userRepo.create({
 })
 ```
 
-### Output Validation (Configurable)
+### Output Validation (Configurable) {#output-validation-configurable}
 
 Database results can optionally be validated:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { zodAdapter } from '@kysera/repository'
 
@@ -68,7 +67,7 @@ const userRepo = factory.create({
 })
 ```
 
-## Validation Modes
+## Validation Modes {#validation-modes}
 
 The `KYSERA_VALIDATION_MODE` environment variable controls the **standalone validation helpers** — `getValidationMode()`, `shouldValidate()`, and `createValidator().validateConditional()`. It does **not** affect repository validation:
 
@@ -91,7 +90,7 @@ KYSERA_VALIDATION_MODE=production
 
 When the variable is not set, the mode falls back to `NODE_ENV` (`development` when `NODE_ENV=development`, otherwise `production`).
 
-### Using getValidationMode
+### Using getValidationMode {#using-getvalidationmode}
 
 ```typescript
 import { getValidationMode, shouldValidate } from '@kysera/repository'
@@ -105,9 +104,9 @@ if (shouldValidate({ mode: 'development' })) {
 }
 ```
 
-## Defining Schemas
+## Defining Schemas {#defining-schemas}
 
-### Entity Schema
+### Entity Schema {#entity-schema}
 
 Represents the full entity as stored in the database:
 
@@ -121,7 +120,7 @@ const UserSchema = z.object({
 })
 ```
 
-### Create Schema
+### Create Schema {#create-schema}
 
 For insert operations (excludes auto-generated fields):
 
@@ -133,11 +132,11 @@ const CreateUserSchema = z.object({
 })
 ```
 
-### Update Schema
+### Update Schema {#update-schema}
 
 For update operations (partial of create schema):
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 const UpdateUserSchema = CreateUserSchema.partial()
 
@@ -149,11 +148,11 @@ const UpdateUserSchema = z.object({
 })
 ```
 
-## Custom Validators
+## Custom Validators {#custom-validators}
 
-### Using createValidator
+### Using createValidator {#using-createvalidator}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createValidator } from '@kysera/repository'
 import { zodAdapter } from '@kysera/repository'
@@ -169,7 +168,7 @@ const isValid = userValidator.isValid(data) // Returns boolean
 const user = userValidator.validateConditional(data) // Validates based on mode
 ```
 
-### Safe Parsing
+### Safe Parsing {#safe-parsing}
 
 ```typescript
 import { safeParse } from '@kysera/repository'
@@ -185,7 +184,7 @@ if (result) {
 }
 ```
 
-## Validation at API Boundaries
+## Validation at API Boundaries {#validation-at-api-boundaries}
 
 Always validate at the API layer, not just in repositories:
 
@@ -211,9 +210,9 @@ app.post('/users', async (req, res) => {
 })
 ```
 
-## Complex Validation Rules
+## Complex Validation Rules {#complex-validation-rules}
 
-### Cross-Field Validation
+### Cross-Field Validation {#cross-field-validation}
 
 ```typescript
 const CreateOrderSchema = z
@@ -238,7 +237,7 @@ const CreateOrderSchema = z
   })
 ```
 
-### Async Validation
+### Async Validation {#async-validation}
 
 Async refinements are for **standalone validation only** — repositories parse synchronously, and Zod throws if a synchronous `parse()` hits an async refinement. Do not pass an async-refined schema as a repository `create`/`update` schema; validate with `parseAsync()` at the API boundary instead:
 
@@ -261,7 +260,7 @@ const input = await CheckedEmailSchema.parseAsync(req.body)
 const user = await userRepo.create(input)
 ```
 
-### Conditional Validation
+### Conditional Validation {#conditional-validation}
 
 ```typescript
 const PaymentSchema = z.discriminatedUnion('type', [
@@ -278,9 +277,9 @@ const PaymentSchema = z.discriminatedUnion('type', [
 ])
 ```
 
-## Error Handling
+## Error Handling {#error-handling}
 
-### Handling Validation Errors
+### Handling Validation Errors {#handling-validation-errors}
 
 Kysera uses safe parsing for validation error handling. The `ValidationError` is an interface (not a class), so you cannot use `instanceof` with it.
 
@@ -324,7 +323,7 @@ try {
 }
 ```
 
-### Formatting Validation Errors
+### Formatting Validation Errors {#formatting-validation-errors}
 
 ```typescript
 import type { ValidationError } from '@kysera/repository'
@@ -349,15 +348,15 @@ if (!result.success) {
 }
 ```
 
-## Performance Considerations
+## Performance Considerations {#performance-considerations}
 
-### When to Skip Result Validation
+### When to Skip Result Validation {#when-to-skip-result-validation}
 
 1. **Trusted internal queries**: Data from your own application
 2. **High-throughput operations**: Bulk reads where validation overhead matters
 3. **Production environments**: Use `KYSERA_VALIDATION_MODE=production`
 
-### When to Keep Result Validation
+### When to Keep Result Validation {#when-to-keep-result-validation}
 
 1. **Development**: Catch type mismatches early
 2. **External data sources**: Data from migrations or imports

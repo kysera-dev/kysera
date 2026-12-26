@@ -212,7 +212,7 @@ async function fixtureCommand(root: string, program: 'npm' | 'pnpm', code: strin
 
 async function installReleaseFixture(root: string): Promise<void> {
   await mkdir(join(root, 'scripts'))
-  for (const file of ['release.ts', 'release-safety.ts', 'release-artifacts.ts']) {
+  for (const file of ['release.ts', 'release-options.ts', 'release-safety.ts', 'release-artifacts.ts']) {
     await writeFile(join(root, 'scripts', file), await readFile(new URL(file, import.meta.url)))
   }
   await symlink(
@@ -288,7 +288,7 @@ if (action === 'view') {
   console.log(JSON.stringify([{ filename: record.file }]));
 } else { process.exit(95); }
 `)
-    const args = ['--import', preload, '--import', 'tsx', 'scripts/release.ts', '--resume-from', f.root, '--version', version, '--yes']
+    const args = ['--import', preload, '--import', 'tsx', 'scripts/release.ts', '--resume-from', f.root, '--version', version, '--yes', '--apply']
     const env = { ...process.env, FIXTURE_ARTIFACTS: dir }
     for (const name of names) {
       assert.throws(() => command(process.cwd(), process.execPath, args, env), /Missing sealed release record/)
@@ -297,7 +297,7 @@ if (action === 'view') {
       await writeFile(join(dir, name + '.json'), JSON.stringify({ schema: 1, name: '@kysera/' + name,
         version, commit, file, integrity: archiveIntegrity(bytes) }))
     }
-    assert.match(command(process.cwd(), process.execPath, [...args, '--dry-run'], env), /Verified 2 sealed archives/)
+    assert.match(command(process.cwd(), process.execPath, [...args.slice(0, -1), '--dry-run'], env), /Verified 2 sealed archives/)
     assert.match(command(process.cwd(), process.execPath, args, env), /@kysera\/two@1.0.0: published and verified/)
     assert.equal(command(f.root, 'git', ['status', '--porcelain']), '')
     assert.equal(command(f.root, 'git', ['rev-parse', 'HEAD']), commit)
@@ -331,10 +331,12 @@ const args = process.argv.slice(2)
 if (args[0] === 'run' && args[1] === 'test') {
   if (!args.includes('--concurrency=2') || process.env.VITEST_MAX_WORKERS !== '2') process.exit(93)
   if (process.env.FIXTURE_FAIL === 'yes') { console.error('original executor assertion'); process.exit(1) }
+} else if (args[0] === 'run' && args[1] === 'audit:deps') {
+  // Keep the fixture offline.
 } else if (!['build', 'install'].includes(args[0])) process.exit(94)
 `)
     const env = { ...process.env }
-    const args = ['--import', preload, '--import', 'tsx', 'scripts/release.ts', '--version', '0.10.2', '--yes', '--skip-publish']
+    const args = ['--import', preload, '--import', 'tsx', 'scripts/release.ts', '--version', '0.10.2', '--yes', '--skip-publish', '--apply']
     const remoteBefore = command(f.remote, 'git', ['rev-parse', 'refs/heads/main'])
     assert.throws(() => command(f.root, process.execPath, args, { ...env, FIXTURE_FAIL: 'yes' }), /Full test output/)
     assert.equal(command(f.root, 'git', ['status', '--porcelain']), '')
@@ -370,10 +372,10 @@ if (args.includes('pack')) {
   fs.mkdirSync(path.join(dest,'package'))
   fs.copyFileSync('package.json',path.join(dest,'package/package.json'))
   cp.execFileSync('tar',['-czf',path.join(dest,'broken.tgz'),'-C',dest,'package'])
-} else if (args[0]!=='install') process.exit(95)
+} else if (!['install','build'].includes(args[0]) && !(args[0] === 'run' && ['test','audit:deps'].includes(args[1]))) process.exit(95)
 `)
     const remote = command(f.remote, 'git', ['rev-parse', 'refs/heads/main'])
-    const args = ['--import', preload, '--import', 'tsx', 'scripts/release.ts', '--version', '0.10.2', '--skip-tests', '--skip-build', '--skip-publish', '--yes']
+    const args = ['--import', preload, '--import', 'tsx', 'scripts/release.ts', '--version', '0.10.2', '--skip-publish', '--yes', '--apply']
     assert.throws(() => command(f.root, process.execPath, args, { ...process.env }), /missing exported entry/)
     assert.equal(command(f.root, 'git', ['status', '--porcelain']), '')
     assert.equal(command(f.root, 'git', ['tag', '--list', 'v0.10.2']), '')

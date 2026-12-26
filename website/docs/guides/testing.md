@@ -1,18 +1,17 @@
 ---
-sidebar_position: 2
 title: Testing
 description: Testing strategies with Kysera
 ---
 
-# Testing
+# Testing {#testing}
 
 Strategies and utilities for testing Kysera applications.
 
-## Transaction-Based Testing
+## Transaction-Based Testing {#transaction-based-testing}
 
 The fastest approach - each test runs in a transaction that automatically rolls back.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { testInTransaction } from '@kysera/testing'
 
@@ -46,7 +45,7 @@ describe('User Repository', () => {
 })
 ```
 
-### Savepoints for Nested Transactions
+### Savepoints for Nested Transactions {#savepoints-for-nested-transactions}
 
 When the code under test opens its own nested transactions, use
 `testWithSavepoints` — it creates a savepoint before the test body and rolls
@@ -66,7 +65,7 @@ it('handles nested operations', async () => {
 })
 ```
 
-### Testing Under a Specific Isolation Level
+### Testing Under a Specific Isolation Level {#testing-under-a-specific-isolation-level}
 
 `testWithIsolation` runs the rollback-transaction with an explicit isolation
 level (`'read uncommitted'`, `'read committed'`, `'repeatable read'`,
@@ -82,7 +81,7 @@ it('detects write skew under serializable', async () => {
 })
 ```
 
-## Test Data Factories
+## Test Data Factories {#test-data-factories}
 
 Create consistent test data with factories:
 
@@ -113,11 +112,11 @@ const user2 = sequencedUser() // { email: 'user2@...', name: 'User 2', ... }
 const users = createMany(sequencedUser, 10)
 ```
 
-## Testing Services
+## Testing Services {#testing-services}
 
 Test services with dependency injection:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 class UserService {
   constructor(private repos = createRepos(db)) {}
@@ -161,7 +160,7 @@ describe('UserService', () => {
 })
 ```
 
-## Testing Transactions
+## Testing Transactions {#testing-transactions}
 
 Verify transaction rollback behavior:
 
@@ -183,11 +182,11 @@ it('should rollback on error', async () => {
 })
 ```
 
-## Testing Plugins
+## Testing Plugins {#testing-plugins}
 
 Test plugin behavior with soft delete:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createORM, createRepositoryFactory, nativeAdapter } from '@kysera/repository'
 import { softDeletePlugin } from '@kysera/soft-delete'
@@ -230,11 +229,11 @@ describe('Soft Delete Plugin', () => {
 })
 ```
 
-## Plugin Testing Utilities
+## Plugin Testing Utilities {#plugin-testing-utilities}
 
 `@kysera/testing` ships dedicated helpers for testing plugins in isolation.
 
-### createMockPlugin
+### createMockPlugin {#createmockplugin}
 
 Records every intercepted operation — useful for verifying plugin composition and execution order:
 
@@ -256,7 +255,7 @@ expect(mockPlugin.operations[0].table).toBe('users')
 mockPlugin.reset() // Clear recorded operations
 ```
 
-### spyOnPlugin
+### spyOnPlugin {#spyonplugin}
 
 Wraps a real plugin, recording calls while preserving its behavior:
 
@@ -272,7 +271,7 @@ expect(spiedPlugin.calls).toHaveLength(1)
 expect(spiedPlugin.calls[0].operation).toBe('delete')
 ```
 
-### createInMemoryDatabase
+### createInMemoryDatabase {#createinmemorydatabase}
 
 Creates an in-memory SQLite database from a SQL schema string (requires `better-sqlite3` as a dev dependency):
 
@@ -291,7 +290,7 @@ const executor = await createExecutor(db, [softDeletePlugin()])
 await executor.insertInto('users').values({ email: 'test@example.com' }).execute()
 ```
 
-### createPluginTestHarness
+### createPluginTestHarness {#createplugintestharness}
 
 Structured setup/execute/verify/teardown for plugin integration tests, backed by an in-memory database:
 
@@ -328,11 +327,11 @@ await harness.teardown()
 
 For unit-testing a plugin's `interceptQuery` against a mock query builder, `assertPluginBehavior(plugin, mockQb, context, assertions)` reports whether the plugin intercepted and modified the query.
 
-## Testing Security (SQL Injection Prevention)
+## Testing Security (SQL Injection Prevention) {#testing-security-sql-injection-prevention}
 
 Kysera uses parameterized queries by default. Test that user input is safely handled:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { sql } from 'kysely'
 
@@ -397,9 +396,9 @@ describe('SQL Injection Prevention', () => {
 })
 ```
 
-## Database Cleanup Strategies
+## Database Cleanup Strategies {#database-cleanup-strategies}
 
-### Transaction (Fastest)
+### Transaction (Fastest) {#transaction-fastest}
 
 ```typescript
 await testInTransaction(db, async trx => {
@@ -407,7 +406,7 @@ await testInTransaction(db, async trx => {
 })
 ```
 
-### Delete (Preserves Sequences)
+### Delete (Preserves Sequences) {#delete-preserves-sequences}
 
 ```typescript
 beforeEach(async () => {
@@ -415,7 +414,7 @@ beforeEach(async () => {
 })
 ```
 
-### Truncate (Most Thorough)
+### Truncate (Most Thorough) {#truncate-most-thorough}
 
 ```typescript
 afterAll(async () => {
@@ -425,7 +424,7 @@ afterAll(async () => {
 
 Both the `'delete'` and `'truncate'` strategies require the table list.
 
-## Integration Testing
+## Integration Testing {#integration-testing}
 
 Test with real database:
 
@@ -472,9 +471,9 @@ describe('Integration', () => {
 })
 ```
 
-## Testing with Vitest
+## Testing with Vitest {#testing-with-vitest}
 
-```typescript
+```typescript example
 // vitest.config.ts
 import { defineConfig } from 'vitest/config'
 
@@ -501,17 +500,17 @@ afterAll(async () => {
 })
 ```
 
-## Best Practices
+## Best Practices {#best-practices}
 
-### 1. Use Transaction Isolation
+### 1. Use Transaction Isolation {#1-use-transaction-isolation}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Each test is isolated
 await testInTransaction(db, async (trx) => { ... })
 ```
 
-### 2. Create Fresh Data Per Test
+### 2. Create Fresh Data Per Test {#2-create-fresh-data-per-test}
 
 ```typescript
 it('test 1', async () => {
@@ -522,9 +521,9 @@ it('test 1', async () => {
 })
 ```
 
-### 3. Test Edge Cases
+### 3. Test Edge Cases {#3-test-edge-cases}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 it('should handle not found', async () => {
   await testInTransaction(db, async (trx) => {
@@ -546,7 +545,7 @@ it('should handle duplicate', async () => {
 })
 ```
 
-### 4. Test Validation
+### 4. Test Validation {#4-test-validation}
 
 ```typescript
 it('should validate input', async () => {
@@ -558,11 +557,11 @@ it('should validate input', async () => {
 })
 ```
 
-## Testing Error Parsing
+## Testing Error Parsing {#testing-error-parsing}
 
 Kysera's `parseDatabaseError()` converts raw driver errors into typed errors. It does **not** detect the dialect — the second parameter selects the parser and defaults to `'postgres'`:
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { parseDatabaseError, UniqueConstraintError } from '@kysera/core'
 

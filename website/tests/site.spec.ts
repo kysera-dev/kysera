@@ -1,0 +1,109 @@
+import { expect, test } from '@playwright/test'
+
+test('keyboard and copy controls use the server-rendered example', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  const errors: string[] = []
+  page.on('pageerror', e => errors.push(e.message))
+  await page.goto('/')
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('link', { name: 'Skip to content' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#main-content')).toBeFocused()
+  const editor = page.locator('.editor')
+  await expect(editor.getByRole('button')).toHaveCount(1)
+  await editor.getByRole('button').click()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("from '@kysera/executor'")
+  await page.getByRole('link', { name: 'Get started', exact: true }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Getting Started')
+  await expect(page.locator('body')).not.toContainText('doc-snippet:')
+  expect(errors).toEqual([])
+})
+
+test('SSR exposes working navigation, code and permalinks without JS', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ baseURL, javaScriptEnabled: false })
+  try {
+    await page.goto('/')
+    await expect(page.locator('.editor pre')).toContainText('softDeletePlugin')
+    await page.getByRole('link', { name: 'API reference', exact: true }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('API Reference')
+    await page.goto('/docs/api/rls#native-postgresql-rls-kyserarlsnative')
+    await expect(page.locator(':target')).toContainText('Native PostgreSQL RLS')
+    await expect(page.locator('.lumen-doc-sidebar a[href="/docs/getting-started"]').first()).toBeVisible()
+    await expect(page.locator('body')).not.toContainText('doc-snippet:')
+  } finally {
+    await page.close()
+  }
+})
+
+test('theme is persistent and system mode follows the OS', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('data-prism-color-scheme', 'light');
+  await page.getByRole('button', { name: 'Color theme: system' }).click();
+  await page.getByRole('menuitem', { name: 'Dark', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-prism-color-scheme', 'dark');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-prism-color-scheme', 'dark');
+  await page.getByRole('button', { name: 'Color theme: dark' }).click();
+  await page.getByRole('menuitem', { name: 'System', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-prism-color-scheme', 'light');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(page.locator('html')).toHaveAttribute('data-prism-color-scheme', 'dark');
+});
+
+test('search loads the generated local index and restores focus on Escape', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Search documentation' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Search documentation' });
+  await expect(dialog).toHaveCSS('opacity', '1');
+  const bounds = await dialog.boundingBox();
+  await page.getByRole('searchbox', { name: 'Search query' }).fill('"zznonexistentsearchtermzz"');
+  await expect(dialog).toContainText('No results found');
+  expect(Math.abs((await dialog.boundingBox())!.height - bounds!.height)).toBeLessThan(1.5);
+  await page.getByRole('searchbox', { name: 'Search query' }).fill('Repository');
+  await expect(page.locator('.lumen-search-result-link').first()).toBeVisible();
+  expect(Math.abs((await dialog.boundingBox())!.height - bounds!.height)).toBeLessThan(1.5);
+  await expect(page.getByRole('list', { name: 'Search results', exact: true })).toContainText(/Repository/i);
+  await page.getByRole('searchbox', { name: 'Search query' }).press('Escape');
+  await expect(page.getByRole('searchbox', { name: 'Search query' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Search documentation' })).toBeFocused();
+});
+
+
+for (const width of [320, 390, 768, 1024, 1440]) {
+  test('layout and article navigation at ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 820 })
+    for (const path of ['/', '/docs/api/repository', '/docs/core-concepts/architecture']) {
+      await page.goto(path)
+      await page.evaluate(() => document.fonts.ready)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), path).toBeLessThanOrEqual(1)
+      if (path === '/') {
+        expect(await page.locator('.editor pre').evaluate(pre => pre.scrollWidth - pre.clientWidth)).toBeLessThanOrEqual(1)
+      }
+    }
+    if (width <= 960) {
+      await page.getByRole('button', { name: 'Open navigation', exact: true }).click()
+      const menu = page.getByRole('dialog', { name: 'Navigation' })
+      await expect(menu).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(menu).toBeHidden()
+      await page.getByRole('button', { name: 'Browse documentation', exact: true }).click()
+      const docs = page.getByRole('dialog', { name: 'Kysera documentation' })
+      await docs.getByRole('link', { name: 'Getting Started' }).click()
+      await expect(page).toHaveURL(/\/docs\/getting-started$/)
+    }
+  })
+}
+
+test('Mermaid diagrams are visible and searchable locally', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', e => errors.push(e.message))
+  await page.goto('/docs/core-concepts/architecture')
+  const figure = page.locator('main figure.lumen-diagram-mermaid').first()
+  await figure.scrollIntoViewIfNeeded()
+  const diagram = figure.locator('svg[id^="lumen-mermaid-"]').first()
+  await expect(diagram).toBeVisible({ timeout: 12_000 })
+  await page.keyboard.press('/')
+  await expect(page.getByRole('searchbox', { name: 'Search query' })).toBeVisible()
+  expect(errors).toEqual([])
+})

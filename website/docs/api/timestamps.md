@@ -1,20 +1,21 @@
 ---
-sidebar_position: 9
+symbols:
+  - TimestampsOptionsSchemaType
 title: '@kysera/timestamps'
 description: Automatic timestamps plugin API reference
 ---
 
-# @kysera/timestamps
+# @kysera/timestamps {#kysera-timestamps}
 
 Automatic timestamp management plugin for Kysera - Automatically manage `created_at` and `updated_at` timestamps on your entities.
 
-## Installation
+## Installation {#installation}
 
 ```bash
 npm install @kysera/timestamps
 ```
 
-## Overview
+## Overview {#overview}
 
 | Metric                | Value                                                                             |
 | --------------------- | --------------------------------------------------------------------------------- |
@@ -22,9 +23,9 @@ npm install @kysera/timestamps
 | **Dependencies**      | @kysera/core                                                                       |
 | **Peer Dependencies** | @kysera/executor, kysely >=0.29.0, @kysera/repository (optional), zod (optional) |
 
-## Exports
+## Exports {#exports}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Main plugin
 export { timestampsPlugin } from './index'
@@ -36,16 +37,16 @@ export type { TimestampsOptions, TimestampMethods, TimestampsRepository }
 export { TimestampsOptionsSchema, type TimestampsOptionsSchemaType } from './schema'
 ```
 
-## timestampsPlugin
+## timestampsPlugin {#timestampsplugin}
 
 Creates a timestamps plugin instance.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 function timestampsPlugin(options?: TimestampsOptions): Plugin
 ```
 
-### TimestampsOptions
+### TimestampsOptions {#timestampsoptions}
 
 ```typescript
 interface TimestampsOptions {
@@ -111,9 +112,9 @@ interface TimestampsOptions {
 }
 ```
 
-### Configuration Examples
+### Configuration Examples {#configuration-examples}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { timestampsPlugin } from '@kysera/timestamps'
 
@@ -157,11 +158,11 @@ const plugin = timestampsPlugin({
 })
 ```
 
-## Repository Methods
+## Repository Methods {#repository-methods}
 
 When a repository is extended by the timestamps plugin, the following methods are added:
 
-### TimestampMethods Interface
+### TimestampMethods Interface {#timestampmethods-interface}
 
 ```typescript
 interface TimestampMethods<T> {
@@ -188,13 +189,13 @@ interface TimestampMethods<T> {
 }
 ```
 
-### Date Range Queries
+### Date Range Queries {#date-range-queries}
 
-#### findCreatedAfter
+#### findCreatedAfter {#findcreatedafter}
 
 Find records created after a specific date.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 async findCreatedAfter(date: Date | string): Promise<T[]>
 ```
@@ -211,11 +212,11 @@ weekAgo.setDate(weekAgo.getDate() - 7)
 const recentPosts = await postRepo.findCreatedAfter(weekAgo)
 ```
 
-#### findCreatedBefore
+#### findCreatedBefore {#findcreatedbefore}
 
 Find records created before a specific date.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 async findCreatedBefore(date: Date | string): Promise<T[]>
 ```
@@ -226,11 +227,11 @@ async findCreatedBefore(date: Date | string): Promise<T[]>
 const oldPosts = await postRepo.findCreatedBefore('2024-01-01')
 ```
 
-#### findCreatedBetween
+#### findCreatedBetween {#findcreatedbetween}
 
 Find records created within a date range.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 async findCreatedBetween(start: Date | string, end: Date | string): Promise<T[]>
 ```
@@ -241,11 +242,11 @@ async findCreatedBetween(start: Date | string, end: Date | string): Promise<T[]>
 const posts = await postRepo.findCreatedBetween('2024-01-01', '2024-01-31')
 ```
 
-#### findUpdatedAfter
+#### findUpdatedAfter {#findupdatedafter}
 
 Find records updated after a specific date.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 async findUpdatedAfter(date: Date | string): Promise<T[]>
 ```
@@ -258,13 +259,13 @@ yesterday.setDate(yesterday.getDate() - 1)
 const updatedPosts = await postRepo.findUpdatedAfter(yesterday)
 ```
 
-### Recent Records
+### Recent Records {#recent-records}
 
-#### findRecentlyCreated
+#### findRecentlyCreated {#findrecentlycreated}
 
 Get the most recently created records.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 async findRecentlyCreated(limit?: number): Promise<T[]>
 ```
@@ -275,7 +276,7 @@ async findRecentlyCreated(limit?: number): Promise<T[]>
 
 **Example:**
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Get 10 most recently created posts
 const latestPosts = await postRepo.findRecentlyCreated()
@@ -284,11 +285,11 @@ const latestPosts = await postRepo.findRecentlyCreated()
 const latestPosts = await postRepo.findRecentlyCreated(50)
 ```
 
-#### findRecentlyUpdated
+#### findRecentlyUpdated {#findrecentlyupdated}
 
 Get the most recently updated records.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 async findRecentlyUpdated(limit?: number): Promise<T[]>
 ```
@@ -299,17 +300,17 @@ async findRecentlyUpdated(limit?: number): Promise<T[]>
 const recentlyUpdated = await postRepo.findRecentlyUpdated(25)
 ```
 
-### Batch Operations
+### Batch Operations {#batch-operations}
 
-:::info bulkCreate / bulkUpdate are wrapped too
+:::info{title="bulkCreate / bulkUpdate are wrapped too"}
 When the base repository provides `bulkCreate()` and `bulkUpdate()`, the plugin overrides them as well — bulk writes receive the same timestamps as single-row operations, with no extra call needed.
 :::
 
-#### createMany
+#### createMany {#createmany}
 
 Create multiple records with automatic timestamps.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 async createMany(inputs: unknown[]): Promise<T[]>
 ```
@@ -325,11 +326,11 @@ const posts = await postRepo.createMany([
 // All posts have created_at set automatically
 ```
 
-#### updateMany
+#### updateMany {#updatemany}
 
 Update multiple records with automatic updated_at. Uses the configured `primaryKeyColumn` for the WHERE clause.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 async updateMany(ids: (number | string)[], input: unknown): Promise<T[]>
 ```
@@ -343,11 +344,11 @@ const updated = await postRepo.updateMany([1, 2, 3], { status: 'published' })
 console.log(`Updated ${updated.length} posts`)
 ```
 
-#### touchMany
+#### touchMany {#touchmany}
 
 Update only timestamps for multiple records. Uses the configured `primaryKeyColumn` for the WHERE clause.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 async touchMany(ids: (number | string)[]): Promise<void>
 ```
@@ -362,13 +363,13 @@ await postRepo.touchMany([1, 2, 3, 4, 5])
 await userRepo.touchMany(['uuid-1', 'uuid-2', 'uuid-3'])
 ```
 
-### Utilities
+### Utilities {#utilities}
 
-#### touch
+#### touch {#touch}
 
 Update only the `updated_at` timestamp for a record. Uses the configured `primaryKeyColumn` for the WHERE clause.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 async touch(id: number): Promise<void>
 ```
@@ -390,11 +391,11 @@ const user = await userRepo.findById(userId)
 console.log(`User last active: ${user.updated_at}`)
 ```
 
-#### createWithoutTimestamps
+#### createWithoutTimestamps {#createwithouttimestamps}
 
 Create a record bypassing automatic timestamp setting.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 async createWithoutTimestamps(input: unknown): Promise<T>
 ```
@@ -410,11 +411,11 @@ const importedPost = await postRepo.createWithoutTimestamps({
 })
 ```
 
-#### updateWithoutTimestamp
+#### updateWithoutTimestamp {#updatewithouttimestamp}
 
 Update a record without changing `updated_at`.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 async updateWithoutTimestamp(id: number, input: unknown): Promise<T>
 ```
@@ -428,11 +429,11 @@ await postRepo.updateWithoutTimestamp(postId, {
 })
 ```
 
-#### getTimestampColumns
+#### getTimestampColumns {#gettimestampcolumns}
 
 Get the configured column names.
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 getTimestampColumns(): { createdAt: string; updatedAt: string }
 ```
@@ -444,9 +445,9 @@ const columns = postRepo.getTimestampColumns()
 console.log(columns) // { createdAt: 'created_at', updatedAt: 'updated_at' }
 ```
 
-## Automatic Timestamp Setting
+## Automatic Timestamp Setting {#automatic-timestamp-setting}
 
-### On Create
+### On Create {#on-create}
 
 The plugin automatically sets `created_at` when inserting records:
 
@@ -458,7 +459,7 @@ const post = await postRepo.create({
 console.log(post.created_at) // 2024-01-15T10:30:00.000Z
 ```
 
-### On Update
+### On Update {#on-update}
 
 The plugin automatically sets `updated_at` when updating records:
 
@@ -467,14 +468,14 @@ await postRepo.update(postId, { title: 'Updated Title' })
 // updated_at is set automatically
 ```
 
-## How It Works
+## How It Works {#how-it-works}
 
 The plugin has **no query interceptor** — it works entirely through the `extendRepository()` hook. When a repository is created, the plugin overrides its write methods so timestamps are injected into the input data before the original method runs:
 
 - `create()`, `createMany()`, and `bulkCreate()` set `created_at` (and `updated_at` when `setUpdatedAtOnInsert` is true)
 - `update()`, `updateMany()`, and `bulkUpdate()` set `updated_at`
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 // Plugin implementation (simplified)
 extendRepository(repo) {
@@ -499,9 +500,9 @@ extendRepository(repo) {
 
 Because the plugin wraps repository methods rather than intercepting queries, writes made directly through the executor or DAL (`executor.insertInto(...)`, raw Kysely queries) are **not** timestamped — only repository methods are.
 
-## Usage with Plugin Container
+## Usage with Plugin Container {#usage-with-plugin-container}
 
-{/* doc-snippet: skip */}
+<!-- doc-snippet: skip -->
 ```typescript
 import { createORM, createRepositoryFactory } from '@kysera/repository'
 import { timestampsPlugin } from '@kysera/timestamps'
@@ -542,7 +543,7 @@ const post = await postRepo.create({
 await postRepo.update(post.id, { title: 'Updated Title' })
 ```
 
-## Database Schema
+## Database Schema {#database-schema}
 
 ```sql
 -- PostgreSQL
@@ -560,15 +561,15 @@ ALTER TABLE posts ADD COLUMN created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE posts ADD COLUMN updated_at TEXT;
 ```
 
-## TypeScript Types
+## TypeScript Types {#typescript-types}
 
-### TimestampsRepository
+### TimestampsRepository {#timestampsrepository}
 
 ```typescript
 type TimestampsRepository<Entity, DB> = Repository<Entity, DB> & TimestampMethods<Entity>
 ```
 
-### Database Schema Type
+### Database Schema Type {#database-schema-type}
 
 ```typescript
 interface PostsTable {
@@ -580,7 +581,7 @@ interface PostsTable {
 }
 ```
 
-## Performance
+## Performance {#performance}
 
 The timestamps plugin adds minimal overhead:
 
@@ -593,7 +594,7 @@ The timestamps plugin adds minimal overhead:
 
 `createMany()` issues one bulk `INSERT ... RETURNING` on PostgreSQL and SQLite. MySQL and MSSQL do not support `RETURNING`, so it falls back to inserting row by row and fetching each record back by primary key — two queries per record, so cost grows linearly with count.
 
-## Primary Key Column Support
+## Primary Key Column Support {#primary-key-column-support}
 
 The `primaryKeyColumn` option is used by all ID-based methods:
 
@@ -606,16 +607,16 @@ The `primaryKeyColumn` option is used by all ID-based methods:
 | `touchMany(ids)`  | ✅ Yes                       |
 | `createMany()`    | ✅ Yes (for MySQL fallback)  |
 
-## Best Practices
+## Best Practices {#best-practices}
 
-### 1. Index Timestamp Columns
+### 1. Index Timestamp Columns {#1-index-timestamp-columns}
 
 ```sql
 CREATE INDEX idx_posts_created_at ON posts(created_at DESC);
 CREATE INDEX idx_posts_updated_at ON posts(updated_at DESC);
 ```
 
-### 2. Use for Activity Tracking
+### 2. Use for Activity Tracking {#2-use-for-activity-tracking}
 
 ```typescript
 // Track user activity without explicit field
@@ -627,7 +628,7 @@ app.use(async (req, res, next) => {
 })
 ```
 
-### 3. Combine with Other Plugins
+### 3. Combine with Other Plugins {#3-combine-with-other-plugins}
 
 ```typescript
 const orm = await createORM(db, [
@@ -637,7 +638,7 @@ const orm = await createORM(db, [
 ])
 ```
 
-### 4. Exclude System Tables
+### 4. Exclude System Tables {#4-exclude-system-tables}
 
 ```typescript
 timestampsPlugin({
@@ -645,15 +646,15 @@ timestampsPlugin({
 })
 ```
 
-## Schema Validation (Optional)
+## Schema Validation (Optional) {#schema-validation-optional}
 
 The timestamps plugin provides optional Zod schemas for configuration validation. This is useful for CLI tools, configuration file parsing, and runtime validation.
 
-:::info Separate Export
+:::info{title="Separate Export"}
 Schemas are exported from `@kysera/timestamps/schema` to keep Zod as an optional dependency. The main `@kysera/timestamps` export works without Zod installed.
 :::
 
-### TimestampsOptionsSchema
+### TimestampsOptionsSchema {#timestampsoptionsschema}
 
 Zod schema for validating `TimestampsOptions` configuration.
 
@@ -675,7 +676,7 @@ if (result.success) {
 }
 ```
 
-### Schema Fields
+### Schema Fields {#schema-fields}
 
 ```typescript
 const TimestampsOptionsSchema = z.object({
@@ -690,7 +691,7 @@ const TimestampsOptionsSchema = z.object({
 })
 ```
 
-### Type Inference
+### Type Inference {#type-inference}
 
 ```typescript
 import { TimestampsOptionsSchema, type TimestampsOptionsSchemaType } from '@kysera/timestamps/schema'
@@ -706,7 +707,7 @@ const config: Options = {
 }
 ```
 
-## See Also
+## See Also {#see-also}
 
 - [Timestamps Plugin Guide](/docs/plugins/timestamps)
 - [@kysera/repository](/docs/api/repository)
