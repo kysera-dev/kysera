@@ -72,6 +72,20 @@ test('website verification checks the generated site before launching Chromium',
   assert.deepEqual(seen, ['typecheck', 'check', 'build'])
 })
 
+test('verification honors database discovery opt-outs without importing live database settings', () => {
+  const flags = { TEST_POSTGRES: 'false', TEST_MYSQL: 'false', TEST_MSSQL: 'false' }
+  const disabled = verificationEnvironment(flags)
+  for (const name of Object.keys(flags)) assert.equal(disabled[name], 'false')
+  const normal = verificationEnvironment({
+    TEST_POSTGRES: 'true',
+    TEST_MYSQL: '1',
+    TEST_MSSQL: '',
+    POSTGRES_PASSWORD: 'protected',
+    MYSQL_HOST: 'internal'
+  })
+  assert.deepEqual(normal, verificationEnvironment({}))
+})
+
 test('verification children never inherit the CI session or credentials', () => {
   const env = verificationEnvironment({
     PATH: '/bin',

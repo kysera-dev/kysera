@@ -254,12 +254,17 @@ Use either `--ci` or `--level`. Append `--dry-run` to inspect the exact argument
 ```bash
 pnpm install --frozen-lockfile  # install workspace
 pnpm build          # build all packages
-pnpm test           # run all tests (live-DB suites auto-detect docker)
+pnpm test           # live-DB suites probe the configured service ports
 pnpm test:multi-db  # against live PostgreSQL/MySQL (docker compose provided)
 pnpm typecheck      # strict TypeScript across the monorepo
 pnpm lint           # run workspace lint scripts
 pnpm bench          # performance suite → bench/RESULTS.md
 ```
+
+On a shared machine, disable database discovery for a local test run with
+`TEST_POSTGRES=false TEST_MYSQL=false TEST_MSSQL=false pnpm exec xec verify --level tests`.
+Only literal `false` passes through this verification command. Use dedicated test
+databases with `pnpm test:multi-db` for integration tests.
 
 pnpm + Turborepo monorepo: packages in `packages/*`, the CLI in `apps/cli`, runnable
 examples in `examples/*`, documentation in `website/`.

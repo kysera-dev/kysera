@@ -120,6 +120,11 @@ export function verificationEnvironment(source: NodeJS.ProcessEnv): Record<strin
     const value = source[name]
     if (value !== undefined) env[name] = value
   }
+  // A local operator may disable service discovery on a shared machine.
+  // Live database selection and credentials belong to the multi-db job.
+  for (const name of ['TEST_POSTGRES', 'TEST_MYSQL', 'TEST_MSSQL']) {
+    if (source[name] === 'false') env[name] = 'false'
+  }
   return env
 }
 
