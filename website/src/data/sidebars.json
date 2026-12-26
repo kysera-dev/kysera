@@ -17,27 +17,33 @@
       "items": [
         {
           "type": "doc",
-          "id": "core-concepts/overview"
+          "id": "core-concepts/overview",
+          "label": "Overview"
         },
         {
           "type": "doc",
-          "id": "core-concepts/architecture"
+          "id": "core-concepts/architecture",
+          "label": "Architecture"
         },
         {
           "type": "doc",
-          "id": "core-concepts/repository-pattern"
+          "id": "core-concepts/repository-pattern",
+          "label": "Repository Pattern"
         },
         {
           "type": "doc",
-          "id": "core-concepts/transactions"
+          "id": "core-concepts/transactions",
+          "label": "Transactions"
         },
         {
           "type": "doc",
-          "id": "core-concepts/validation"
+          "id": "core-concepts/validation",
+          "label": "Validation"
         },
         {
           "type": "doc",
-          "id": "core-concepts/error-handling"
+          "id": "core-concepts/error-handling",
+          "label": "Error Handling"
         }
       ]
     },
@@ -48,27 +54,33 @@
       "items": [
         {
           "type": "doc",
-          "id": "plugins/overview"
+          "id": "plugins/overview",
+          "label": "Plugin Overview"
         },
         {
           "type": "doc",
-          "id": "plugins/soft-delete"
+          "id": "plugins/soft-delete",
+          "label": "Soft Delete"
         },
         {
           "type": "doc",
-          "id": "plugins/audit"
+          "id": "plugins/audit",
+          "label": "Audit"
         },
         {
           "type": "doc",
-          "id": "plugins/timestamps"
+          "id": "plugins/timestamps",
+          "label": "Timestamps"
         },
         {
           "type": "doc",
-          "id": "plugins/rls"
+          "id": "plugins/rls",
+          "label": "Row-Level Security"
         },
         {
           "type": "doc",
-          "id": "plugins/authoring-guide"
+          "id": "plugins/authoring-guide",
+          "label": "Plugin Authoring Guide"
         }
       ]
     },
@@ -79,51 +91,63 @@
       "items": [
         {
           "type": "doc",
-          "id": "guides/best-practices"
+          "id": "guides/best-practices",
+          "label": "Best Practices"
         },
         {
           "type": "doc",
-          "id": "guides/production"
+          "id": "guides/production",
+          "label": "Production Operations"
         },
         {
           "type": "doc",
-          "id": "guides/querying"
+          "id": "guides/querying",
+          "label": "Querying Data"
         },
         {
           "type": "doc",
-          "id": "guides/testing"
+          "id": "guides/testing",
+          "label": "Testing"
         },
         {
           "type": "doc",
-          "id": "guides/migrations"
+          "id": "guides/migrations",
+          "label": "Migrations"
         },
         {
           "type": "doc",
-          "id": "guides/pagination"
+          "id": "guides/pagination",
+          "label": "Pagination"
         },
         {
           "type": "doc",
-          "id": "guides/multi-database"
+          "id": "guides/multi-database",
+          "label": "Multi-Database Configuration"
         },
         {
           "type": "doc",
-          "id": "guides/multi-tenancy"
+          "id": "guides/multi-tenancy",
+          "label": "Multi-Tenancy with RLS"
         },
         {
           "type": "doc",
-          "id": "guides/dal-vs-repository"
+          "id": "guides/dal-vs-repository",
+          "label": "Repository vs DAL"
         },
         {
           "type": "doc",
-          "id": "guides/runtimes"
+          "id": "guides/runtimes",
+          "label": "Node.js, Bun, and Deno"
         },
         {
           "type": "doc",
-          "id": "guides/troubleshooting"
+          "id": "guides/troubleshooting",
+          "label": "Troubleshooting & FAQ"
         },
         {
           "type": "doc",
-          "id": "guides/releasing"
+          "id": "guides/releasing",
+          "label": "Releasing Kysera"
         },
         {
           "type": "category",
@@ -132,15 +156,18 @@
           "items": [
             {
               "type": "doc",
-              "id": "guides/migration-v07"
+              "id": "guides/migration-v07",
+              "label": "Migration Guide v0.6 → v0.7"
             },
             {
               "type": "doc",
-              "id": "guides/migration-v08"
+              "id": "guides/migration-v08",
+              "label": "Migration Guide v0.7 → v0.8"
             },
             {
               "type": "doc",
-              "id": "guides/migration-v09"
+              "id": "guides/migration-v09",
+              "label": "Migration Guide v0.8 → v0.9"
             }
           ]
         }
@@ -153,19 +180,23 @@
       "items": [
         {
           "type": "doc",
-          "id": "examples/overview"
+          "id": "examples/overview",
+          "label": "Examples Overview"
         },
         {
           "type": "doc",
-          "id": "examples/blog-app"
+          "id": "examples/blog-app",
+          "label": "Blog Application"
         },
         {
           "type": "doc",
-          "id": "examples/e-commerce"
+          "id": "examples/e-commerce",
+          "label": "E-Commerce"
         },
         {
           "type": "doc",
-          "id": "examples/multi-tenant-saas"
+          "id": "examples/multi-tenant-saas",
+          "label": "Multi-Tenant SaaS"
         }
       ]
     },
@@ -191,19 +222,23 @@
               "items": [
                 {
                   "type": "doc",
-                  "id": "api/core"
+                  "id": "api/core",
+                  "label": "@kysera/core"
                 },
                 {
                   "type": "doc",
-                  "id": "api/core/errors"
+                  "id": "api/core/errors",
+                  "label": "Errors"
                 },
                 {
                   "type": "doc",
-                  "id": "api/core/pagination"
+                  "id": "api/core/pagination",
+                  "label": "Pagination"
                 },
                 {
                   "type": "doc",
-                  "id": "api/core/logger"
+                  "id": "api/core/logger",
+                  "label": "Logger"
                 }
               ]
             },
@@ -219,23 +254,28 @@
               "items": [
                 {
                   "type": "doc",
-                  "id": "api/repository"
+                  "id": "api/repository",
+                  "label": "@kysera/repository"
                 },
                 {
                   "type": "doc",
-                  "id": "api/repository/factory"
+                  "id": "api/repository/factory",
+                  "label": "Factory"
                 },
                 {
                   "type": "doc",
-                  "id": "api/repository/validation"
+                  "id": "api/repository/validation",
+                  "label": "Validation"
                 },
                 {
                   "type": "doc",
-                  "id": "api/repository/operators"
+                  "id": "api/repository/operators",
+                  "label": "Query Operators"
                 },
                 {
                   "type": "doc",
-                  "id": "api/repository/types"
+                  "id": "api/repository/types",
+                  "label": "Types"
                 }
               ]
             },
@@ -324,59 +364,73 @@
           "items": [
             {
               "type": "doc",
-              "id": "cli/init"
+              "id": "cli/init",
+              "label": "init"
             },
             {
               "type": "doc",
-              "id": "cli/migrate"
+              "id": "cli/migrate",
+              "label": "migrate"
             },
             {
               "type": "doc",
-              "id": "cli/generate"
+              "id": "cli/generate",
+              "label": "generate"
             },
             {
               "type": "doc",
-              "id": "cli/db"
+              "id": "cli/db",
+              "label": "db"
             },
             {
               "type": "doc",
-              "id": "cli/schema"
+              "id": "cli/schema",
+              "label": "schema"
             },
             {
               "type": "doc",
-              "id": "cli/health"
+              "id": "cli/health",
+              "label": "health"
             },
             {
               "type": "doc",
-              "id": "cli/doctor"
+              "id": "cli/doctor",
+              "label": "doctor"
             },
             {
               "type": "doc",
-              "id": "cli/test"
+              "id": "cli/test",
+              "label": "test"
             },
             {
               "type": "doc",
-              "id": "cli/debug"
+              "id": "cli/debug",
+              "label": "debug"
             },
             {
               "type": "doc",
-              "id": "cli/query"
+              "id": "cli/query",
+              "label": "query"
             },
             {
               "type": "doc",
-              "id": "cli/repository"
+              "id": "cli/repository",
+              "label": "repository"
             },
             {
               "type": "doc",
-              "id": "cli/plugin"
+              "id": "cli/plugin",
+              "label": "plugin"
             },
             {
               "type": "doc",
-              "id": "cli/audit"
+              "id": "cli/audit",
+              "label": "audit"
             },
             {
               "type": "doc",
-              "id": "cli/rls"
+              "id": "cli/rls",
+              "label": "rls"
             }
           ]
         },

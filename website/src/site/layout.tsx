@@ -4,13 +4,13 @@ import React from 'react';
 import { Link, Button } from '@omnitron-dev/prism/ui';
 import { PortalIslandHost } from '@omnitron-dev/lumen-ui/runtime';
 import { PrismProvider, PrismThemeScript } from '@omnitron-dev/prism/core';
-import { DocSidebar, type DocSidebarItem } from '@omnitron-dev/prism/components/doc-layout';
+import { DocSidebar } from '@omnitron-dev/prism/components/doc-layout';
 import { DocLayout, LumenFooter, DocPagination, DocSectionNav } from '@omnitron-dev/lumen-ui';
 
 import { Home } from './home.tsx';
 import { kyseraTheme } from './theme.ts';
 import { SearchTrigger, ThemeSelector } from './controls.tsx';
-import { MainNavigation, MobileNavigation, ManualNavigationData } from './navigation.tsx';
+import { MainNavigation, MobileNavigation, manual } from './navigation.tsx';
 
 export function SiteLayout({ children, document: doc, documents, config }: LumenPageLayoutProps) {
   const byId = new Map(documents.map((item) => [item.id, item]));
@@ -26,24 +26,12 @@ export function SiteLayout({ children, document: doc, documents, config }: Lumen
     );
   const ordered = [...new Set(flatten(items))].map((id) => byId.get(id));
   const index = ordered.findIndex((item) => item?.id === doc.id);
+  if (doc.routePath && index >= 0 && doc.routePath !== '/docs/' + doc.id.replace(/\/index$/, '')) {
+    throw new Error(`Sidebar route does not match the generated page: ${doc.id}`);
+  }
   const adjacent = (item: typeof doc | undefined) =>
     item?.routePath ? { href: item.routePath, label: item.title } : undefined;
-  const sidebarItems = (entries: LumenSidebarItem[], parent = 'root'): DocSidebarItem[] => entries.map((item, itemIndex) => {
-    const id = `${parent}/${itemIndex}`;
-    if (item.type === 'category') {
-      const landing = item.href ? byRoute.get(item.href) : undefined;
-      return { id, label: item.label, children: [
-        ...(item.href ? [{ id: landing?.id ?? `${id}/overview`, label: 'Overview', href: item.href }] : []),
-        ...sidebarItems(item.items, id),
-      ] };
-    }
-    const target = item.type === 'doc' ? byId.get(item.id) : undefined;
-    const href = item.type === 'link' ? item.href : target?.routePath;
-    if (!href) throw new Error(`Missing sidebar document: ${JSON.stringify(item)}`);
-    return { id: target?.id ?? id, href, label: item.label || target?.title || href };
-  });
-  const manual = sidebarItems(items);
-  const sidebarProps = { activeId: doc.id, title: 'Kysera documentation' };
+  const sidebarProps = { activeId: doc.routePath, title: 'Kysera documentation' };
   const headings = (doc.headers ?? [])
     .filter((item) => item.depth === 2 || item.depth === 3)
     .map((item) => ({ ...item, level: item.depth }));
@@ -80,7 +68,24 @@ export function SiteLayout({ children, document: doc, documents, config }: Lumen
             </PortalIslandHost>
           </div>
         </header>
-        <noscript><div className="static-navigation"><MainNavigation currentPath={doc.routePath} /></div></noscript>
+        <noscript>
+          <style>{`
+            .mobile-nav, .mobile-document-nav, .header-actions button { display: none; }
+            @media (max-width: 960px) {
+              .site-header { height: auto; padding-block: 12px; flex-wrap: wrap; position: static; gap: 8px; }
+              .site-header .main-navigation { display: flex; flex-wrap: wrap; flex-basis: 100%; order: 1; }
+              .lumen-doc-sidebar {
+                display: block;
+                position: static;
+                height: auto;
+                max-height: 40vh;
+                overflow: auto;
+                padding: 12px 20px;
+                border-right: none;
+              }
+            }
+          `}</style>
+        </noscript>
         {home ? (
           <Home />
         ) : (
@@ -92,12 +97,10 @@ export function SiteLayout({ children, document: doc, documents, config }: Lumen
             </div>
             {!page && (
               <div className="mobile-document-nav">
-                <ManualNavigationData items={manual} />
                 <PortalIslandHost islandId="section-navigation" component="MobileManual" hydrate="load"
                   props={{ ...sidebarProps, label: 'Browse documentation' }}>
                   <MobileNavigation {...sidebarProps} items={manual} label="Browse documentation" disabled />
                 </PortalIslandHost>
-                <noscript><nav aria-label="Mobile documentation"><DocSidebar {...sidebarProps} items={manual} /></nav></noscript>
               </div>
             )}
             <DocLayout

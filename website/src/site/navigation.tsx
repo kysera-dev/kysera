@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Drawer } from '@omnitron-dev/prism/components';
 import { Button, IconButton } from '@omnitron-dev/prism/ui';
 import { MenuIcon, CloseIcon } from '@omnitron-dev/prism/icons';
-import { parseIslandProps, serializeIslandProps } from '@omnitron-dev/lumen-ast/islands';
+import sidebars from '../data/sidebars.json' with { type: 'json' };
 import { DocSidebar, type DocSidebarItem } from '@omnitron-dev/prism/components/doc-layout';
 
 const mainItems: DocSidebarItem[] = [
@@ -33,44 +33,44 @@ export function MobileNavigation({ items = mainItems, activeId, title, label, ic
   </>;
 }
 
-// Both islands share one inert payload. Their SSR previews still receive the original items.
-const manualId = 'kysera-manual-items';
-const manuals = new WeakMap<HTMLScriptElement, DocSidebarItem[]>();
+// Both the SSR layout and the client import the same immutable navigation.
+// Labels are editorial. Resolve local document paths once, then check them
+// against Lumen's actual routes while building each locale.
+type ManualEntry = {
+  type: string;
+  label: string;
+  id?: string;
+  href?: string;
+  items?: ManualEntry[];
+};
 
-export function ManualNavigationData({ items }: { items: DocSidebarItem[] }) {
-  const data = serializeIslandProps({ items }).replaceAll('<', '\\u003c');
-  return <script type="application/json" id={manualId}>{data}</script>;
+function sidebar(entries: ManualEntry[], parent = 'root'): DocSidebarItem[] {
+  return entries.map((entry, index) => {
+    const id = `${parent}/${index}`;
+    const { label, href } = entry;
+    if (entry.type === 'category' && entry.items) {
+      return { id, label, children: [
+        ...(href ? [{ id: href, label: 'Overview', href }] : []),
+        ...sidebar(entry.items, id),
+      ] };
+    }
+    if (entry.type === 'doc' && entry.id) {
+      const route = '/docs/' + entry.id.replace(/\/index$/, '');
+      return { id: route, href: route, label };
+    }
+    if (entry.type === 'link' && href) return { id, href, label };
+    throw new Error('Invalid sidebar entry: ' + id);
+  });
 }
 
-function validItem(item: unknown): item is DocSidebarItem {
-  return (
-    item !== null && typeof item === 'object' &&
-    'id' in item && typeof item.id === 'string' &&
-    'label' in item && typeof item.label === 'string' &&
-    (!('href' in item) || typeof item.href === 'string') &&
-    (!('children' in item) || (Array.isArray(item.children) && item.children.every(validItem)))
-  );
-}
-
-function manualItems() {
-  const source = document.getElementById(manualId);
-  if (!(source instanceof HTMLScriptElement) || source.type !== 'application/json') {
-    throw new Error('Missing Kysera manual navigation');
-  }
-  const cached = manuals.get(source);
-  if (cached) return cached;
-  const { items } = parseIslandProps(source.textContent ?? '');
-  if (!Array.isArray(items) || !items.every(validItem)) throw new Error('Invalid Kysera manual navigation');
-  manuals.set(source, items);
-  return items;
-}
+export const manual = sidebar(sidebars.docs);
 
 type ManualProps = { activeId: string; title: string };
 
 export function ManualSidebar(props: ManualProps) {
-  return <DocSidebar {...props} items={manualItems()} />;
+  return <DocSidebar {...props} items={manual} />;
 }
 
 export function MobileManual(props: ManualProps & { label: string }) {
-  return <MobileNavigation {...props} items={manualItems()} />;
+  return <MobileNavigation {...props} items={manual} />;
 }

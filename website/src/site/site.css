@@ -479,7 +479,6 @@ summary {
   .mobile-document-nav, .document-context { padding: 12px 24px; }
   .mobile-document-nav { border-bottom: 1px solid var(--kysera-border); }
   .lumen-doc-layout { display: block; }
-  .static-navigation .main-navigation { display: flex; flex-wrap: wrap; padding: 12px; }
   .hero { grid-template-columns: minmax(0,1fr); padding: 56px 0; gap: 42px; }
   .intro h1 { max-width: 15ch; font-size: clamp(44px,9vw,72px); }
   .intro p { max-width: 60ch; }

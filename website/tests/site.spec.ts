@@ -16,6 +16,8 @@ test('keyboard and copy controls use the server-rendered example', async ({ page
   await page.getByRole('link', { name: 'Get started', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Getting Started')
   await expect(page.locator('body')).not.toContainText('doc-snippet:')
+  await expect(page.locator('#kysera-manual-items')).toHaveCount(0)
+  await expect(page.locator('[data-component="ManualSidebar"] a[href="/docs/getting-started"]')).toBeVisible()
   expect(errors).toEqual([])
 })
 
@@ -28,8 +30,16 @@ test('SSR exposes working navigation, code and permalinks without JS', async ({ 
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('API Reference')
     await page.goto('/docs/api/rls#native-postgresql-rls-kyserarlsnative')
     await expect(page.locator(':target')).toContainText('Native PostgreSQL RLS')
-    await expect(page.locator('.lumen-doc-sidebar a[href="/docs/getting-started"]').first()).toBeVisible()
+    const nav = page.getByRole('navigation', { name: 'Documentation sections' })
+    const start = nav.locator('a[href="/docs/getting-started"]')
+    await expect(start).toBeVisible()
+    await page.setViewportSize({ width: 320, height: 760 })
+    await expect(start).toBeVisible()
+    await start.click()
+    await expect(page).toHaveURL(/\/docs\/getting-started$/)
     await expect(page.locator('body')).not.toContainText('doc-snippet:')
+  await expect(page.locator('#kysera-manual-items')).toHaveCount(0)
+  await expect(page.locator('[data-component="ManualSidebar"] a[href="/docs/getting-started"]')).toBeVisible()
   } finally {
     await page.close()
   }
