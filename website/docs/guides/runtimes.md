@@ -13,7 +13,7 @@ Kysera targets all three server-side JavaScript runtimes. This guide explains wh
 - **Platform-neutral builds.** Packages are bundled as plain modern ESM with no Node-specific shims or CJS interop baked in; anything runtime-specific (Node built-ins, database drivers) stays external to the bundle.
 - **Kysely is a peer dependency of the 13 libraries.** Install it alongside the driver for your database. The CLI declares Kysely and its supported drivers directly.
 - **Node built-ins are used sparingly and with the `node:` prefix**, which Node, Bun, and Deno all resolve:
-  - `node:crypto` — only inside the `@kysera/core/cursor-crypto` subpath (signed cursor pagination), loaded lazily; if you never use signed cursors, it is never imported.
+  - `node:crypto` supports signed cursor pagination in `@kysera/core/cursor-crypto` and public key validation in the CLI and `@kysera/testing`.
   - `node:async_hooks` — `AsyncLocalStorage` in `@kysera/rls` for context propagation. Supported by all three runtimes.
 - **Runtime detection instead of runtime assumptions** where the environment genuinely differs: `getEnv` (below) for environment variables, and `@kysera/infra`'s shutdown helpers, which probe for process signal support and fall back to a warning plus manual shutdown (`createShutdownController`) when it is absent.
 

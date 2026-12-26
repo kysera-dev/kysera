@@ -68,6 +68,23 @@ describe('loadConfig', () => {
   })
 
   describe('loading from specified config path', () => {
+    it('keeps the ssl=true requirement from the original MySQL URL', async () => {
+      vi.mocked(fs.readFile).mockResolvedValue(
+        JSON.stringify({ database: { dialect: 'mysql', connection: 'mysql://old/app?ssl=true' } })
+      )
+      const connection = 'mysql://reader@new.example.org/app'
+      vi.stubEnv('DATABASE_URL', connection)
+      try {
+        const config = await loadConfig('kysera.config.json')
+        expect(config.database).toMatchObject({
+          connection,
+          ssl: { rejectUnauthorized: true, verifyIdentity: true }
+        })
+      } finally {
+        vi.unstubAllEnvs()
+      }
+    })
+
     it('keeps MySQL verification settings when DATABASE_URL overrides credentials', async () => {
       const connection = {
         host: 'old.example.org',

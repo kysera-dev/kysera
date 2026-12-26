@@ -51,7 +51,9 @@ export function mysqlTransport(config: Transport & { connection?: string | Trans
 }
 
 /** Normalize all CLI input forms without forwarding arbitrary driver options. */
-export function parseMysqlConnection(config: DatabaseConfig): PoolOptions {
+export function parseMysqlConnection(
+  config: DatabaseConfig
+): Omit<PoolOptions, 'ssl' | 'serverPublicKey'> & ReturnType<typeof mysqlTransport> {
   const transport = mysqlTransport(config)
   const source = typeof config.connection === 'object' ? config.connection : config
   let { host, port, database, user, password } = source

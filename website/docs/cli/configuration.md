@@ -157,6 +157,8 @@ export default {
 }
 ```
 
+If the configured MySQL URL includes `?ssl=true`, replacing the endpoint with `DATABASE_URL` preserves certificate and hostname verification.
+
 For example, `mysql://alice:p%40ss%23word@db.example.org/app?ssl=true` uses the password `p@ss#word`. Percent-encode the username, password and database name separately. Kysera decodes each once. Keep keys and CA data outside the URL. Unsupported TLS parameters, disabled certificate checks and automatic public key retrieval produce a configuration error.
 
 For an isolated server without TLS, obtain its RSA public key from a trusted administrator or deployment system. Pass the PEM text as `database.serverPublicKey` or `database.connection.serverPublicKey` in an object. Pinning protects password exchange only. SQL statements and results remain unencrypted.
