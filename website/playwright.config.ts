@@ -16,6 +16,8 @@ export default defineConfig({
     command: `pnpm exec lumen serve --host 127.0.0.1 --port ${port}`,
     url: `http://127.0.0.1:${port}`,
     reuseExistingServer: false,
+    // Let Lumen release its snapshot of the built site before Playwright exits.
+    gracefulShutdown: { signal: 'SIGTERM', timeout: 10_000 },
     // Loading the site configuration can exceed 30s on external build storage.
     timeout: 60_000,
   },
