@@ -110,12 +110,10 @@ function createMigration(name: string, options: CreateCommandOptions, command: C
     templateData.table = 'table_name'
   }
 
-  let content = MIGRATION_TEMPLATES[template as keyof typeof MIGRATION_TEMPLATES]
+  const render = MIGRATION_TEMPLATES[template as keyof typeof MIGRATION_TEMPLATES]
+  let content = render(useTypeScript)
   if (content.includes('{{')) {
     content = processTemplate(content, templateData)
-  }
-  if (content.includes('sql`')) {
-    content = content.replace('import { Kysely }', 'import { Kysely, sql }')
   }
 
   writeFileSync(filepath, content, 'utf-8')
@@ -133,7 +131,11 @@ function createMigration(name: string, options: CreateCommandOptions, command: C
   diag(`  ${prism.gray(filepath)}`)
   diag('')
   diag('Next steps:')
-  diag('  1. Edit the migration file to add your changes')
+  diag(
+    template === 'seed-data'
+      ? '  1. Add seed rows and implement a rollback restricted to those rows'
+      : '  1. Edit the migration file to add your changes'
+  )
   diag(`  2. Run ${prism.cyan('kysera migrate up')} to apply the migration`)
 }
 

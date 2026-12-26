@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest'
 import { Command } from 'commander'
+import { group } from '@xec-sh/kit'
 import cli from '../../../package.json' with { type: 'json' }
 
 // Mock external dependencies before importing the module under test
@@ -21,7 +22,6 @@ vi.mock('@xec-sh/kit', () => ({
     success: vi.fn(),
     step: vi.fn(),
     warn: vi.fn(),
-    message: vi.fn(),
     warning: vi.fn(),
     error: vi.fn()
   },
@@ -46,7 +46,7 @@ vi.mock('@xec-sh/kit', () => ({
     warn: vi.fn(),
     message: vi.fn()
   })),
-  box: vi.fn((opts: any) => opts.body || ''),
+  box: vi.fn(),
   group: vi.fn(),
   isCancel: vi.fn(() => false)
 }))
@@ -65,7 +65,7 @@ vi.mock('../../../src/utils/logger.js', () => ({
 import { existsSync, readdirSync, mkdirSync, writeFileSync } from 'node:fs'
 import { execa } from 'execa'
 import { initCommand } from '../../../src/commands/init/index.js'
-import { CLIError } from '../../../src/utils/errors.js'
+import * as guard from '../../../src/utils/guard.js'
 
 describe('init command', () => {
   let command: Command
@@ -194,6 +194,80 @@ describe('init command', () => {
       expect(file('index.ts')).toContain('await checkConnection()')
     })
 
+    it.each([
+      ['basic', 'sqlite', 'better-sqlite3'],
+      ['api', 'postgres', 'pg'],
+      ['graphql', 'mysql', 'mysql2'],
+      ['monorepo', 'sqlite', 'better-sqlite3']
+    ] as const)('keeps the %s JavaScript project free of TypeScript tooling', async (template, dialect, driver) => {
+      await command.parseAsync([
+        'node',
+        'test',
+        'my-project',
+        '--no-typescript',
+        '--template',
+        template,
+        '--database',
+        dialect,
+        '--package-manager',
+        'npm',
+        '--no-git',
+        '--no-install'
+      ])
+      const files = vi.mocked(writeFileSync).mock.calls
+      const file = (name: string) => String(files.find(([path]) => String(path).endsWith(name))?.[1])
+      expect(files.some(([path]) => /\.(?:ts|tsx)$|tsconfig\.json$/.test(String(path)))).toBe(false)
+      const pkg = JSON.parse(file('package.json'))
+      expect(pkg.type).toBe('module')
+      expect(pkg.dependencies).toMatchObject({
+        kysely: cli.dependencies.kysely,
+        [driver]: cli.dependencies[driver],
+        '@kysera/soft-delete': cli.version
+      })
+      expect(pkg.devDependencies['@kysera/cli']).toBe(cli.version)
+      if (template === 'monorepo') expect(pkg.devDependencies.turbo).toBeDefined()
+      if (template === 'api') expect(pkg.dependencies.express).toBeDefined()
+      if (template === 'graphql') expect(pkg.dependencies['@apollo/server']).toBeDefined()
+      for (const name of Object.keys({ ...pkg.dependencies, ...pkg.devDependencies })) {
+        expect(name).not.toMatch(/^(?:typescript$|tsx$|@types\/)/)
+      }
+      expect(pkg.scripts).toMatchObject({
+        dev: 'node --watch src/index.js',
+        start: 'node src/index.js',
+        lint: 'eslint src',
+        format: 'prettier --write "src/**/*.js"',
+        'migrate:create': 'kysera migrate create --no-ts'
+      })
+      expect(pkg.scripts).not.toHaveProperty('build')
+      expect(pkg.scripts).not.toHaveProperty('typecheck')
+      const readme = file('README.md')
+      expect(readme).toContain('npm run start')
+      expect(readme).toContain('npm run migrate:create')
+      expect(readme).toContain('kysera.config.js')
+      expect(consoleSpy.log.mock.calls.flat().join(' ')).toContain('npm run dev')
+      expect(consoleSpy.log.mock.calls.flat().join(' ')).toContain(cli.homepage.replace('#readme', ''))
+      expect(readme).not.toMatch(/run build|\.ts\b|tsx/)
+    })
+
+    it('honors --no-typescript when prompting for a project name', async () => {
+      vi.spyOn(guard, 'requireInteractive').mockImplementationOnce(() => {})
+      vi.mocked(group).mockResolvedValueOnce({
+        projectName: 'prompted-app',
+        template: 'basic',
+        database: 'sqlite',
+        plugins: [],
+        packageManager: 'pnpm',
+        git: false,
+        install: false
+      })
+      await command.parseAsync(['node', 'test', '--no-typescript'])
+      expect(writeFileSync).toHaveBeenCalledWith(
+        expect.stringContaining('kysera.config.js'),
+        expect.any(String),
+        'utf-8'
+      )
+    })
+
     it('should create project directory for new project', async () => {
       await command.parseAsync(['node', 'test', 'my-app', '--no-git', '--no-install'])
 
@@ -318,7 +392,7 @@ describe('init command', () => {
       const kyseraConfigCall = writeFileCalls.find(c => c[0].includes('kysera.config.ts'))
 
       expect(kyseraConfigCall).toBeDefined()
-      expect(kyseraConfigCall[1]).toContain("dialect: 'postgres'")
+      expect(kyseraConfigCall?.[1]).toContain("dialect: 'postgres'")
     })
 
     it('should configure mysql database when specified', async () => {
@@ -336,7 +410,7 @@ describe('init command', () => {
       const kyseraConfigCall = writeFileCalls.find(c => c[0].includes('kysera.config.ts'))
 
       expect(kyseraConfigCall).toBeDefined()
-      expect(kyseraConfigCall[1]).toContain("dialect: 'mysql'")
+      expect(kyseraConfigCall?.[1]).toContain("dialect: 'mysql'")
     })
 
     it('should configure sqlite database when specified', async () => {
@@ -354,7 +428,7 @@ describe('init command', () => {
       const kyseraConfigCall = writeFileCalls.find(c => c[0].includes('kysera.config.ts'))
 
       expect(kyseraConfigCall).toBeDefined()
-      expect(kyseraConfigCall[1]).toContain("dialect: 'sqlite'")
+      expect(kyseraConfigCall?.[1]).toContain("dialect: 'sqlite'")
     })
 
     it('should create SECURITY.md for postgres database', async () => {
@@ -418,8 +492,8 @@ describe('init command', () => {
       const writeFileCalls = (writeFileSync as Mock).mock.calls
       const kyseraConfigCall = writeFileCalls.find(c => c[0].includes('kysera.config.ts'))
 
-      expect(kyseraConfigCall[1]).toContain('timestamps: { enabled: true }')
-      expect(kyseraConfigCall[1]).toContain('softDelete: { enabled: true }')
+      expect(kyseraConfigCall?.[1]).toContain('timestamps: { enabled: true }')
+      expect(kyseraConfigCall?.[1]).toContain('softDelete: { enabled: true }')
     })
 
     it('should configure specified plugins only', async () => {
@@ -436,7 +510,7 @@ describe('init command', () => {
       const writeFileCalls = (writeFileSync as Mock).mock.calls
       const kyseraConfigCall = writeFileCalls.find(c => c[0].includes('kysera.config.ts'))
 
-      expect(kyseraConfigCall[1]).toContain('audit: { enabled: true }')
+      expect(kyseraConfigCall?.[1]).toContain('audit: { enabled: true }')
     })
   })
 

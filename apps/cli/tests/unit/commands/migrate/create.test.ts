@@ -1,50 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest'
 import { Command } from 'commander'
+import { execFileSync } from 'node:child_process'
 
 // Mock external dependencies before importing the module under test
 vi.mock('node:fs', () => ({
   writeFileSync: vi.fn(),
   mkdirSync: vi.fn(),
   existsSync: vi.fn()
-}))
-
-vi.mock('../../../../src/commands/migrate/templates.js', () => ({
-  MIGRATION_TEMPLATES: {
-    default: `import { Kysely } from 'kysely';
-
-export async function up(db: Kysely<any>): Promise<void> {
-  // Migration code
-}
-
-export async function down(db: Kysely<any>): Promise<void> {
-  // Rollback code
-}`,
-    'create-table': `import { Kysely } from 'kysely';
-
-export async function up(db: Kysely<any>): Promise<void> {
-  await db.schema.createTable('{{table}}')
-    .addColumn('id', 'serial', (col) => col.primaryKey())
-    .execute();
-}
-
-export async function down(db: Kysely<any>): Promise<void> {
-  await db.schema.dropTable('{{table}}').execute();
-}`,
-    'alter-table': `import { Kysely } from 'kysely';
-
-export async function up(db: Kysely<any>): Promise<void> {
-  await db.schema.alterTable('{{table}}').execute();
-}
-
-export async function down(db: Kysely<any>): Promise<void> {
-  await db.schema.alterTable('{{table}}').execute();
-}`
-  },
-  parseColumns: vi.fn().mockReturnValue([])
-}))
-
-vi.mock('../../../../src/utils/templates.js', () => ({
-  renderTemplate: vi.fn((template: string) => template)
 }))
 
 vi.mock('@xec-sh/kit', () => ({
@@ -54,7 +16,6 @@ vi.mock('@xec-sh/kit', () => ({
     success: vi.fn(),
     step: vi.fn(),
     warn: vi.fn(),
-    message: vi.fn(),
     warning: vi.fn(),
     error: vi.fn()
   },
@@ -95,6 +56,7 @@ import { CLIError } from '../../../../src/utils/errors.js'
 describe('migrate create command', () => {
   let command: Command
   let stdoutSpy: Mock
+  let stderrSpy: Mock
 
   beforeEach(() => {
     vi.clearAllMocks()
@@ -110,6 +72,8 @@ describe('migrate create command', () => {
     // Result data is written to stdout via the output contract
     stdoutSpy = vi.fn().mockReturnValue(true)
     vi.spyOn(process.stdout, 'write').mockImplementation(stdoutSpy as never)
+    stderrSpy = vi.fn().mockReturnValue(true)
+    vi.spyOn(process.stderr, 'write').mockImplementation(stderrSpy)
 
     command = createCommand()
   })
@@ -179,7 +143,7 @@ describe('migrate create command', () => {
 
       expect(writeFileSync).toHaveBeenCalledWith(
         expect.stringMatching(/_add_users_table\.ts$/),
-        expect.any(String),
+        expect.stringContaining('export async function up(db: Kysely<any>): Promise<void>'),
         'utf-8'
       )
     })
@@ -224,14 +188,40 @@ describe('migrate create command', () => {
       )
     })
 
-    it('should create JavaScript file when --no-ts is specified', async () => {
-      await command.parseAsync(['node', 'test', 'test_migration', '--no-ts'])
+    it.each([
+      'default',
+      'create-table',
+      'alter-table',
+      'add-columns',
+      'drop-columns',
+      'create-index',
+      'drop-index',
+      'add-foreign-key',
+      'seed-data'
+    ])('generates valid JavaScript for the %s migration with --no-ts', async template => {
+      await command.parseAsync([
+        'node',
+        'test',
+        'test_migration',
+        '--no-ts',
+        '--template',
+        template,
+        '--table',
+        'users',
+        '--columns',
+        'name:text:false,age:integer:true'
+      ])
 
-      expect(writeFileSync).toHaveBeenCalledWith(
-        expect.stringMatching(/\.js$/),
-        expect.any(String),
-        'utf-8'
-      )
+      const [path, content] = vi.mocked(writeFileSync).mock.calls[0]!
+      expect(path).toMatch(/\.js$/)
+      expect(content).toContain('export async function up(db)')
+      expect(content).toContain('export async function down(db)')
+      expect(content).not.toContain('Kysely')
+      const messages = stderrSpy.mock.calls.flat().join(' ')
+      expect(messages).toContain(String(path))
+      expect(messages).toContain('kysera migrate up')
+      if (template === 'seed-data') expect(messages).toContain('rollback restricted to those rows')
+      execFileSync(process.execPath, ['--input-type=module', '--check'], { input: String(content) })
     })
 
     it('should use table name from --table option', async () => {

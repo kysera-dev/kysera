@@ -58,7 +58,8 @@ const TEMPLATES = {
       helmet: '^9.0.0',
       compression: '^1.8.2'
     },
-    devDependencies: {
+    devDependencies: {},
+    typeDependencies: {
       '@types/express': '^5.0.6',
       '@types/cors': '^2.8.19',
       '@types/compression': '^1.8.1'
@@ -248,7 +249,7 @@ async function initProject(projectName: string | undefined, options: InitOptions
       database: answers.database,
       plugins: answers.plugins.join(','),
       packageManager: answers.packageManager,
-      typescript: true, // Always use TypeScript for now
+      typescript: options.typescript,
       git: answers.git,
       install: answers.install
     }
@@ -430,7 +431,7 @@ async function initProject(projectName: string | undefined, options: InitOptions
       ...nextSteps,
       '',
       `Documentation: ${prism.blue('https://kysera.dev/docs')}`,
-      `GitHub: ${prism.blue('https://github.com/kysera/kysera')}`
+      `GitHub: ${prism.blue('https://github.com/kysera-dev/kysera')}`
     ]
       .filter(Boolean)
       .join('\n')
@@ -470,17 +471,26 @@ function generateProjectFiles(projectPath: string, config: ProjectConfig): void 
     description: 'A Kysera-powered application',
     type: 'module',
     scripts: {
-      dev: 'tsx watch src/index.ts',
-      build: 'tsc',
-      start: 'node dist/index.js',
+      ...(config.typescript
+        ? {
+            dev: 'tsx watch src/index.ts',
+            build: 'tsc',
+            start: 'node dist/index.js',
+            typecheck: 'tsc --noEmit',
+            lint: 'eslint src --ext .ts',
+            format: 'prettier --write "src/**/*.ts"'
+          }
+        : {
+            dev: 'node --watch src/index.js',
+            start: 'node src/index.js',
+            lint: 'eslint src',
+            format: 'prettier --write "src/**/*.js"'
+          }),
       test: 'vitest',
       'test:coverage': 'vitest run --coverage',
-      typecheck: 'tsc --noEmit',
-      lint: 'eslint src --ext .ts',
-      format: 'prettier --write "src/**/*.ts"',
       'migrate:up': 'kysera migrate up',
       'migrate:down': 'kysera migrate down',
-      'migrate:create': 'kysera migrate create'
+      'migrate:create': config.typescript ? 'kysera migrate create' : 'kysera migrate create --no-ts'
     },
     dependencies: {
       kysely: cli.dependencies.kysely,
@@ -493,14 +503,19 @@ function generateProjectFiles(projectPath: string, config: ProjectConfig): void 
     },
     devDependencies: {
       '@kysera/cli': cli.version,
-      typescript: cli.devDependencies.typescript,
-      '@types/node': cli.devDependencies['@types/node'],
-      tsx: '^4.23.15',
+      ...(config.typescript
+        ? {
+            typescript: cli.devDependencies.typescript,
+            '@types/node': cli.devDependencies['@types/node'],
+            tsx: '^4.23.15',
+            ...database.devDependencies,
+            ...('typeDependencies' in template ? template.typeDependencies : {})
+          }
+        : {}),
       vitest: cli.devDependencies.vitest,
       '@vitest/coverage-v8': cli.devDependencies['@vitest/coverage-v8'],
       eslint: cli.devDependencies.eslint,
       prettier: cli.devDependencies.prettier,
-      ...database.devDependencies,
       ...template.devDependencies
     },
     engines: { node: cli.engines.node }
@@ -540,7 +555,7 @@ function generateProjectFiles(projectPath: string, config: ProjectConfig): void 
 }
 
 function generateConfigFiles(projectPath: string, config: ProjectConfig): void {
-  // Generate kysera.config.ts
+  const configFile = config.typescript ? 'kysera.config.ts' : 'kysera.config.js'
   let databaseConfig = ''
   if (config.database === 'sqlite') {
     databaseConfig = `  database: {
@@ -574,7 +589,7 @@ function generateConfigFiles(projectPath: string, config: ProjectConfig): void {
   const kyseraConfig = `export default {
 ${databaseConfig}
   migrations: {
-    directory: './migrations'
+    directory: './migrations'${config.typescript ? '' : ",\n    pattern: '{timestamp}_{name}.js'"}
   },
   plugins: {
     ${config.plugins
@@ -584,36 +599,21 @@ ${databaseConfig}
 }
 `
 
-  renderTemplate('init/kysera.config.ts', kyseraConfig, join(projectPath, 'kysera.config.ts'))
+  renderTemplate(`init/${configFile}`, kyseraConfig, join(projectPath, configFile))
 
-  // Generate tsconfig.json
-  const tsConfig = {
-    compilerOptions: {
-      target: 'ES2022',
-      module: 'ESNext',
-      lib: ['ES2022'],
-      types: ['node'],
-      moduleResolution: 'bundler',
-      rootDir: './src',
-      outDir: './dist',
-      strict: true,
-      esModuleInterop: true,
-      skipLibCheck: true,
-      forceConsistentCasingInFileNames: true,
-      resolveJsonModule: true,
-      declaration: true,
-      declarationMap: true,
-      sourceMap: true,
-      noUnusedLocals: true,
-      noUnusedParameters: true,
-      noImplicitReturns: true,
-      noFallthroughCasesInSwitch: true
-    },
-    include: ['src/**/*'],
-    exclude: ['node_modules', 'dist', 'tests']
+  if (config.typescript) {
+    generateTypeScriptConfig(projectPath)
+  } else {
+    const eslintConfig = `export default [{
+  files: ['src/**/*.js'],
+  rules: {
+    'no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
+    'no-unreachable': 'error'
   }
-
-  renderTemplate('init/tsconfig.json', tsConfig, join(projectPath, 'tsconfig.json'))
+}]
+`
+    renderTemplate('init/eslint.config.js', eslintConfig, join(projectPath, 'eslint.config.js'))
+  }
 
   // Generate .gitignore
   const gitignore = `# Dependencies
@@ -712,22 +712,56 @@ For PostgreSQL, you can generate a secure password with:
   }
 }
 
-function generateSourceFiles(projectPath: string, config: ProjectConfig): void {
-  // Generate database.ts
-  const databaseFile = `import { Kysely, sql${config.database === 'postgres' ? ', PostgresDialect' : config.database === 'mysql' ? ', MysqlDialect' : ', SqliteDialect'} } from 'kysely'
-${config.database === 'postgres' ? "import { Pool } from 'pg'" : ''}
-${config.database === 'mysql' ? "import { createPool } from 'mysql2'" : ''}
-${config.database === 'sqlite' ? "import SQLite from 'better-sqlite3'" : ''}
+function generateTypeScriptConfig(projectPath: string): void {
+  // Generate tsconfig.json
+  const tsConfig = {
+    compilerOptions: {
+      target: 'ES2022',
+      module: 'ESNext',
+      lib: ['ES2022'],
+      types: ['node'],
+      moduleResolution: 'bundler',
+      rootDir: './src',
+      outDir: './dist',
+      strict: true,
+      esModuleInterop: true,
+      skipLibCheck: true,
+      forceConsistentCasingInFileNames: true,
+      resolveJsonModule: true,
+      declaration: true,
+      declarationMap: true,
+      sourceMap: true,
+      noUnusedLocals: true,
+      noUnusedParameters: true,
+      noImplicitReturns: true,
+      noFallthroughCasesInSwitch: true
+    },
+    include: ['src/**/*'],
+    exclude: ['node_modules', 'dist', 'tests']
+  }
 
-// Define your database schema interface
+  renderTemplate('init/tsconfig.json', tsConfig, join(projectPath, 'tsconfig.json'))
+}
+
+function generateSourceFiles(projectPath: string, config: ProjectConfig): void {
+  const ext = config.typescript ? 'ts' : 'js'
+  const schema = config.typescript
+    ? `// Define your database schema interface
 export interface Database {
   // Add your tables here
   // users: UserTable
   // posts: PostTable
 }
 
-// Create database instance
-export const db = new Kysely<Database>({
+`
+    : ''
+  const databaseFile = `import { Kysely, sql${config.database === 'postgres' ? ', PostgresDialect' : config.database === 'mysql' ? ', MysqlDialect' : ', SqliteDialect'} } from 'kysely'
+${config.database === 'postgres' ? "import { Pool } from 'pg'" : ''}
+${config.database === 'mysql' ? "import { createPool } from 'mysql2'" : ''}
+${config.database === 'sqlite' ? "import SQLite from 'better-sqlite3'" : ''}
+
+${schema}// Create database instance
+export const db = new ${config.typescript ? 'Kysely<Database>' : 'Kysely'}({
   dialect: ${
     config.database === 'postgres'
       ? `new PostgresDialect({
@@ -756,14 +790,13 @@ export const db = new Kysely<Database>({
 })
 
 // A new database has no application tables or migration history yet.
-export async function checkConnection(): Promise<void> {
+export async function checkConnection()${config.typescript ? ': Promise<void>' : ''} {
   await sql\`SELECT 1\`.execute(db)
 }
 `
 
-  renderTemplate('init/database.ts', databaseFile, join(projectPath, 'src', 'database.ts'))
+  renderTemplate(`init/database.${ext}`, databaseFile, join(projectPath, 'src', `database.${ext}`))
 
-  // Generate index.ts based on template
   let indexFile = ''
 
   if (config.template === 'basic' || config.template === 'monorepo') {
@@ -782,7 +815,10 @@ try {
 }
 `
   } else if (config.template === 'api') {
-    indexFile = `import express, { type ErrorRequestHandler } from 'express'
+    const expressImport = config.typescript
+      ? "import express, { type ErrorRequestHandler } from 'express'"
+      : "import express from 'express'"
+    indexFile = `${expressImport}
 import cors from 'cors'
 import helmet from 'helmet'
 import compression from 'compression'
@@ -809,7 +845,7 @@ app.get('/health', async (_req, res) => {
 })
 
 // Error handling
-const handleError: ErrorRequestHandler = (err, _req, res, _next) => {
+const handleError${config.typescript ? ': ErrorRequestHandler' : ''} = (err, _req, res, _next) => {
   console.error(err)
   res.status(500).json({ error: 'Internal server error' })
 }
@@ -872,9 +908,10 @@ console.log(\`🚀 GraphQL server ready at \${url}\`)
 `
   }
 
-  renderTemplate('init/index.ts', indexFile, join(projectPath, 'src', 'index.ts'))
+  renderTemplate(`init/index.${ext}`, indexFile, join(projectPath, 'src', `index.${ext}`))
 
-  // Create README.md
+  const run = `${config.packageManager} run`
+  const buildOrStart = config.typescript ? 'build' : 'start'
   const readme = `# ${config.name}
 
 A Kysera-powered application.
@@ -898,10 +935,10 @@ ${config.packageManager} install
 ${config.packageManager} run dev
 \`\`\`
 
-### Build
+### ${config.typescript ? 'Build' : 'Start'}
 
 \`\`\`bash
-${config.packageManager} run build
+${run} ${buildOrStart}
 \`\`\`
 
 ### Testing
@@ -912,25 +949,28 @@ ${config.packageManager} test
 
 ## Database Migrations
 
+The CLI reads \`kysera.config.${ext}\`. Export the same database environment variables
+for the application in \`src/index.${ext}\`.
+
 Create a new migration:
 \`\`\`bash
-kysera migrate create <name>
+${config.typescript ? 'kysera migrate create <name>' : `${run} migrate:create create_posts`}
 \`\`\`
 
 Run migrations:
 \`\`\`bash
-kysera migrate up
+${config.typescript ? 'kysera migrate up' : `${run} migrate:up`}
 \`\`\`
 
 Rollback migrations:
 \`\`\`bash
-kysera migrate down
+${config.typescript ? 'kysera migrate down' : `${run} migrate:down`}
 \`\`\`
 
 ## Documentation
 
 - [Kysera Documentation](https://kysera.dev/docs)
-- [GitHub Repository](https://github.com/kysera/kysera)
+- [GitHub Repository](https://github.com/kysera-dev/kysera)
 
 ## License
 
