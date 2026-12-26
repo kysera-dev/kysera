@@ -24,6 +24,45 @@ const hash = '#next-steps';
 const prefix = (code: string) => (code === 'en' ? '' : '/' + code);
 const intro = (code: string) => prefix(code) + '/docs/introduction';
 
+// Each sample selects one distinct range in the CSS served by this build.
+const extraGlyph: Record<string, string> = { ru: 'Ж', uk: 'ї', pl: 'Ł', tr: 'Ş', vi: 'ệ' };
+
+async function expectInterPreloads(page: import('@playwright/test').Page, code: string) {
+  await page.waitForLoadState('domcontentloaded');
+  const { hints, faces } = await page.evaluate(async (glyphs) => {
+    await document.fonts.ready;
+    const rules = Array.from(document.styleSheets).flatMap(sheet => Array.from(sheet.cssRules))
+      .filter((rule): rule is CSSFontFaceRule => rule instanceof CSSFontFaceRule &&
+        rule.style.fontFamily.replace(/["']/g, '') === 'Inter Variable' &&
+        rule.style.fontWeight === '100 900' && rule.style.fontStyle === 'normal');
+    const faces = glyphs.map(glyph => {
+      const point = glyph.codePointAt(0)!;
+      const matches = rules.filter(rule =>
+        rule.style.getPropertyValue('unicode-range').split(',').some(range => {
+          const [, low, high] = /U\+([0-9A-F?]+)(?:-([0-9A-F]+))?/i.exec(range)!;
+          return point >= parseInt(low.replaceAll('?', '0'), 16) &&
+            point <= parseInt((high ?? low).replaceAll('?', 'F'), 16);
+        }));
+      if (matches.length !== 1 || !document.fonts.check('16px "Inter Variable"', glyph)) {
+        throw new Error(`Expected one loaded Inter face for ${glyph}, found ${matches.length}`);
+      }
+      const rule = matches[0]!;
+      const source = /^url\(["']?([^"')]+)["']?\)/.exec(rule.style.getPropertyValue('src'))?.[1];
+      if (!source) throw new Error('Missing font source for ' + glyph);
+      const url = new URL(source, rule.parentStyleSheet?.href ?? location.href);
+      if (url.origin !== location.origin || !url.pathname.endsWith('.woff2')) throw new Error('Unexpected font URL');
+      return url.href;
+    });
+    const hints = Array.from(document.querySelectorAll<HTMLLinkElement>('head link[rel="preload"][as="font"]'), link => {
+      if (link.type !== 'font/woff2' || link.crossOrigin !== 'anonymous') throw new Error('Invalid font hint');
+      return link.href;
+    });
+    return { hints, faces };
+  }, ['K', ...(extraGlyph[code] ?? '')]);
+  expect(hints.sort(), code).toEqual(faces.sort());
+  expect(new Set(hints).size, code).toBe(hints.length);
+}
+
 async function expectTranslation(page: import('@playwright/test').Page, code: string) {
   await expect(page).toHaveURL(
     (url) => url.pathname.replace(/\/$/, '') === intro(code) && url.search === query && url.hash === hash,
@@ -54,6 +93,7 @@ test('keyboard locale switching preserves the live section and query across all 
     await expect(target).toHaveAttribute('hreflang', next);
     await page.keyboard.press('Enter');
     await expectTranslation(page, next);
+    await expectInterPreloads(page, next);
   }
 });
 
@@ -91,6 +131,33 @@ for (const [i, [code, , , open, browseDocs, close, gettingStarted, themeName]] o
 
 test.describe('language navigation without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
+
+  test('home requests both Inter subsets once before render-blocking CSS arrives', async ({ page }) => {
+    const requests: string[] = [];
+    page.on('request', request => requests.push(request.url()));
+    const counts = (urls: string[]) => urls.map(url => requests.filter(request => request === url).length);
+    let release!: () => void;
+    const styles = new Promise<void>(resolve => { release = resolve; });
+    let blocked = false;
+    await page.route(/\.css(?:\?.*)?$/, async route => {
+      blocked = true;
+      await styles;
+      await route.continue();
+    });
+    const links = page.locator('head link[rel="preload"][as="font"]');
+    let urls: string[];
+    try {
+      await page.goto('/ru/', { waitUntil: 'commit' });
+      await expect(links).toHaveCount(2);
+      urls = await links.evaluateAll(nodes => nodes.map(node => (node as HTMLLinkElement).href));
+      await expect.poll(() => blocked && counts(urls)).toEqual([1, 1]);
+    } finally {
+      release();
+    }
+    await page.waitForLoadState('load');
+    await expectInterPreloads(page, 'ru');
+    expect(counts(urls)).toEqual([1, 1]);
+  });
 
   for (const width of [320, 1440]) {
     test('native links use the translated document at ' + width + 'px', async ({ page }) => {

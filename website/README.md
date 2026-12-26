@@ -38,6 +38,13 @@ For a single check, choose the appropriate level.
 
 Use `pnpm --dir website serve` to inspect the built site manually.
 
+To verify a second build independently, set `LUMEN_OUT_DIR` to a dedicated
+absolute path and `LUMEN_TEST_PORT` to a free local port before running
+`pnpm exec xec verify --level website`. The build, route checks and Chromium
+use that same directory. Lumen verifies and snapshots the site before it
+starts accepting requests. An isolated preview has up to 15 minutes to
+start on external storage. Each browser test still has 45 seconds.
+
 ## Keep links stable
 
 Add articles to `src/data/sidebars.json` and record public paths and

@@ -26,9 +26,21 @@ import {
   type SiteLocale,
 } from './i18n.ts';
 
-export function SiteLayout({ children, document: doc, documents, config }: LumenPageLayoutProps) {
+// Resolve the same local files as the client stylesheet, only in the SSR layout.
+const inter = (subset: string) =>
+  new URL(import.meta.resolve(`@fontsource-variable/inter/files/inter-${subset}-wght-normal.woff2`));
+const latin = inter('latin');
+const cyrillic = inter('cyrillic');
+const extended = inter('latin-ext');
+const additional: Partial<Record<SiteLocale, URL>> = {
+  ru: cyrillic, uk: cyrillic, pl: extended, tr: extended, vi: inter('vietnamese'),
+};
+
+export function SiteLayout({ children, document: doc, documents, config, clientAssetUrl }: LumenPageLayoutProps) {
   if (!doc.routePath) throw new Error(`Page document has no public route: ${doc.id}`);
   const locale = resolveLocale(doc.locale ?? localeFromRoute(doc.routePath));
+  const extra = additional[locale];
+  const fonts = new Set([clientAssetUrl?.(latin), extra && clientAssetUrl?.(extra)]);
   const strings = SITE_STRINGS[locale];
   const docStrings = DOCUMENT_STRINGS[locale];
   const { byId, byRoute } = corpusIndex(documents);
@@ -80,6 +92,9 @@ export function SiteLayout({ children, document: doc, documents, config }: Lumen
 
   return (
     <PrismProvider modeStorageKey="kysera-theme" themeOverrides={kyseraTheme}>
+      {[...fonts].map((href) => href && (
+        <link key={href} rel="preload" as="font" type="font/woff2" href={href} crossOrigin="anonymous" />
+      ))}
       <link rel="icon" href="/img/favicon.svg" type="image/svg+xml" />
       {isNotFound && <meta name="robots" content="noindex" />}
       {SUPPORTED_LOCALES.map((loc: SiteLocale) => (
