@@ -9,6 +9,7 @@
     "serve": "lumen serve",
     "typecheck": "tsc --noEmit",
     "check": "lumen check",
+    "sitemap": "node scripts/sitemap.js",
     "test:browser": "playwright test --workers=1"
   },
   "dependencies": {

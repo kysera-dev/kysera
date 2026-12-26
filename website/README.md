@@ -35,6 +35,11 @@ pnpm --dir website serve
 
 Add articles to `src/data/sidebars.json` and record their public paths and stable heading IDs in `src/data/route-contract.json`. Keep existing IDs when changing heading text. After Lumen renders the site, `scripts/check-routes.js` checks the contract, internal links, assets, search, the Pagefind runtime, `llms.txt` and the domain in `static/CNAME`. Lumen writes to `website/dist/`. An existing `website/build/` from Docusaurus is left untouched and excluded from deployment. Set `LUMEN_OUT_DIR` when invoking the individual build and route commands directly to inspect a different output directory.
 
+After changing public routes, run `pnpm --dir website sitemap` and commit the
+updated `static/sitemap.xml`. The build compares it with every rendered page
+except the standalone `404.html`. The error page uses root-relative links so it
+also works when GitHub Pages serves it for a missing nested URL.
+
 ## Publish
 
 The website job in CI runs the documentation checks. The [Pages workflow](../.github/workflows/deploy-docs.yml) runs the website check before uploading the verified `website/dist/` directory. Only the deployment job can publish the Pages artifact. Keep local build output, browser traces and credentials out of Git.

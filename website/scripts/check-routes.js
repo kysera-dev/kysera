@@ -1,6 +1,8 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 
+import { sitemap } from './sitemap.js'
+
 const root = resolve(import.meta.dirname, '..')
 const output = resolve(root, process.env.LUMEN_OUT_DIR || 'dist')
 const origin = 'https://kysera.dev'
@@ -81,7 +83,7 @@ for (const { id, route, source, anchors: originals } of baseline) {
   }
 }
 for (const id of docs) failures.push('Missing route contract for sidebar entry: ' + id)
-for (const route of ['/', '/search']) if (!pages.has(route)) failures.push('Missing page: ' + route)
+for (const route of ['/', '/search', '/404']) if (!pages.has(route)) failures.push('Missing page: ' + route)
 
 for (const [route, { references }] of pages) {
   for (const raw of references) {
@@ -100,7 +102,11 @@ for (const [route, { references }] of pages) {
     }
   }
 }
-for (const file of ['/pagefind/pagefind.js', '/llms.txt', '/CNAME']) {
+const indexed = [...pages.keys()].filter(route => route !== '/404')
+if (files.has('/sitemap.xml') && readFileSync(join(output, 'sitemap.xml'), 'utf8') !== sitemap(indexed)) {
+  failures.push('Sitemap differs from rendered routes. Run pnpm --dir website sitemap and rebuild.')
+}
+for (const file of ['/pagefind/pagefind.js', '/llms.txt', '/CNAME', '/sitemap.xml', '/robots.txt']) {
   if (!files.has(file)) failures.push('Missing site artifact: ' + file)
 }
 if (files.has('/CNAME') && readFileSync(join(output, 'CNAME'), 'utf8').trim() !== 'kysera.dev') {

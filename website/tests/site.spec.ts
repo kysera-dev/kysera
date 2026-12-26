@@ -21,6 +21,23 @@ test('keyboard and copy controls use the server-rendered example', async ({ page
   expect(errors).toEqual([])
 })
 
+test('the error page works at a nested URL without JavaScript', async ({ browser, baseURL, request }) => {
+  const fallback = await request.get('/404.html')
+  expect(fallback.ok()).toBe(true)
+  const page = await browser.newPage({ baseURL, javaScriptEnabled: false, viewport: { width: 320, height: 640 } })
+  try {
+    await page.route('**/missing/nested/guide', route => route.fulfill({ response: fallback, status: 404 }))
+    expect((await page.goto('/missing/nested/guide'))?.status()).toBe(404)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Page not found')
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+    await page.getByRole('link', { name: 'API reference' }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('API Reference')
+  } finally {
+    await page.close()
+  }
+})
+
 test('SSR exposes working navigation, code and permalinks without JS', async ({ browser, baseURL }) => {
   const page = await browser.newPage({ baseURL, javaScriptEnabled: false })
   try {
