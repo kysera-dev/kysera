@@ -452,10 +452,10 @@ declare module 'npm:pg@^8.23.1' {
 declare module 'npm:kysely@^0.29.10' {
   export * from 'kysely'
 }
-declare module 'npm:@kysera/core@^0.10.3' {
+declare module 'npm:@kysera/core@0.10.4' {
   export * from '@kysera/core'
 }
-declare module 'npm:@kysera/executor@^0.10.3' {
+declare module 'npm:@kysera/executor@0.10.4' {
   export * from '@kysera/executor'
 }
 `
@@ -795,6 +795,8 @@ function collectImports(code: string): { specifier: string; names: string[] }[] 
 /** Build tsconfig `paths` from workspace package exports, dist → src. */
 function buildKyseraPaths(): Record<string, string[]> {
   const paths: Record<string, string[]> = {
+    // Check configuration and seed examples against the public CLI entry point.
+    '@kysera/cli': [join(ROOT, 'apps/cli/src/api.ts')],
     // Resolve workspace-only dependencies through packages that use them.
     tedious: [join(ROOT, 'packages/core/node_modules/tedious')],
     tarn: [join(ROOT, 'packages/core/node_modules/tarn')],

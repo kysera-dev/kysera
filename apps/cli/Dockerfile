@@ -4,13 +4,17 @@ ARG NODE_IMAGE=node:24-bookworm-slim@sha256:c86ecead9e55a5210ac1727de38a4ca840bf
 FROM ${NODE_IMAGE} AS build
 WORKDIR /build
 RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ ca-certificates && rm -rf /var/lib/apt/lists/*
+COPY package.json pnpm-lock.yaml ./
+COPY .github/registry.ts .github/registry.ts
+RUN node .github/registry.ts --docker
+ENV PATH=/opt/manager/bin:$PATH \
+    PNPM_CONFIG_HOME=/opt/manager \
+    NPM_CONFIG_USERCONFIG=/dev/null \
+    NPM_CONFIG_REGISTRY=https://registry.omnitron.dev/
 COPY . .
-RUN --mount=type=secret,id=npmrc,required=true node .github/registry.ts --docker
-ENV PATH=/opt/manager/bin:$PATH
-RUN --mount=type=secret,id=npmrc,target=/root/.npmrc,required=true \
-    pnpm --filter . --filter @kysera/cli... install --frozen-lockfile
+RUN pnpm --filter . --filter @kysera/cli... install --frozen-lockfile
 RUN pnpm exec turbo run build --filter=@kysera/cli...
-RUN --mount=type=secret,id=npmrc,target=/root/.npmrc,required=true pnpm --filter @kysera/cli --prod deploy /runtime && node /runtime/dist/index.js --version
+RUN pnpm --filter @kysera/cli --prod deploy /runtime && node /runtime/dist/index.js --version
 
 FROM ${NODE_IMAGE}
 ENV NODE_ENV=production

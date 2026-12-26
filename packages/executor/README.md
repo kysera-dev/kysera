@@ -17,7 +17,7 @@ Unified Execution Layer for Kysera - plugin-aware Kysely wrapper that enables pl
 
 ## Installation
 
-[Private registry and installation](https://github.com/kysera-dev/kysera#private-packages)
+[Registry and installation](https://github.com/kysera-dev/kysera#registry-and-installation)
 
 ```bash
 pnpm add @kysera/executor kysely@^0.29.10

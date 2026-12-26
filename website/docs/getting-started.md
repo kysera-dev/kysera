@@ -1,30 +1,37 @@
 ---
 title: Getting Started
-description: Quick start guide for Kysera - 5 minutes to your first query
+description: Install Kysera, configure your driver and run your first PostgreSQL query
 ---
 
 # Getting Started {#getting-started}
 
-Get up and running with Kysera in 5 minutes.
+Install Kysera 0.10.4 and run a PostgreSQL query using either a repository or the functional data access layer.
 
 ## Installation {#installation}
 
 ### Prerequisites {#prerequisites}
 
-- **Runtime**: Node.js >=22.0.0, Bun >=1.0.0, or Deno (experimental)
+- **Runtime**: Node.js >=22.0.0 for libraries and >=22.18.0 for the CLI and starters. See [runtime support](/docs/guides/runtimes) for Bun and Deno.
 - **TypeScript**: ^6.0.3 (recommended)
 - **Module System**: ESM-only (no CommonJS)
 
-The packages use the Omnitron registry. Configure the scope in your project's `.npmrc` and sign in with a read-only account. Keep credentials in your user-level configuration.
+The Omnitron registry serves `@kysera/*`, `@xec-sh/*` and `@omnitron-dev/*` and proxies public third-party packages. Installing them requires no account or token. Keep unrelated private scopes assigned to their authorized registries before changing the default. Merge the following settings into the project configuration.
+
+For npm, use the project's `.npmrc`.
 
 ```ini
-@kysera:registry=https://registry.omnitron.dev/
+registry=https://registry.omnitron.dev/
 ```
 
-```bash
-npm login --auth-type=legacy --registry=https://registry.omnitron.dev/
-npm whoami --registry=https://registry.omnitron.dev/
+For pnpm 12, configure the default and scoped registries in `pnpm-workspace.yaml`.
+
+```yaml
+registries:
+  https://registry.omnitron.dev/:
+    scopes: ["@", "@omnitron-dev", "@xec-sh", "@kysera"]
 ```
+
+Keep all Kysera packages on the same release. Commit your lockfile. If your package manager enforces a minimum release age, wait for the version to become eligible before installing it.
 
 ### Step 1: Install Core Dependencies {#step-1-install-core-dependencies}
 
@@ -44,17 +51,17 @@ npm install -D @types/pg@^8.23.1
 ### Step 2: Install Kysera Foundation {#step-2-install-kysera-foundation}
 
 ```bash
-npm install @kysera/core @kysera/executor
+npm install --save-exact @kysera/core@0.10.4 @kysera/executor@0.10.4
 ```
 
 ### Step 3: Choose Your Pattern (or use both) {#step-3-choose-your-pattern-or-use-both}
 
 ```bash
 # Repository pattern (structured CRUD with validation)
-npm install @kysera/repository     # Repository pattern (~22KB)
+npm install --save-exact @kysera/repository@0.10.4
 
 # Functional DAL (type-inferred queries with context)
-npm install @kysera/dal            # Functional DAL (~4KB)
+npm install --save-exact @kysera/dal@0.10.4
 
 # Or install both for CQRS-lite pattern
 ```
@@ -63,7 +70,7 @@ npm install @kysera/dal            # Functional DAL (~4KB)
 
 ```bash
 # Choose one validation library or none
-npm install zod@^4.3.6                     # Popular schema validation (recommended)
+npm install zod@^4.6.7                     # Popular schema validation (recommended)
 # OR: npm install valibot                  # Lightweight alternative
 # OR: npm install @sinclair/typebox        # JSON Schema based
 ```
@@ -71,20 +78,20 @@ npm install zod@^4.3.6                     # Popular schema validation (recommen
 ### Step 5: Add Plugins (Optional) {#step-5-add-plugins-optional}
 
 ```bash
-npm install @kysera/soft-delete    # Soft delete plugin (~4KB)
-npm install @kysera/audit          # Audit logging plugin (~11KB)
-npm install @kysera/timestamps     # Auto timestamps plugin (~4KB)
-npm install @kysera/rls            # Row-level security plugin (~53KB)
+npm install --save-exact @kysera/soft-delete@0.10.4
+npm install --save-exact @kysera/audit@0.10.4
+npm install --save-exact @kysera/timestamps@0.10.4
+npm install --save-exact @kysera/rls@0.10.4
 ```
 
 ### Step 6: Add Infrastructure (Optional) {#step-6-add-infrastructure-optional}
 
 ```bash
-npm install @kysera/infra          # Health checks, retry, circuit breaker (~12KB)
-npm install @kysera/debug          # Query logging and profiling (~5KB)
-npm install @kysera/dialects       # Adapter and introspection helpers
-npm install -D @kysera/testing     # Test utilities
-npm install @kysera/migrations zod@^4.3.6  # Zod is a required peer for migrations
+npm install --save-exact @kysera/infra@0.10.4
+npm install --save-exact @kysera/debug@0.10.4
+npm install --save-exact @kysera/dialects@0.10.4       # Adapter and introspection helpers
+npm install --save-dev --save-exact @kysera/testing@0.10.4  # Test utilities
+npm install --save-exact @kysera/migrations@0.10.4 zod@4.6.7  # Zod is a required peer for migrations
 ```
 
 ## Quick Start {#quick-start}

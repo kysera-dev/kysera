@@ -2,7 +2,7 @@
 
 > Lightweight, type-safe database migration management for Kysera with dry-run support, flexible rollback capabilities, and plugin system.
 
-[Private registry and installation](https://github.com/kysera-dev/kysera#private-packages)
+[Registry and installation](https://github.com/kysera-dev/kysera#registry-and-installation)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6.0-blue)](https://www.typescriptlang.org/)
 

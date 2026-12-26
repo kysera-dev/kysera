@@ -32,7 +32,7 @@ kysera db seed
 ```
 -f, --file <path>         Specific seed file to run
 -d, --directory <path>    Seed directory (default: ./seeds)
---fresh                   Truncate tables before seeding
+--fresh                   Clear tables before seeding (destructive)
 --dry-run                 Show what would execute
 --transaction             Run in single transaction
 -v, --verbose             Detailed output
@@ -50,12 +50,14 @@ kysera db seed
 # Run specific seed file
 kysera db seed --file seeds/users.ts
 
-# Fresh seed (truncate first)
-kysera db seed --fresh
+# Preview the destructive reset on a disposable database
+kysera db seed --fresh --dry-run
 
 # Preview
 kysera db seed --dry-run
 ```
+
+With `--fresh` the CLI clears tables **before** entering the seed transaction. `--transaction` covers the seed functions only. Use `--fresh` only on a disposable database. Even a single `--file` does not restrict cleanup to that file’s target tables.
 
 ### reset {#reset}
 
@@ -260,9 +262,15 @@ kysera db console -e "SELECT * FROM users LIMIT 5"
 
 ```typescript example
 // seeds/users.ts
-import { Kysely } from 'kysely'
+import type { Kysely } from 'kysely'
+import type { SeedContext } from '@kysera/cli'
 
-export async function seed(db: Kysely<any>): Promise<void> {
+interface SeedDatabase {
+  users: { email: string; name: string }
+}
+
+export async function seed(db: Kysely<SeedDatabase>, context?: SeedContext): Promise<void> {
+  if (context?.dryRun) return
   await db
     .insertInto('users')
     .values([
@@ -272,6 +280,8 @@ export async function seed(db: Kysely<any>): Promise<void> {
     .execute()
 }
 ```
+
+The runner supplies `SeedContext` with `dryRun`, `verbose`, `factory` and `logger`. A CLI dry run lists the selected files without executing their seed functions. This example also guards direct calls that pass `dryRun: true`.
 
 ## Best Practices {#best-practices}
 

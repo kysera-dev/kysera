@@ -9,46 +9,33 @@ Command-line interface for Kysera - database management, migrations, code genera
 
 ## Installation {#installation}
 
-[Sign in to the Omnitron registry](/docs/getting-started#prerequisites) with a reader account and configure the `@kysera` and `@xec-sh` scopes for `https://registry.omnitron.dev/` in your user `.npmrc` so global installs and new projects both resolve those packages.
+Use Node.js 22.18 or later for the CLI. Configure the [Omnitron registry](/docs/getting-started#prerequisites) in the project root. The registry also supplies `@xec-sh/kit` and proxies third-party dependencies. Reading packages requires no login.
 
 ```bash
-npm install -g @kysera/cli
-# or
-npx @kysera/cli --help
-```
-
-Requires Node.js >= 22.18 (or Bun >= 1.0). Verify the install and your environment in one step:
-
-```bash
-kysera doctor
+npm install --save-dev --save-exact @kysera/cli@0.10.4
+npm exec -- kysera --version
+npm exec -- kysera --help
 ```
 
 ## Quick Start {#quick-start}
 
+Run these commands from the configured project. The starter creates its own registry settings. Use a new directory and an empty development database. To inspect the files before installing dependencies, add `--no-install` and run `npm install` in the generated project afterwards.
+
 ```bash
-# Initialize new project
-kysera init my-app -d postgres
+npm exec -- kysera init my-app --database postgres --package-manager npm --no-git
 cd my-app
 cp .env.example .env
 # Set credentials and DB_NAME in .env for an existing PostgreSQL database.
+npm exec -- kysera doctor
 
-# Sanity-check environment, config, driver, database
-kysera doctor
-
-# Create a migration
-kysera migrate create add_users_table
-
+npm exec -- kysera migrate create add_users_table
 # Implement up and down in the generated migration to create and drop users.
-kysera migrate up
+npm exec -- kysera migrate up
 
-# Generate Kysely types for the whole database
-kysera generate database
-
-# Generate CRUD for a table
-kysera generate crud users
-
-# Check database health
-kysera health check
+# Generate database types, then CRUD operations for the users table.
+npm exec -- kysera generate database
+npm exec -- kysera generate crud users
+npm exec -- kysera health check
 ```
 
 ## Global Options {#global-options}
@@ -245,7 +232,7 @@ kysera plugin config <name>    # Configure plugin
 
 ## Configuration {#configuration}
 
-Create `kysera.config.ts` in your project root (plain default export — the package has no importable helpers):
+Create `kysera.config.ts` in your project root. Export a plain object or use [`defineConfig`](/docs/cli/configuration#configuration-file) for type checking.
 
 ```typescript example
 export default {

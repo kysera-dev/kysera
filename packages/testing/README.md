@@ -4,7 +4,7 @@ Testing utilities for Kysera - transaction isolation, factories, seeding, and te
 
 ## Installation
 
-[Private registry and installation](https://github.com/kysera-dev/kysera#private-packages)
+[Registry and installation](https://github.com/kysera-dev/kysera#registry-and-installation)
 
 Install as a development dependency:
 

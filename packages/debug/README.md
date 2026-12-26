@@ -4,7 +4,7 @@ Debug utilities for Kysera - query logging, profiling, SQL formatting, and perfo
 
 ## Installation
 
-[Private registry and installation](https://github.com/kysera-dev/kysera#private-packages)
+[Registry and installation](https://github.com/kysera-dev/kysera#registry-and-installation)
 
 ```bash
 # npm

@@ -1209,7 +1209,7 @@ console.log(rows.map(row => row.id))
 
 Use a unique key in `where` and supply the required current and target statuses. The conditional `UPDATE` applies only to rows in the expected state. A broad `where` can change multiple rows even though the helper returns only one.
 
-By default the helper uses `UPDATE ... RETURNING`. A `null` result means no row was returned. The key may be missing or its status may already have changed. On `main`, `returning: false` checks the affected-row count first. If the update changed no rows, the helper returns `null` without a read. Otherwise it reads the row by the same key and target status. The target status takes precedence over a conflicting `additionalUpdates` field. Another change can occur between these statements. Use a transaction when the returned state and subsequent operations must be consistent.
+By default the helper uses `UPDATE ... RETURNING`. A `null` result means no row was returned. The key may be missing or its status may already have changed. In Kysera 0.10.4, `returning: false` checks the affected-row count first. If the update changed no rows, the helper returns `null` without a read. Otherwise it reads the row by the same key and target status. The target status takes precedence over a conflicting `additionalUpdates` field. Another change can occur between these statements. Use a transaction when the returned state and subsequent operations must be consistent.
 
 ```typescript
 import type { Selectable } from 'kysely'

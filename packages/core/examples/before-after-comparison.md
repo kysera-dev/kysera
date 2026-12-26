@@ -2,7 +2,7 @@
 
 A plain Kysely instance has no query history. The debug wrapper records completed queries in memory. The infrastructure package summarizes that buffer and can include a snapshot of the same connection pool.
 
-The [PostgreSQL example](./metrics-usage.ts) runs a single read-only query. It needs no application tables. Use an independent TypeScript project configured for the [private registry](../../../README.md#private-packages).
+The [PostgreSQL example](./metrics-usage.ts) runs a single read-only query. It needs no application tables. Use an independent TypeScript project configured for the [Omnitron registry](../../../README.md#registry-and-installation).
 
 ```sh
 pnpm add @kysera/debug @kysera/infra kysely@^0.29.10 pg@^8.23.1

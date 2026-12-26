@@ -612,7 +612,7 @@ The helper uses `/usr/local/bin/docker` and the Compose project `kysera-test`. I
 
 ### CI/CD Matrix Testing {#cicd-matrix-testing}
 
-The repository's `.github/workflows/ci.yml` provisions disposable services, applies `scripts/postgres-init.sql` and `scripts/mysql-init.sql`, and runs multi-database suites serially. SQL Server has a separate experimental step. For an application workflow, keep the fixtures isolated and set `TEST_POSTGRES=true` or `TEST_MYSQL=true` only when its service is ready. Configure private registry access before the frozen install.
+The repository's `.github/workflows/ci.yml` provisions disposable services, applies `scripts/postgres-init.sql` and `scripts/mysql-init.sql`, and runs multi-database suites serially. SQL Server has a separate experimental step. For an application workflow, keep the fixtures isolated and set `TEST_POSTGRES=true` or `TEST_MYSQL=true` only when its service is ready. Use the application’s [project registry settings](/docs/getting-started#prerequisites) and frozen lockfile. Installation requires no token.
 
 ## Migration Considerations {#migration-considerations}
 

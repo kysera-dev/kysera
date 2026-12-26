@@ -562,8 +562,7 @@ await executor.transaction().execute(async trx => {
 | Package | Kysely | Node.js | Bun |
 | --- | --- | --- | --- |
 | All 13 libraries | `>=0.29.0` peer | `>=22` | `>=1.0` |
-| Published `@kysera/cli` 0.10.3 | `^0.29.8` runtime dependency | `>=22.18.0` | `>=1.0` |
-| `@kysera/cli` on `main` | `^0.29.10` runtime dependency | `>=22.18.0` | `>=1.0` |
+| `@kysera/cli` 0.10.4 | `^0.29.10` runtime dependency | `>=22.18.0` | `>=1.0` |
 
 The workspace uses Kysely 0.29.10. Zod `^4.3.6` is required by `@kysera/migrations` and optional for `@kysera/repository`. See [Node.js, Bun, and Deno](/docs/guides/runtimes) for the driver and runtime test matrix.
 

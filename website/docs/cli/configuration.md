@@ -37,17 +37,19 @@ The CLI searches the current directory and then each parent directory for the fi
 
 Pass `--config <path>` (or set `KYSERA_CONFIG`) to use a specific file instead. Relative paths inside the file (`migrations.directory`, `generate.*`, `testing.*`) resolve relative to the config file's directory, not the working directory.
 
-Create `kysera.config.ts` in your project root with a plain default export:
+Create `kysera.config.ts` in the project root. A plain default export works. For type checking while editing, use the package’s `defineConfig` helper.
 
 ```typescript example
-export default {
-  // Configuration options
-}
+import { defineConfig, type KyseraConfigInput } from '@kysera/cli'
+
+const config = {
+  database: { dialect: 'sqlite', database: './database.sqlite' }
+} satisfies KyseraConfigInput
+
+export default defineConfig(config)
 ```
 
-:::note{title="No imports needed"}
-`@kysera/cli` is a binary-only package — it does not export a `defineConfig` helper (or anything else). Export a plain object; the CLI validates it against its configuration schema at load time, so mistakes are reported when a command runs.
-:::
+`defineConfig` returns the supplied object unchanged. The CLI validates the file and applies defaults when loading it. `KyseraConfigInput` describes the input, and `KyseraConfig` describes the parsed result. The same package exports [`SeedContext`](/docs/cli/db#seed-file-structure) for seed functions. Importing these helpers leaves the command parser idle.
 
 ## Full Configuration {#full-configuration}
 
@@ -270,7 +272,7 @@ migrations: {
 ```
 
 :::note
-`kysera migrate create` writes to `./migrations` or the `--dir` flag — it does not currently read `migrations.directory` from the config. All other migrate commands honor the config.
+`kysera migrate create` writes to `./migrations` by default. Set `--dir` or its alias `--directory` to choose another location. An explicit `--dir` takes precedence and this command ignores `migrations.directory`. All other migrate commands honor the config.
 :::
 
 ## Code Generation {#code-generation}

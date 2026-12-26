@@ -1,6 +1,6 @@
 # Getting Started with Kysera
 
-Build a PostgreSQL application with Kysely, repositories and transaction-scoped plugins. Use a disposable development database for the migration and write examples. See the [private registry guide](../README.md#private-packages) before installing dependencies.
+Build a PostgreSQL application with Kysely, repositories and transaction-scoped plugins. Use a disposable development database for the migration and write examples. See the [Omnitron registry guide](../README.md#registry-and-installation) before installing dependencies.
 
 ## Installation
 

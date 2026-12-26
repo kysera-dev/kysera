@@ -5,7 +5,7 @@ description: Initialize a new Kysera project
 
 # kysera init {#kysera-init}
 
-Initialize a new Kysera project with interactive or command-line options.
+Generate a starter with the [Kysera CLI](/docs/cli/overview#installation) using interactive prompts or command-line options. The CLI writes the [Omnitron registry URL](/docs/getting-started#prerequisites) to the new project’s `.npmrc`. It also writes `pnpm-workspace.yaml` for pnpm or `.yarnrc.yml` for Yarn. Generated settings contain no credentials and leave your user configuration intact.
 
 The starter requires Node.js 22.18.0 or later. It pins Kysera packages to the CLI version and uses the CLI's dependency ranges for Kysely and the selected driver. The PostgreSQL and SQLite TypeScript templates include their driver types.
 
@@ -20,7 +20,9 @@ kysera init [project-name]
 Omit the project name for interactive setup in a terminal. In a script, pass the project name and options explicitly. `--json` is unsupported and fails before files are written.
 
 :::caution{title="Current directory"}
-`kysera init .` writes to the working directory without the nonempty-directory check used for a named project. Use an empty directory. Git initialization attempts to stage all files and create an initial commit unless you pass `--no-git`.
+A named directory must be new or empty. `kysera init .` can coexist with unrelated files. It checks planned paths before writing and refuses to overwrite existing files. A package manager configuration, lockfile or `node_modules` can cause `REGISTRY_CONFLICT`. Choose a new directory in that case.
+
+With Git enabled, an existing `.git` or explicit Git target in the environment causes `GIT_TARGET_CONFLICT`. Initialization attempts to commit only the generated files. Use `--no-git --no-install` to review them before running either step. If the installer fails, correct the reported problem and run the selected package manager’s install command in the generated project.
 :::
 
 ## Options {#options}
@@ -61,6 +63,7 @@ my-app/
 ├── tsconfig.json
 ├── kysera.config.ts
 ├── .env.example
+├── .npmrc
 ├── .gitignore
 ├── README.md
 └── SECURITY.md
@@ -116,7 +119,7 @@ my-app/
 └── ...
 ```
 
-Workspace tooling (e.g. `turbo.json`, `pnpm-workspace.yaml`) is not generated — add your preferred workspace manager afterwards.
+For the monorepo template, `--package-manager pnpm` adds `apps/*` and `packages/*` to `pnpm-workspace.yaml`. Other pnpm templates use `.`. Add your own Turbo configuration if you want task orchestration.
 
 ## Available Plugins {#available-plugins}
 
@@ -153,7 +156,7 @@ kysera init . -d postgres --no-git
 
 ### JavaScript projects {#javascript-projects}
 
-On `main`, `--no-typescript` creates ESM JavaScript source files, `kysera.config.js` and `eslint.config.js`. It omits `tsconfig.json`, the TypeScript build and type-check scripts, and TypeScript-only development dependencies. The published 0.10.3 CLI still generates a TypeScript starter even when it accepts this flag.
+In Kysera 0.10.4, `--no-typescript` creates ESM JavaScript source files, `kysera.config.js` and `eslint.config.js`. It omits `tsconfig.json`, the TypeScript build and type-check scripts, and TypeScript-only development dependencies. Generated migrations use the `{timestamp}_{name}.js` pattern.
 
 ```bash
 kysera init demo-js --no-typescript --database sqlite --package-manager npm --no-git

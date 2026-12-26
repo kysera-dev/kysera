@@ -1,19 +1,19 @@
 ---
 title: Releasing Kysera
-description: Prepare, verify and resume a restricted Kysera release in the Omnitron registry
+description: Prepare, verify and resume a Kysera release in the Omnitron registry
 ---
 
 # Releasing Kysera {#releasing-kysera}
 
-## Private registry release {#private-registry-release}
+## Registry release with local Git refs {#private-registry-release}
 
-Use the package manager pinned in `package.json` and a clean checkout of the release branch. Kysera publishes restricted packages to `https://registry.omnitron.dev/`. Configure a read-only account for preparation and a separate npm user configuration for the publisher. Keep both credentials out of the checkout.
+Use the package manager pinned in `package.json` and a clean checkout of the release branch. Kysera publishes packages to `https://registry.omnitron.dev/`. [Public installation](/docs/getting-started#prerequisites) needs no account. The release workflow uses the repository lockfile and a separate build environment. Keep publisher credentials outside the checkout, use them only for publishing verified archives and check downloads again in an anonymous consumer project.
 
 Set `VERSION` to the exact target semver without the `v` prefix. Run commands from the repository root after `pnpm install --frozen-lockfile`. Xec previews every release unless you pass `--apply`. Combining `--apply` with `--dry-run` fails before the release worker starts. The following steps use a local tag. They check `origin` for a conflicting tag and leave remote Git refs unchanged.
 
 ```bash
-# Preview the plan with the reader account.
-pnpm exec xec release "$VERSION" --registry-only --dry-run
+# Preview the local release plan.
+pnpm exec xec release "$VERSION" --registry-only --skip-publish --dry-run
 
 # Prepare a local release commit, sealed archives and a tag.
 pnpm exec xec release "$VERSION" --registry-only --skip-publish --apply
@@ -27,32 +27,44 @@ pnpm exec xec release "$VERSION" --registry-only --resume-from . --apply
 
 `--registry-only` requires an explicit version. It rejects `--force`, `--skip-build`, `--skip-tests`, `--list-packages`, `--github-only` and `--github-release`. The preparation step still runs the dependency audit when `--skip-publish` is set. The resume step uses the exact archives and cannot be combined with `--skip-publish`.
 
-For a stable release on a workstation with an installed Omnitron controller and anonymous registry reads, the managed publisher can replace the last two commands. Run these from the root of the tagged checkout.
+For a stable release on a workstation with an installed Omnitron controller, use these two commands **instead of** the two resume commands above. Run from the root of the clean, tagged checkout. Store the archives in a real `.release-artifacts/<version>/<commit>/` directory under that checkout. The managed publisher rejects symlinked paths.
 
 ```bash
 pnpm exec xec release "$VERSION" --registry-only --resume-from . --managed-registry --dry-run
 pnpm exec xec release "$VERSION" --registry-only --resume-from . --managed-registry --apply
 ```
 
-The preview reads the registry without requesting the publisher. Application checks the sealed archives and the local tag before requesting a session for a missing package. Only the `npm publish` process receives a temporary publisher configuration. If the controller is unavailable, restore access and resume with the same verified archives. Do not put a publisher token in the project.
+The preview reads the registry without requesting a publisher session. When you apply the plan, the worker checks the sealed archives and the local tag before requesting a session for a missing package. Only the `npm publish` process receives a temporary publisher configuration. If the controller is unavailable, restore access and resume with the same verified archives. Do not put a publisher token in the project.
 
 ## Release with remote Git changes {#release-with-remote-git-changes}
 
-Use this path only when branch and tag publication are intended. It also requires write access to `origin`. Creating the GitHub Release page requires an authenticated `gh` CLI.
+Use this path when publishing both the branch and tag. It requires write access to `origin` and an authenticated `gh` CLI. For a stable release with a local Omnitron controller, start by checking that the planned versions are available for publication. The preparation command below validates the archives and pushes the release commit and tag together. It defers the registry conflict check and uploads to the resume step.
 
 ```bash
-pnpm exec xec release "$VERSION" --github-release --dry-run
-pnpm exec xec release "$VERSION" --github-release --apply
+pnpm exec xec release "$VERSION" --skip-publish --dry-run
+pnpm exec xec release "$VERSION" --skip-publish --apply
 ```
 
-`--yes` accepts prompts after `--apply` authorizes execution. The `pnpm release:ci "$VERSION"` shorthand selects `--github-release --yes` and still previews by default. For non-interactive application, review the plan and explicitly pass `--apply`. The worker always builds and tests a new candidate.
+A push to `main` starts CI. Changes to the root manifest, website or documentation build inputs also trigger the Pages workflow. Check both workflows against the exact release commit. Keep the checkout clean and on its tag. Confirm the matching remote tag before proceeding, since `--registry-only` allows a local tag even if no remote tag exists.
+
+```bash
+# Review all archives before requesting a publisher session.
+pnpm exec xec release "$VERSION" --registry-only --resume-from . --managed-registry --dry-run
+pnpm exec xec release "$VERSION" --registry-only --resume-from . --managed-registry --apply
+
+# Create the release page after confirming the downloads.
+pnpm exec xec release "$VERSION" --github-only --dry-run
+pnpm exec xec release "$VERSION" --github-only --apply
+```
+
+For a separate npm publisher configuration, `--github-release` combines the push, uploads and GitHub Release in one run. This path does not wait for hosted CI. The `pnpm release:ci "$VERSION"` shorthand selects `--github-release --yes` and still previews by default. Use `--apply` to enable changes. Add `--yes` to accept prompts during an explicit application.
 
 ## Release boundaries {#release-boundaries}
 
 1. Require a clean working tree, validate the version, check dependency ordering
    and inspect only the selected remote tag. A conflicting release tag stops the
    run before publication. A new candidate requires `main` or `master`. The release worker rejects older versions.
-2. Update versions and release notes; preserve all `workspace:` dependency forms,
+2. Update versions and release notes. Preserve all `workspace:` dependency forms,
    including optional dependencies.
    Synchronize the lockfile and installed workspace immediately after the version bump.
 3. Commit only the release manifests, lockfile and changelog locally. Build,
@@ -64,7 +76,7 @@ pnpm exec xec release "$VERSION" --github-release --apply
    methods and the exact number of interceptor calls. To measure throughput, run
    `pnpm bench` on an idle host. It reports warmed samples and latency percentiles
    for marker-only plugins, interceptor stacks, construction and SQL operations. An existing tag must
-   point at the exact current commit; a resume must not publish changed source
+   point at the exact current commit. A resume must not publish changed source
    under an old version.
 4. Before creating the tag, pack every publishable package, including runs with
    `--skip-publish`. Save exact archives into `.release-artifacts/<version>/<commit>/`, without
@@ -76,12 +88,11 @@ pnpm exec xec release "$VERSION" --github-release --apply
    archives by SHA-512 before publishing any package.
 5. Tag the validated commit locally. In the remote Git workflow, atomically push its branch and **that one release tag**. Historical
    tags and other branches are excluded, including when `push.followTags` is set.
-   A failed push stops before npm publication. Declining the push leaves a local
-   prepared release; it does not publish packages.
+   A failed or declined push leaves a locally prepared release and stops before npm publication.
 6. Publish the saved archives in dependency order and verify their npm integrity
    afterwards. A confirmed package has matching exact-version metadata and a fresh
    tarball download with the sealed SHA-512. Its distribution tag can also point
-   to a newer release. Only a registry `E404` means absent; authentication, network and
+   to a newer release. Only a registry `E404` means absent. Authentication, network and
    server failures abort rather than being treated as permission to publish.
    Prereleases use `next` and stable releases use `latest`. The publisher rejects an upload that would move its tag backwards.
 7. With `--github-release`, create the missing GitHub Release using notes from
@@ -106,9 +117,9 @@ overwriting npm: recover the original archive or release a new version. Even a
 change to JSON key order changes the archive checksum; the script does not infer
 that different archives are equivalent.
 
-For a registry-only release, repeat the `--registry-only --resume-from` steps above with the original version and sealed archives. The local tag must match the checkout. A missing remote tag is allowed in this mode, but any remote tag for that version must match the local tag.
+For a registry-only release or a managed publication after a push, repeat the `--registry-only --resume-from` steps above with the original version, publication mode and sealed archives. The local tag must match the checkout. A missing remote tag is allowed in this mode, but any remote tag for that version must match the local tag.
 
-For the remote Git workflow, once the tag is on the remote, point the publisher at a clean checkout
+For a standalone npm publisher, once the tag is on the remote, point the publisher at a clean checkout
 of that exact commit. The publisher may run from a newer checkout. The release
 checkout supplies its manifests, saved archives and upload receipts. Preview the
 whole batch first, then confirm publication in the terminal.
@@ -154,7 +165,7 @@ all local tags. Conflicting old tags do not prevent a new release.
 pnpm exec xec verify
 pnpm test:release
 pnpm exec tsc -p scripts/tsconfig.json --noEmit
-pnpm exec eslint scripts/release.ts scripts/release-options.ts scripts/release-safety.ts scripts/release.test.ts scripts/release-artifacts.ts scripts/release-artifacts.test.ts --max-warnings 0
+pnpm exec eslint scripts/release.ts scripts/release-options.ts scripts/release-safety.ts scripts/release.test.ts scripts/release-artifacts.ts scripts/release-managed.ts scripts/release-artifacts.test.ts --max-warnings 0
 ```
 
 The regression suite uses disposable local Git repositories to check tag

@@ -837,4 +837,4 @@ MIT
 - [Documentation](https://kysera.dev)
 - [GitHub](https://github.com/kysera-dev/kysera)
 - [Issues](https://github.com/kysera-dev/kysera/issues)
-[Private registry and installation](https://github.com/kysera-dev/kysera#private-packages)
+[Registry and installation](https://github.com/kysera-dev/kysera#registry-and-installation)

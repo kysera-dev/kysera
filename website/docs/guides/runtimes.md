@@ -114,12 +114,14 @@ Run with `bun run app.ts` — no build step needed; Bun executes TypeScript dire
 
 ### Deno (PostgreSQL via npm: specifiers) {#deno-postgresql-via-npm-specifiers}
 
+Point your project’s `.npmrc` at the [Omnitron registry](/docs/getting-started#prerequisites) before resolving the `npm:` imports. Commit the resulting Deno lockfile.
+
 ```typescript
 // app.ts — run with: deno run --allow-env --allow-net app.ts
 import { Kysely, PostgresDialect } from 'npm:kysely@^0.29.10'
 import pg from 'npm:pg@^8.23.1'
-import { createExecutor } from 'npm:@kysera/executor@^0.10.3'
-import { getEnv } from 'npm:@kysera/core@^0.10.3'
+import { createExecutor } from 'npm:@kysera/executor@0.10.4'
+import { getEnv } from 'npm:@kysera/core@0.10.4'
 
 interface Database {
   users: { id: number; email: string; name: string }

@@ -176,7 +176,7 @@ kysera test teardown
 
 ### JavaScript/TypeScript Fixtures {#javascripttypescript-fixtures}
 
-A fixture module default-exports an object with the target `table` and its `data` rows (`@kysera/cli` is binary-only, so there is no importable `Fixture` type):
+A fixture module default-exports an object with the target `table` and its `data` rows. The public API of `@kysera/cli` does not include a `Fixture` type.
 
 ```typescript example
 // fixtures/users.ts

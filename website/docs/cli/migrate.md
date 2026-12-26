@@ -73,10 +73,12 @@ kysera migrate create add_users_table
 | `--json`                | Output `{ name, filename, path, template, timestamp }` as JSON |
 
 :::note
-`migrate create` only honors `--dir` for the output location — the `migrations.directory` config setting is not read by this subcommand. All other migrate commands honor the config.
+`migrate create` accepts `--dir` or `--directory`. An explicit `--dir` wins when both are set. This command ignores the `migrations.directory` setting. All other migrate commands honor the config.
 :::
 
 **Templates:** `default`, `create-table`, `alter-table`, `add-columns`, `drop-columns`, `create-index`, `drop-index`, `add-foreign-key`, `seed-data`. The `alter-table`, `add-columns`, `drop-columns`, and `add-foreign-key` templates require `--table`; `create-table` derives the table name from the migration name (`add_posts` → `posts`) when `--table` is omitted.
+
+For `seed-data`, specify `--table` and fill in the rows in `up`. The generated `down` throws until you replace its guard with a rollback scoped to exactly those rows. Record stable identifiers and exercise both directions in an isolated database before applying the migration.
 
 **Examples:**
 

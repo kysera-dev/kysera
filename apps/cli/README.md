@@ -4,10 +4,10 @@ Use the Kysera CLI to inspect a database, generate TypeScript, manage migrations
 
 ## Install and check the CLI
 
-Use Node.js 22.18.0 or later. Configure the [private registry](https://github.com/kysera-dev/kysera#private-packages) for this shell and the project that will install dependencies.
+Use Node.js 22.18.0 or later. Configure the [Omnitron registry](https://github.com/kysera-dev/kysera#registry-and-installation) in your project. Installation needs no token.
 
 ```sh
-pnpm add -D @kysera/cli
+pnpm add --save-dev --save-exact @kysera/cli@0.10.4
 pnpm exec kysera --version
 pnpm exec kysera --help
 ```
@@ -24,7 +24,9 @@ pnpm start
 
 The default template runs `SELECT 1`, closes the connection and exits with a nonzero status on a query failure. The `api` template reports a failed check at `GET /health` with HTTP 503. The `graphql` template returns `unhealthy` from the health resolver.
 
-Use `--database postgres` or `--database mysql` for a server database. The CLI loads `.env` from the working directory and preserves existing environment variables. Export the same variables for the generated application. The starter pins Kysera packages to the CLI version and follows its driver and Kysely ranges. Use `--no-install` to inspect the generated TypeScript project before installing dependencies.
+Use `--database postgres` or `--database mysql` for a server database. The CLI loads `.env` from the working directory and preserves existing environment variables. Export the same variables for the generated application. The starter pins Kysera packages to the CLI version and follows its driver and Kysely ranges. Use `--no-install` to inspect the generated project before installing dependencies. The starter writes a project-local `.npmrc` and adds `pnpm-workspace.yaml` for pnpm or `.yarnrc.yml` for Yarn. These files contain the registry URL without credentials. Run `kysera init` in a fresh directory to avoid conflicting package manager files.
+
+For a JavaScript project, pass `--no-typescript`. The starter writes `kysera.config.js` and runs `src/index.js` directly with `npm start`. Its `migrate:create` script selects JavaScript migrations.
 
 ## Commands
 
@@ -172,10 +174,10 @@ export default defineConfig({
 })
 ```
 
-The package root exports `defineConfig` and the `KyseraConfigInput` and
-`SeedContext` types. Importing it preserves the current process and returns
-the configuration object unchanged. The `kysera` executable starts the command
-parser and applies schema defaults when loading your configuration.
+The package root exports `defineConfig` and the `KyseraConfigInput`,
+`KyseraConfig` and `SeedContext` types. Importing it leaves the command
+parser idle. `defineConfig` returns its input unchanged. The CLI validates
+the configuration and applies defaults when it loads the file.
 
 ### JSON Configuration
 

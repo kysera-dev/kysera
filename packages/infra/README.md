@@ -4,7 +4,7 @@ Infrastructure utilities for Kysera - production-ready health monitoring, resili
 
 ## Installation
 
-[Private registry and installation](https://github.com/kysera-dev/kysera#private-packages)
+[Registry and installation](https://github.com/kysera-dev/kysera#registry-and-installation)
 
 ```bash
 # npm

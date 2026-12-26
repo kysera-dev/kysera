@@ -64,58 +64,66 @@ The 13 libraries expect Kysely as a peer dependency. The CLI installs its own Ky
 | [`@kysera/dialects`](https://kysera.dev/docs/api/dialects) | PostgreSQL / MySQL / SQLite / MSSQL adapters, unified error matching |
 | [`@kysera/cli`](https://kysera.dev/docs/cli/overview) | `doctor`, live-DB codegen, migrations, RLS DDL, scaffolding |
 
-## Private packages
+<a id="private-packages"></a>
 
-This workspace installs dependencies from [registry.omnitron.dev](https://registry.omnitron.dev/).
-Ask the registry administrator for a read-only account. Create a session in
-your user profile. Keep credentials out of Git and build images.
+## Registry and installation
 
-```sh
-npm login --auth-type=legacy --registry=https://registry.omnitron.dev/
-npm whoami --registry=https://registry.omnitron.dev/
-pnpm install --frozen-lockfile
+Install Kysera 0.10.4 from [registry.omnitron.dev](https://registry.omnitron.dev/).
+This registry serves `@kysera/*`, `@xec-sh/*` and `@omnitron-dev/*` directly
+and proxies other public dependencies from npm. Reading packages requires no
+account or token. Only the release publisher can upload packages.
+
+The Kysera checkout already contains its registry settings. For a consumer
+project, merge the settings below into the project files. Keep unrelated
+private scopes assigned to their existing registries.
+
+For npm, use `.npmrc` in the project root.
+
+```ini
+registry=https://registry.omnitron.dev/
 ```
 
-Sessions last two hours. Sign in again if the registry returns HTTP 401.
-A missing version must be reviewed and imported by the registry operator.
-There is no public fallback. CI uses its own reader via the
-`OMNITRON_REGISTRY_READ_PASSWORD` Actions secret. Fork jobs have no
-access to that secret. Never run unreviewed changes with a registry credential.
-Dependency checks send only locked names and versions to the [OSV API](https://google.github.io/osv.dev/post-v1-querybatch/).
-A finding or an incomplete response fails the check.
+For pnpm 12, use `pnpm-workspace.yaml`.
+
+```yaml
+registries:
+  https://registry.omnitron.dev/:
+    scopes: ["@", "@kysera", "@xec-sh", "@omnitron-dev"]
+```
+
+Use one Kysera version across the project and commit its lockfile. If your
+package manager enforces a minimum release age, a new version may take time
+to become eligible. Keep the policy in place.
 
 ### Publish a tagged batch
 
-From a clean checkout, prepare the release with read access. Review the
-commit, local tag and archive digests. Use the publisher only for the
-final command. Use a separate npm user configuration for that step.
-These commands leave remote Git refs unchanged.
+Run the following commands in a clean checkout with the pinned pnpm version
+and an installed Omnitron controller. Set `VERSION` to the exact stable
+version without the `v` prefix. This workflow keeps Git refs local.
 
 ```sh
+pnpm install --frozen-lockfile
 pnpm exec xec release "$VERSION" --registry-only --skip-publish --dry-run
 pnpm exec xec release "$VERSION" --registry-only --skip-publish --apply
 
-# Review the sealed archives with the reader before switching to the publisher.
-pnpm exec xec release "$VERSION" --registry-only --resume-from . --dry-run
-pnpm exec xec release "$VERSION" --registry-only --resume-from . --apply
+# Review the tag, commit, sealed archives and registry state before publishing.
+pnpm exec xec release "$VERSION" --registry-only --resume-from . --managed-registry --dry-run
+pnpm exec xec release "$VERSION" --registry-only --resume-from . --managed-registry --apply
 ```
 
-If the registry allows anonymous reads, a local Omnitron operator can add
-`--managed-registry` to both resume commands for stable versions. See the
-[managed publisher procedure](website/docs/guides/releasing.md#private-registry-release).
-
-For an interrupted publication, repeat the final command with the same
-version and sealed archives. Verify the downloaded bytes before announcing
-the release.
+Only the upload step obtains a publisher session. For an interrupted upload,
+repeat the final command with the same version and sealed archives. For
+remote Git refs, CI, GitHub Releases and recovery, follow the
+[release guide](website/docs/guides/releasing.md#release-with-remote-git-changes).
 
 ## Quick start
 
-Use Node.js 22.18.0 or later for the CLI. Configure the private registry in the consumer project. The example expects `DATABASE_URL` and a PostgreSQL `users` table with a generated primary key, unique email and nullable `deleted_at` column.
+Use Node.js 22.18.0 or later for the CLI. Configure the [registry](#registry-and-installation) in the consumer project. The example expects `DATABASE_URL` and a PostgreSQL `users` table with a generated primary key, unique email and nullable `deleted_at` column.
 
 ```bash
 npm install kysely@^0.29.10 pg@^8.23.1 zod@^4.6.7
 npm install -D @types/pg@^8.23.1
-npm install @kysera/executor @kysera/repository @kysera/soft-delete
+npm install --save-exact @kysera/executor@0.10.4 @kysera/repository@0.10.4 @kysera/soft-delete@0.10.4
 ```
 
 ```typescript
@@ -153,9 +161,10 @@ try {
 To try the CLI without running a PostgreSQL server, create a separate SQLite starter.
 
 ```bash
-npx @kysera/cli init my-app --database sqlite
+npm install --save-dev --save-exact @kysera/cli@0.10.4
+npm exec -- kysera init my-app --database sqlite --package-manager npm --no-git
 cd my-app
-npx kysera doctor
+npm exec -- kysera doctor
 ```
 
 For a transaction, bind the repository to the transaction executor. Both reads and writes below use the same connection. This example runs inside the `try` block above.
@@ -221,7 +230,9 @@ CI runs tests on Node.js 22 and 24, checks examples against package declarations
 
 ## Development
 
-Use Node.js 22.18.0 or newer for Xec. Install the frozen workspace once, then use its pinned Xec CLI from the repository root. Turbo handles the build graph and caching.
+Use Node.js 22.18.0 or newer for Xec. Run `pnpm install --frozen-lockfile` in the Kysera checkout, then use its pinned Xec CLI from the repository root. Turbo handles the build graph and caching.
+
+The dependency audit sends locked package names and versions to the [OSV API](https://google.github.io/osv.dev/post-v1-querybatch/). A finding or incomplete response fails the check. Keep credentials out of source, build images and unreviewed jobs.
 
 ```bash
 pnpm exec xec verify --dry-run       # JSON plan, no checks executed
@@ -259,7 +270,7 @@ examples in `examples/*`, documentation in `website/`.
 
 ## Maintainer releases
 
-`pnpm exec xec release "$VERSION"` previews a release. Supply a canonical version without the `v` prefix. `--apply` enables changes. The default release target includes remote Git refs and package publication. For a private registry release with local refs only, follow [Publish a tagged batch](#publish-a-tagged-batch). `--yes` accepts prompts during an explicit application.
+`pnpm exec xec release "$VERSION"` previews a release. Supply a canonical version without the `v` prefix. `--apply` enables changes. The default release target includes remote Git refs and package publication. For a registry release with local Git refs only, follow [Publish a tagged batch](#publish-a-tagged-batch). `--yes` accepts prompts during an explicit application.
 
 See the [release and recovery guide](website/docs/guides/releasing.md) for npm publication,
 GitHub Release completion and regression checks.

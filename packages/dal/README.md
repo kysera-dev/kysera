@@ -21,7 +21,7 @@ Pass a `KyseraExecutor` to run query hooks such as soft-delete filtering and RLS
 
 ## Installation
 
-[Private registry and installation](https://github.com/kysera-dev/kysera#private-packages)
+[Registry and installation](https://github.com/kysera-dev/kysera#registry-and-installation)
 
 ```bash
 npm install @kysera/dal @kysera/executor kysely@^0.29.10
