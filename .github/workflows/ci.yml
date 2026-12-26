@@ -147,7 +147,8 @@ jobs:
         env:
           MYSQL_SERVICE: ${{ job.services.mysql.id }}
         run: |
-          docker cp "$MYSQL_SERVICE:/var/lib/mysql/public_key.pem" "$RUNNER_TEMP/mysql-public.pem"
+          docker cp "$MYSQL_SERVICE:/var/lib/mysql/public_key.pem" "$RUNNER_TEMP/mysql-service.pem"
+          openssl pkey -pubin -in "$RUNNER_TEMP/mysql-service.pem" -pubout -out "$RUNNER_TEMP/mysql-public.pem"
           echo "MYSQL_TEST_PUBLIC_KEY_FILE=$RUNNER_TEMP/mysql-public.pem" >> "$GITHUB_ENV"
       - name: Apply database init scripts (parity with docker-compose.test.yml)
         env:

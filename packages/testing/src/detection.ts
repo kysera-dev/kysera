@@ -201,14 +201,13 @@ export function mysqlTestConnection(
     password: process.env['MYSQL_PASSWORD'] ?? defaults.password ?? 'test'
   }
   if (keyFile === undefined) return credentials
-  const serverPublicKey = readFileSync(keyFile, 'utf8').trim()
-  if (
-    !/^-----BEGIN PUBLIC KEY-----[\s\S]+-----END PUBLIC KEY-----$/.test(serverPublicKey) ||
-    createPublicKey(serverPublicKey).asymmetricKeyType !== 'rsa'
-  ) {
-    throw new Error('MYSQL_TEST_PUBLIC_KEY_FILE must contain the test server RSA public key')
+  const pem = readFileSync(keyFile, 'utf8').replace(/\0+$/, '').trim()
+  if (!/^-----BEGIN (RSA )?PUBLIC KEY-----[\sA-Za-z0-9+/=]+-----END \1PUBLIC KEY-----$/.test(pem)) {
+    throw new Error('MYSQL_TEST_PUBLIC_KEY_FILE must contain a PEM-encoded RSA public key')
   }
-  return { ...credentials, serverPublicKey }
+  const key = createPublicKey(pem)
+  if (key.asymmetricKeyType !== 'rsa') throw new Error('MySQL requires an RSA public key')
+  return { ...credentials, serverPublicKey: key.export({ format: 'pem', type: 'spki' }) }
 }
 
 /** Use the same endpoint for the availability probe and the actual test driver. */

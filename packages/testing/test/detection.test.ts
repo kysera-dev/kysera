@@ -27,8 +27,16 @@ describe('MySQL service credentials', () => {
       expect(() => mysqlTestConnection()).toThrow(/RSA public key/)
       const { publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
       const key = publicKey.export({ format: 'pem', type: 'spki' }).toString()
+      for (const type of ['pkcs1', 'spki'] as const) {
+        const encoded = publicKey.export({ format: 'pem', type }).toString()
+        writeFileSync(path, encoded)
+        expect(mysqlTestConnection()).toHaveProperty('serverPublicKey', key)
+        writeFileSync(path, encoded + '\0')
+        expect(mysqlTestConnection()).toHaveProperty('serverPublicKey', key)
+      }
+      writeFileSync(path, key + key)
+      expect(() => mysqlTestConnection()).toThrow()
       writeFileSync(path, key)
-      expect(mysqlTestConnection()).toHaveProperty('serverPublicKey', key.trim())
       expect(mysqlTestConnection()).not.toHaveProperty('allowPublicKeyRetrieval')
     } finally {
       rmSync(dir, { recursive: true, force: true })
