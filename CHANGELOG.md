@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## [0.10.7] - 2026-12-26
+
 - Create the audit table with generated keys in the active PostgreSQL schema without aborting a surrounding transaction. Propagate permission errors instead of attempting DDL.
 - Reject a missing journal before implicit MySQL DDL can commit the caller's transaction. Decode history from both JSON text and native JSON columns without including row data in warnings.
 - Unwind initialized plugins in reverse order if a later initializer fails, preserving both initialization and cleanup errors.
