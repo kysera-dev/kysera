@@ -167,6 +167,20 @@ describe('Connection', () => {
   })
 
   describe('buildConnectionUrl', () => {
+    it.each(['postgres', 'mysql', 'mssql'] as const)('round trips %s URL components exactly once', dialect => {
+      const original = { user: 'user@team', password: 'pass%40:/@? #+', database: 'ABC/租户?#%2F', ssl: true }
+      const url = buildConnectionUrl(dialect, original)
+      expect(new URL(url).hash).toBe('')
+      expect(new URL(url).search).toBe('?ssl=true')
+      expect(parseConnectionUrl(url)).toMatchObject(original)
+    })
+
+    it('keeps SQLite separators distinct from URI delimiters', () => {
+      for (const database of [':memory:', '/tmp/test 1?#%.db']) {
+        expect(parseConnectionUrl(buildConnectionUrl('sqlite', { database })).database).toBe(database)
+      }
+    })
+
     it('should build postgres URL', () => {
       const url = buildConnectionUrl('postgres', {
         host: 'localhost',

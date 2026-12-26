@@ -18,9 +18,9 @@ export function parseConnectionUrl(url: string): ConnectionConfig {
   return {
     host: parsed.hostname,
     port: parsed.port ? parseInt(parsed.port) : undefined,
-    database: parsed.pathname.slice(1),
-    user: parsed.username || undefined,
-    password: parsed.password || undefined,
+    database: decodeURIComponent(parsed.pathname.slice(1)),
+    user: parsed.username ? decodeURIComponent(parsed.username) : undefined,
+    password: parsed.password ? decodeURIComponent(parsed.password) : undefined,
     ssl:
       parsed.searchParams.get('ssl') === 'true' || parsed.searchParams.get('sslmode') === 'require'
   }
@@ -50,7 +50,10 @@ export function buildConnectionUrl(dialect: Dialect, config: ConnectionConfig): 
 
   const host = config.host || 'localhost'
   const port = config.port || getAdapter(dialect).getDefaultPort()
-  const database = config.database
+  // SQLite uses a filesystem path. Preserve separators and its :memory: marker.
+  const database = dialect === 'sqlite'
+    ? config.database.split('/').map(part => encodeURIComponent(part).replaceAll('%3A', ':')).join('/')
+    : encodeURIComponent(config.database)
 
   let url = port
     ? `${protocol}://${auth}${host}:${port}/${database}`

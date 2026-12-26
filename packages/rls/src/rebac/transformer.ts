@@ -182,8 +182,8 @@ export class ReBAcTransformer<DB = unknown> {
       if (val === null) {
         sql += ` AND ${this.quote(lastStep.alias)}.${this.quote(col)} IS NULL`
       } else if (val === undefined) {
-        // Skip undefined
-        continue
+        // Deny the entire expression, including a negated relationship.
+        return { sql: 'FALSE', params: [] }
       } else if (Array.isArray(val)) {
         if (val.length === 0) {
           sql += ` AND FALSE`

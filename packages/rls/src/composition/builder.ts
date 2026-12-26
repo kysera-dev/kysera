@@ -268,7 +268,7 @@ export function createTenantIsolationPolicy(config: TenantIsolationConfig = {}):
 
   const policies: PolicyDefinition[] = [
     // Filter reads by tenant
-    filter('read', ctx => ({ [tenantColumn]: ctx.auth.tenantId }), {
+    filter('read', ctx => ({ [tenantColumn]: ctx.auth.tenantId ?? [] }), {
       name: 'tenant-isolation-filter',
       priority: 1000
     })
@@ -279,12 +279,13 @@ export function createTenantIsolationPolicy(config: TenantIsolationConfig = {}):
     policies.push(
       validate('create', ctx => {
         const data = ctx.data as Record<string, unknown> | undefined
-        return data?.[tenantColumn] === ctx.auth.tenantId
+        return ctx.auth.tenantId != null && data?.[tenantColumn] === ctx.auth.tenantId
       }, {
         name: 'tenant-isolation-validate-create'
       }),
       validate('update', ctx => {
         const data = ctx.data as Record<string, unknown> | undefined
+        if (ctx.auth.tenantId == null) return false
         // Cannot change tenant on update
         if (data?.[tenantColumn] !== undefined) {
           return data[tenantColumn] === ctx.auth.tenantId

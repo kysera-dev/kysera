@@ -207,8 +207,8 @@ export class SelectTransformer<DB = unknown> {
         // NULL check
         result = applyWhereCondition(result, qualifiedColumn, 'is', null)
       } else if (value === undefined) {
-        // Skip undefined values
-        continue
+        // A missing policy input must never remove a row restriction.
+        return applyImpossibleCondition(result)
       } else if (Array.isArray(value)) {
         if (value.length === 0) {
           // Empty array means no matches - add an impossible condition.

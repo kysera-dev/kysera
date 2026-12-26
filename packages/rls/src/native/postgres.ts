@@ -36,6 +36,62 @@ function quoteLiteral(value: string, context: string): string {
   return "'" + value.replace(/'/g, "''") + "'"
 }
 
+const COMMANDS = { read: 'SELECT', create: 'INSERT', update: 'UPDATE', delete: 'DELETE', all: 'ALL' } as const
+type PolicyCommand = typeof COMMANDS[Operation]
+
+function commandsFor(operation: Operation | Operation[]): PolicyCommand[] {
+  const operations = new Set(Array.isArray(operation) ? operation : [operation])
+  if (!operations.size || [...operations].some(op => !Object.hasOwn(COMMANDS, op))) {
+    throw new RLSSchemaError('Expected one or more supported policy operations')
+  }
+  if (operations.has('all') || operations.size === 4) return ['ALL']
+  return [...operations].map(op => COMMANDS[op])
+}
+
+// The up and down migrations must agree on names, including custom names.
+// Retain the existing single-operation name for the first command.
+function* nativePolicies(config: TableRLSConfig, table: string, prefix: string): Generator<{
+  name: string
+  command: PolicyCommand
+  policy: PolicyDefinition
+}> {
+  let index = 0
+  const names = new Set<string>()
+  for (const policy of config.policies) {
+    const base = policy.name ?? `${prefix}_${table}_${policy.type}_${index++}`
+    if (policy.type === 'filter' || policy.type === 'validate' || (!policy.using && !policy.withCheck)) continue
+    for (const [i, command] of commandsFor(policy.operation).entries()) {
+      const name = i === 0 ? base : base + '_' + command.toLowerCase()
+      if (name.length > 63 || names.has(name)) throw new RLSSchemaError('Duplicate or overlong policy name', { name })
+      names.add(name)
+      yield { name: quoteIdent(name, 'policy name'), command, policy }
+    }
+  }
+}
+
+function createPolicySQL(table: string, name: string, command: PolicyCommand, policy: PolicyDefinition): string {
+  const role = policy.role ?? 'public'
+  const target = role === 'public' || role === 'PUBLIC' ? 'PUBLIC' : quoteIdent(role, 'role name')
+  const parts = [
+    'CREATE POLICY ' + name,
+    'ON ' + table,
+    policy.type === 'deny' ? 'AS RESTRICTIVE' : 'AS PERMISSIVE',
+    'FOR ' + command,
+    'TO ' + target
+  ]
+  // INSERT checks only the proposed row. SELECT and DELETE only see existing rows.
+  if (command === 'INSERT') {
+    parts.push('WITH CHECK (' + (policy.withCheck ?? policy.using!) + ')')
+  } else {
+    if (policy.using) parts.push('USING (' + policy.using + ')')
+    else if (command === 'SELECT' || command === 'DELETE') throw new RLSSchemaError(command + ' requires a USING expression')
+    if (policy.withCheck && (command === 'ALL' || command === 'UPDATE')) {
+      parts.push('WITH CHECK (' + policy.withCheck + ')')
+    }
+  }
+  return parts.join('\n  ') + ';'
+}
+
 /**
  * Options for PostgreSQL RLS generation
  */
@@ -62,6 +118,7 @@ export class PostgresRLSGenerator {
     const statements: string[] = []
     const quotedSchema = quoteIdent(schemaName, 'schema name')
 
+    quoteIdent(policyPrefix, 'policy prefix')
     for (const [table, config] of Object.entries(schema)) {
       if (!config) continue
 
@@ -76,100 +133,11 @@ export class PostgresRLSGenerator {
         statements.push(`ALTER TABLE ${qualifiedTable} FORCE ROW LEVEL SECURITY;`)
       }
 
-      // Generate policies
-      let policyIndex = 0
-      for (const policy of tableConfig.policies) {
-        const rawPolicyName = policy.name ?? `${policyPrefix}_${table}_${policy.type}_${policyIndex++}`
-        const policySQL = this.generatePolicy(qualifiedTable, rawPolicyName, policy)
-        if (policySQL) {
-          statements.push(policySQL)
-        }
+      for (const { name, command, policy } of nativePolicies(tableConfig, table, policyPrefix)) {
+        statements.push(createPolicySQL(qualifiedTable, name, command, policy))
       }
     }
-
     return statements
-  }
-
-  /**
-   * Generate a single policy statement
-   */
-  private generatePolicy(table: string, name: string, policy: PolicyDefinition): string | null {
-    // Skip filter policies (they're ORM-only)
-    if (policy.type === 'filter' || policy.type === 'validate') {
-      return null
-    }
-
-    // Need USING or WITH CHECK clause for native RLS
-    if (!policy.using && !policy.withCheck) {
-      return null
-    }
-
-    const quotedName = quoteIdent(name, 'policy name')
-    const parts: string[] = [`CREATE POLICY ${quotedName}`, `ON ${table}`]
-
-    // Policy type
-    if (policy.type === 'deny') {
-      parts.push('AS RESTRICTIVE')
-    } else {
-      parts.push('AS PERMISSIVE')
-    }
-
-    // Target role — validate to prevent injection
-    const role = policy.role ?? 'public'
-    parts.push(`TO ${quoteIdent(role, 'role name')}`)
-
-    // Operation
-    parts.push(`FOR ${this.mapOperation(policy.operation)}`)
-
-    // USING clause
-    if (policy.using) {
-      parts.push(`USING (${policy.using})`)
-    }
-
-    // WITH CHECK clause
-    if (policy.withCheck) {
-      parts.push(`WITH CHECK (${policy.withCheck})`)
-    }
-
-    return parts.join('\n  ') + ';'
-  }
-
-  /**
-   * Map Kysera operation to PostgreSQL operation
-   */
-  private mapOperation(operation: Operation | Operation[]): string {
-    if (Array.isArray(operation)) {
-      if (operation.length === 0) {
-        return 'ALL'
-      }
-      if (operation.length === 4 || operation.includes('all')) {
-        return 'ALL'
-      }
-      // PostgreSQL doesn't support multiple operations in one policy
-      // Return first operation
-      return this.mapSingleOperation(operation[0]!)
-    }
-    return this.mapSingleOperation(operation)
-  }
-
-  /**
-   * Map single operation
-   */
-  private mapSingleOperation(op: Operation): string {
-    switch (op) {
-      case 'read':
-        return 'SELECT'
-      case 'create':
-        return 'INSERT'
-      case 'update':
-        return 'UPDATE'
-      case 'delete':
-        return 'DELETE'
-      case 'all':
-        return 'ALL'
-      default:
-        return 'ALL'
-    }
   }
 
   /**
@@ -226,37 +194,25 @@ AS $$ SELECT COALESCE(current_setting('app.is_system', true), 'false')::boolean 
     const statements: string[] = []
     const quotedSchema = quoteIdent(schemaName, 'schema name')
 
-    // Validate prefix (used in LIKE pattern)
-    if (!SAFE_IDENTIFIER.test(policyPrefix)) {
-      throw new RLSSchemaError(
-        `Unsafe policy prefix: "${policyPrefix}". Only alphanumeric and underscore characters are allowed.`,
-        { identifier: policyPrefix, context: 'policy prefix' }
-      )
-    }
-
-    for (const table of Object.keys(schema)) {
-      const quotedTable = quoteIdent(table, 'table name')
-      const qualifiedTable = `${quotedSchema}.${quotedTable}`
-
-      // Drop all policies with prefix — use dollar-quoting for safety
-      // pg_policies.tablename/schemaname are system-provided, safe for comparison
-      // policyPrefix is validated above
-      statements.push(
-        `DO $$ BEGIN
-  EXECUTE (
-    SELECT string_agg('DROP POLICY IF EXISTS ' || quote_ident(policyname) || ' ON ${qualifiedTable};', E'\\n')
-    FROM pg_policies
+    quoteIdent(policyPrefix, 'policy prefix')
+    for (const [table, config] of Object.entries(schema)) {
+      if (!config) continue
+      const qualified = quotedSchema + '.' + quoteIdent(table, 'table name')
+      for (const { name } of nativePolicies(config as TableRLSConfig, table, policyPrefix)) {
+        statements.push('DROP POLICY IF EXISTS ' + name + ' ON ' + qualified + ';')
+      }
+      // Other owners may still have policies on this table.
+      statements.push(`DO $$ BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_catalog.pg_policies
     WHERE tablename = ${quoteLiteral(table, 'table name')}
       AND schemaname = ${quoteLiteral(schemaName, 'schema name')}
-      AND policyname LIKE '${policyPrefix}_%'
-  );
-END $$;`
-      )
-
-      // Disable RLS
-      statements.push(`ALTER TABLE ${qualifiedTable} DISABLE ROW LEVEL SECURITY;`)
+  ) THEN
+    ${options.force === false ? '' : 'ALTER TABLE ' + qualified + ' NO FORCE ROW LEVEL SECURITY;'}
+    ALTER TABLE ${qualified} DISABLE ROW LEVEL SECURITY;
+  END IF;
+END $$;`)
     }
-
     return statements
   }
 }

@@ -81,7 +81,7 @@ describe('PostgresRLSGenerator', () => {
       expect(policyStatement).toContain('CREATE POLICY "tenant_isolation"')
       expect(policyStatement).toContain('ON "public"."users"')
       expect(policyStatement).toContain('AS PERMISSIVE')
-      expect(policyStatement).toContain('TO "public"')
+      expect(policyStatement).toMatch(/AS PERMISSIVE\s+FOR SELECT\s+TO PUBLIC\s+USING/)
       expect(policyStatement).toContain('FOR SELECT')
       expect(policyStatement).toContain('USING (tenant_id = rls_current_tenant_id())')
     })
@@ -332,7 +332,7 @@ describe('PostgresRLSGenerator', () => {
       }
     })
 
-    it('should handle array of operations (uses first operation)', () => {
+    it('creates one policy per requested operation', () => {
       const schema: RLSSchema<TestDB> = {
         users: {
           policies: [
@@ -351,8 +351,23 @@ describe('PostgresRLSGenerator', () => {
       const statements = generator.generateStatements(schema)
       const policyStatement = statements.find(s => s.includes('CREATE POLICY'))
 
-      // Should use first operation
       expect(policyStatement).toContain('FOR SELECT')
+      expect(statements.filter(s => s.includes('CREATE POLICY'))).toHaveLength(2)
+      expect(statements.at(-1)).toMatch(/"multi_op_update"[\s\S]*FOR UPDATE/)
+      const down = generator.generateDropStatements(schema)
+      expect(down.slice(0,2)).toEqual([
+        'DROP POLICY IF EXISTS "multi_op" ON "public"."users";',
+        'DROP POLICY IF EXISTS "multi_op_update" ON "public"."users";'
+      ])
+    })
+
+    it('never widens an empty operation set or repeated commands to ALL', () => {
+      const generator = new PostgresRLSGenerator()
+      const policy = { type: 'allow' as const, operation: [] as 'read'[], condition: '', using: 'true' }
+      const schema = { users: { policies: [policy] } }
+      expect(() => generator.generateStatements(schema)).toThrow(/operation/)
+      policy.operation.push('read', 'read', 'read', 'read')
+      expect(generator.generateStatements(schema).at(-1)).toContain('FOR SELECT')
     })
 
     it('should treat full array of operations as ALL', () => {
@@ -534,8 +549,9 @@ describe('PostgresRLSGenerator', () => {
 
       expect(statements).toHaveLength(2)
       expect(statements[0]).toContain('DROP POLICY IF EXISTS')
-      expect(statements[0]).toContain('pg_policies')
-      expect(statements[1]).toBe('ALTER TABLE "public"."users" DISABLE ROW LEVEL SECURITY;')
+      expect(statements[1]).toContain('IF NOT EXISTS')
+      expect(statements[1]).toContain('pg_catalog.pg_policies')
+      expect(statements[1]).toContain('ALTER TABLE "public"."users" DISABLE ROW LEVEL SECURITY;')
     })
 
     it('should handle custom schema name', () => {
@@ -555,7 +571,7 @@ describe('PostgresRLSGenerator', () => {
       const generator = new PostgresRLSGenerator()
       const statements = generator.generateDropStatements(schema, { schemaName: 'app_schema' })
 
-      expect(statements[0]).toContain("schemaname = 'app_schema'")
+      expect(statements[1]).toContain("schemaname = 'app_schema'")
       expect(statements[1]).toContain('"app_schema"."users"')
     })
 
@@ -576,7 +592,7 @@ describe('PostgresRLSGenerator', () => {
       const generator = new PostgresRLSGenerator()
       const statements = generator.generateDropStatements(schema, { policyPrefix: 'custom' })
 
-      expect(statements[0]).toContain("policyname LIKE 'custom_%'")
+      expect(statements[0]).toContain('DROP POLICY IF EXISTS "custom_users_allow_0"')
     })
 
     it('should handle multiple tables', () => {

@@ -207,7 +207,7 @@ deny('all') // Always deny
 
 #### 3. `filter` - Automatic Filtering
 
-Adds WHERE conditions to SELECT queries automatically.
+Adds WHERE conditions to SELECT, UPDATE and DELETE queries. A condition whose value is `undefined` matches no rows. Omit a key explicitly when a policy deliberately allows a broader scope. Returning `{}` adds no restriction from that filter.
 
 ```typescript
 // Filter by tenant

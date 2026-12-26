@@ -59,6 +59,20 @@ describe('RLS mutation enforcement (DAL/executor path)', () => {
     await db.destroy()
   })
 
+  it('an unresolved condition matches no tenant for reads, updates or deletes', async () => {
+    const executor = await createExecutor(db, [rlsPlugin({ schema })])
+    const before = await db.selectFrom('posts').selectAll().orderBy('id').execute()
+    expect(before).toHaveLength(2)
+    await rlsContext.runAsync({ auth: { userId: 1, roles: ['user'] } }, async () => {
+      expect(await executor.selectFrom('posts').selectAll().execute()).toEqual([])
+      const changed = await executor.updateTable('posts').set({ title: 'changed' }).executeTakeFirst()
+      const removed = await executor.deleteFrom('posts').executeTakeFirst()
+      expect(changed.numUpdatedRows).toBe(0n)
+      expect(removed.numDeletedRows).toBe(0n)
+    })
+    expect(await db.selectFrom('posts').selectAll().orderBy('id').execute()).toEqual(before)
+  })
+
   it('UPDATE via executor cannot touch another tenant’s rows', async () => {
     const executor = await createExecutor(db, [rlsPlugin({ schema })])
 

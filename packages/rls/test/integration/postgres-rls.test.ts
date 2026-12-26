@@ -341,6 +341,32 @@ describe.skipIf(!isPostgresAvailable)(
       }
     })
 
+    it('round trips the generated native policies without changing another policy', async () => {
+      const generator = new PostgresRLSGenerator()
+      const policies: RLSSchema<RLSTestDatabase> = {
+        posts: { policies: [
+          { name: 'scoped_posts', type: 'allow', operation: ['read', 'update', 'create'], condition: '', using: 'tenant_id = 1', withCheck: 'tenant_id = 1' }
+        ] }
+      }
+      await db.transaction().execute(async trx => {
+        const execute = async (statements: string[]) => {
+          for (const statement of statements) await sql.raw(statement).execute(trx)
+        }
+        await sql.raw('CREATE POLICY rls_other ON public.posts FOR DELETE TO PUBLIC USING (false)').execute(trx)
+        await execute(generator.generateStatements(policies))
+        const read = () => sql<{ policyname: string, cmd: string }>`select policyname, cmd from pg_catalog.pg_policies
+          where schemaname = 'public' and tablename = 'posts' order by policyname`.execute(trx)
+        expect((await read()).rows.map(p => p.cmd)).toEqual(['DELETE', 'SELECT', 'INSERT', 'UPDATE'])
+        await execute(generator.generateDropStatements(policies))
+        expect((await read()).rows).toEqual([{ policyname: 'rls_other', cmd: 'DELETE' }])
+        const enabled = () => sql<{ active: boolean }>`select relrowsecurity as active from pg_catalog.pg_class where oid = 'public.posts'::regclass`.execute(trx)
+        expect((await enabled()).rows[0]?.active).toBe(true)
+        await sql.raw('DROP POLICY rls_other ON public.posts').execute(trx)
+        await execute(generator.generateDropStatements(policies))
+        expect((await enabled()).rows[0]?.active).toBe(false)
+      })
+    })
+
     it('should generate valid PostgreSQL RLS statements', () => {
       const generator = new PostgresRLSGenerator()
       const statements = generator.generateStatements(nativeSchema)
@@ -367,9 +393,10 @@ describe.skipIf(!isPostgresAvailable)(
       const generator = new PostgresRLSGenerator()
       const dropStatements = generator.generateDropStatements(nativeSchema)
 
-      // Should have DROP POLICY statements
+      // ORM-only policies do not create PostgreSQL policy names.
       expect(dropStatements.length).toBeGreaterThan(0)
-      expect(dropStatements.some(s => s.includes('DROP POLICY'))).toBe(true)
+      expect(dropStatements.some(s => s.includes('DROP POLICY'))).toBe(false)
+      expect(dropStatements.every(s => s.includes('DISABLE ROW LEVEL SECURITY'))).toBe(true)
     })
   })
 

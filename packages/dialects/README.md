@@ -721,7 +721,7 @@ Parse connection URL into configuration object.
 
 #### `buildConnectionUrl(dialect: Dialect, config: ConnectionConfig): string`
 
-Build connection URL from configuration.
+Pass raw credentials and a raw database name. The builder encodes reserved characters, and the parser decodes each component once. Keep connection URLs out of logs.
 
 **Parameters:**
 

@@ -412,6 +412,15 @@ describe('ReBAcTransformer', () => {
   })
 
   describe('generateExistsSql', () => {
+    it('denies unresolved conditions before either polarity of EXISTS is applied', () => {
+      const policy = registry.getPolicies('products', 'read')[0]!
+      const ctx = { auth: { userId: 1, roles: [] } }
+      for (const type of ['allow', 'deny'] as const) {
+        const incomplete = { ...policy, type, getEndConditions: () => ({ tenant_id: undefined }) }
+        expect(transformer.generateExistsSql(incomplete, ctx, 'products')).toEqual({ sql: 'FALSE', params: [] })
+      }
+    })
+
     it('should generate EXISTS SQL for allow policy', () => {
       const policy = registry.getPolicies('products', 'read')[0]!
       const ctx = {

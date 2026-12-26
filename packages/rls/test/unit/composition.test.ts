@@ -228,6 +228,18 @@ describe('Common Policy Patterns', () => {
       expect(policy.policies).toHaveLength(3)
     })
 
+    it('requires a tenant for validation and preserves zero as a valid identifier', () => {
+      const { policies } = createTenantIsolationPolicy()
+      const missing = createCtx({ auth: { userId: 1, roles: [] }, data: {} })
+      const zero = createCtx({ auth: { userId: 1, roles: [], tenantId: 0 }, data: { tenant_id: 0 } })
+      expect(evaluate(policies[0], missing)).toEqual({ tenant_id: [] })
+      expect(evaluate(policies[0], zero)).toEqual({ tenant_id: 0 })
+      for (const policy of policies.slice(1)) {
+        expect(evaluate(policy, missing)).toBe(false)
+        expect(evaluate(policy, zero)).toBe(true)
+      }
+    })
+
     it('should filter by tenant_id', () => {
       const policy = createTenantIsolationPolicy()
       const filterPolicy = policy.policies.find(p => p.type === 'filter')
