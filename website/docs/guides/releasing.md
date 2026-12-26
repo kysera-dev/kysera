@@ -27,6 +27,15 @@ pnpm exec xec release "$VERSION" --registry-only --resume-from . --apply
 
 `--registry-only` requires an explicit version. It rejects `--force`, `--skip-build`, `--skip-tests`, `--list-packages`, `--github-only` and `--github-release`. The preparation step still runs the dependency audit when `--skip-publish` is set. The resume step uses the exact archives and cannot be combined with `--skip-publish`.
 
+For a stable release on a workstation with an installed Omnitron controller and anonymous registry reads, the managed publisher can replace the last two commands. Run these from the root of the tagged checkout.
+
+```bash
+pnpm exec xec release "$VERSION" --registry-only --resume-from . --managed-registry --dry-run
+pnpm exec xec release "$VERSION" --registry-only --resume-from . --managed-registry --apply
+```
+
+The preview reads the registry without requesting the publisher. Application checks the sealed archives and the local tag before requesting a session for a missing package. Only the `npm publish` process receives a temporary publisher configuration. If the controller is unavailable, restore access and resume with the same verified archives. Do not put a publisher token in the project.
+
 ## Release with remote Git changes {#release-with-remote-git-changes}
 
 Use this path only when branch and tag publication are intended. It also requires write access to `origin`. Creating the GitHub Release page requires an authenticated `gh` CLI.

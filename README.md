@@ -100,6 +100,10 @@ pnpm exec xec release "$VERSION" --registry-only --resume-from . --dry-run
 pnpm exec xec release "$VERSION" --registry-only --resume-from . --apply
 ```
 
+If the registry allows anonymous reads, a local Omnitron operator can add
+`--managed-registry` to both resume commands for stable versions. See the
+[managed publisher procedure](website/docs/guides/releasing.md#private-registry-release).
+
 For an interrupted publication, repeat the final command with the same
 version and sealed archives. Verify the downloaded bytes before announcing
 the release.

@@ -132,6 +132,7 @@ test('the release worker previews by default and accepts one explicit action', a
     (await request({ apply: true, registryOnly: true, skipPublish: true })).dryRun,
     false
   )
+  assert.ok((await request({ registryOnly: true, resumeFrom: '.', managedRegistry: true })).managedRegistry)
   const checkout = 'release path; literal'
   assert.equal(
     (await request({ apply: true, registryOnly: true, resumeFrom: checkout })).resumeFrom,
@@ -140,6 +141,8 @@ test('the release worker previews by default and accepts one explicit action', a
   for (const options of [
     { apply: true, dryRun: true },
     { apply: true, registryOnly: true },
+    { apply: true, registryOnly: true, managedRegistry: true },
+    { managedRegistry: true, registryOnly: true, resumeFrom: 'elsewhere' },
     { resumeFrom: '--apply' },
     { registryOnly: true, githubRelease: true },
     { resumeFrom: '.', skipPublish: true },
@@ -152,7 +155,7 @@ test('the release worker previews by default and accepts one explicit action', a
       return ''
     })
   )
-  assert.equal(calls, 4)
+  assert.equal(calls, 5)
 })
 
 test('a cancelled pipeline cannot start another check', async () => {

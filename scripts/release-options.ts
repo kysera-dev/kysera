@@ -5,6 +5,7 @@ export interface ReleaseOptions {
   version: string | undefined
   resumeFrom: string | undefined
   registryOnly: boolean
+  managedRegistry: boolean
   githubRelease: boolean
   githubOnly: boolean
   skipPublish: boolean
@@ -30,7 +31,8 @@ export function parseArgs(args: string[]): ReleaseOptions {
       yes: { type: 'boolean' },
       'github-only': { type: 'boolean' },
       'github-release': { type: 'boolean' },
-      'registry-only': { type: 'boolean' }
+      'registry-only': { type: 'boolean' },
+      'managed-registry': { type: 'boolean' }
     }
   })
   const seen = new Set<string>()
@@ -44,6 +46,7 @@ export function parseArgs(args: string[]): ReleaseOptions {
   const { version } = values
   const resumeFrom = values['resume-from']
   const registryOnly = values['registry-only'] === true
+  const managedRegistry = values['managed-registry'] === true
   const githubRelease = values['github-release'] === true
   const githubOnly = values['github-only'] === true
   const skipPublish = values['skip-publish'] === true
@@ -58,6 +61,8 @@ export function parseArgs(args: string[]): ReleaseOptions {
     (!resumeFrom.trim() || resumeFrom.startsWith('-') || skipPublish || githubOnly)
   )
     throw new Error('--resume-from requires one checkout and cannot skip publication')
+  if (managedRegistry && (!registryOnly || resumeFrom !== '.' || !version || semver.prerelease(version)))
+    throw new Error('--managed-registry requires a stable version and --registry-only --resume-from .')
   if (registryOnly && (githubRelease || githubOnly))
     throw new Error('--registry-only excludes GitHub changes')
   if (registryOnly && values.apply && !skipPublish && !resumeFrom)
@@ -68,6 +73,7 @@ export function parseArgs(args: string[]): ReleaseOptions {
     version,
     resumeFrom,
     registryOnly,
+    managedRegistry,
     githubRelease,
     githubOnly,
     skipPublish,

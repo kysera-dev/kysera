@@ -1,11 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, writeFile, readFile, chmod, rm, cp } from 'node:fs/promises'
-import { writeFileSync } from 'node:fs'
+import { mkdtemp, mkdir, writeFile, readFile, chmod, rm, cp, realpath } from 'node:fs/promises'
+import { writeFileSync, readFileSync, statSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { command } from './release-safety.js'
-import { stageReleaseArtifact, registryArtifactMatches, verifyArtifact, archiveIntegrity, publishReleaseArtifact, acquireReleaseLock } from './release-artifacts.js'
+import { createManagedRegistry } from './release-managed.js'
+import { type ReleaseArtifact, npmRegistry, stageReleaseArtifact, registryArtifactMatches, verifyArtifact, archiveIntegrity, publishReleaseArtifact, acquireReleaseLock } from './release-artifacts.js'
 
 test('stages exact publishable archives, reuses them on resume and rejects later modification', async () => {
   const root = await mkdtemp(join(tmpdir(), 'kysera-artifacts-'))
@@ -141,3 +142,174 @@ for (const outcome of ['accepted', 'reserved', 'otp']) {
     } finally { await rm(root, { recursive: true, force: true }) }
   })
 }
+
+async function managedFixture() {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'kysera-managed-test-')))
+  const version = '0.10.4'
+  const commit = 'a'.repeat(40)
+  const directory = join(root, '.release-artifacts', version, commit)
+  const source = join(root, 'package')
+  await mkdir(directory, { recursive: true })
+  await mkdir(source)
+  async function pack(base: string, override: Record<string, unknown> = {}): Promise<ReleaseArtifact> {
+    const name = '@kysera/' + base
+    const file = join(directory, base + '.tgz')
+    const manifest = { name, version, publishConfig: { access: 'restricted', registry: npmRegistry }, ...override }
+    await writeFile(join(source, 'package.json'), JSON.stringify(manifest))
+    command(root, '/usr/bin/tar', ['-czf', file, 'package/package.json'])
+    return { schema: 1, commit, file, name, version, integrity: archiveIntegrity(await readFile(file)) }
+  }
+  return { root, version, pack, close: () => rm(root, { force: true, recursive: true }) }
+}
+
+test('managed release isolates anonymous reads and the only credentialed command for a sealed batch', async () => {
+  const f = await managedFixture()
+  try {
+    const packages = [await f.pack('core'), await f.pack('cli')]
+    const token = 'test-only-session-without-network'
+    const dirs = new Set<string>()
+    const published = new Set<string>()
+    let sessions = 0
+    const managed = await createManagedRegistry(f.root, f.version, packages, {
+      cli: '/fixture/npm-cli.js',
+      async acquire() { sessions++; return token },
+      run(cwd, bin, args, env) {
+        assert.equal(bin, process.execPath)
+        assert.equal(args[0], '/fixture/npm-cli.js')
+        assert.ok(!JSON.stringify([args, env]).includes(token))
+        assert.ok(!dirs.has(cwd))
+        dirs.add(cwd)
+        assert.equal(statSync(cwd).mode & 0o777, 0o700)
+        assert.equal(env?.['HOME'], cwd)
+        assert.equal(env?.['NODE_OPTIONS'], undefined)
+        assert.equal(env?.['npm_config_ignore_scripts'], 'true')
+        const config = join(cwd, 'registry.ini')
+        assert.equal(env?.['NPM_CONFIG_USERCONFIG'], config)
+        assert.equal(env?.['npm_config_userconfig'], config)
+        assert.deepEqual(args.slice(-3), ['--registry', npmRegistry, '--@kysera:registry=' + npmRegistry])
+        if (args[1] === 'publish') {
+          assert.deepEqual(args.slice(1, -3), ['publish', join(cwd, 'sealed.tgz'), '--json', '--access',
+            'restricted', '--ignore-scripts', '--tag', 'latest'])
+          assert.equal(statSync(config).mode & 0o777, 0o600)
+          assert.equal(readFileSync(config, 'utf8'), 'registry=' + npmRegistry + '\n//registry.omnitron.dev/:_authToken=' + token + '\n')
+          const digest = archiveIntegrity(readFileSync(join(cwd, 'sealed.tgz')))
+          const pkg = packages.find(item => item.integrity === digest)
+          assert.ok(pkg && !published.has(pkg.name))
+          published.add(pkg.name)
+          return ''
+        }
+        assert.ok(!existsSync(config))
+        const pkg = packages.find(item => args[2]?.startsWith(item.name + '@'))
+        assert.ok(pkg)
+        if (!published.has(pkg.name))
+          throw Object.assign(new Error('absent'), { stdout: '{"error":{"code":"E404"}}' })
+        if (args[1] === 'pack') {
+          assert.equal(args[3], '--ignore-scripts')
+          const destination = args[args.indexOf('--pack-destination') + 1]
+          assert.ok(destination)
+          writeFileSync(join(destination, 'checked.tgz'), readFileSync(pkg.file))
+          return '[{"filename":"checked.tgz"}]'
+        }
+        assert.equal(args[1], 'view')
+        if (args[3] === 'dist-tags') return JSON.stringify({ latest: pkg.version })
+        return JSON.stringify({ name: pkg.name, version: pkg.version, dist: { integrity: pkg.integrity } })
+      }
+    })
+    for (const pkg of packages) assert.equal(registryArtifactMatches(f.root, pkg, managed.run), false)
+    assert.equal(sessions, 0)
+    for (const pkg of packages) {
+      await publishReleaseArtifact(f.root, pkg, { managed, confirmationTimeoutMs: 0 })
+      await publishReleaseArtifact(f.root, pkg, { managed, confirmationTimeoutMs: 0 })
+    }
+    assert.equal(sessions, 1)
+    assert.equal(published.size, 2)
+    for (const dir of dirs) assert.ok(!existsSync(dir))
+  } finally { await f.close() }
+})
+
+test('managed release rejects altered archives and arbitrary targets before requesting access', async () => {
+  const f = await managedFixture()
+  try {
+    let sessions = 0
+    const driver = {
+      cli: '/fixture/npm-cli.js',
+      async acquire() { sessions++; return 'fixture-not-for-production' },
+      run() { throw new Error('unexpected command') }
+    }
+    const pkg = await f.pack('core')
+    const prepare = (batch: ReleaseArtifact[]) => createManagedRegistry(f.root, f.version, batch, driver)
+    for (const invalid of [
+      [], [pkg, pkg], [{ ...pkg, name: '@other/core' }], [{ ...pkg, file: join(f.root, 'other.tgz') }],
+      [{ ...pkg, version: '0.10.5' }], [await f.pack('cli', { name: '@other/cli' })],
+      [await f.pack('repository', { publishConfig: { access: 'restricted', registry: 'https://example.invalid/' } })],
+      [await f.pack('executor', { publishConfig: { access: 'restricted', registry: npmRegistry, tag: 'other' } })]
+    ]) await assert.rejects(prepare(invalid))
+    const managed = await prepare([pkg])
+    for (const args of [
+      ['publish', pkg.file], ['view', pkg.name, '--registry', 'https://example.invalid/'],
+      ['view', pkg.name + '@' + f.version, '--registry', 'https://example.invalid/', '--registry', npmRegistry, '--@kysera:registry=' + npmRegistry]
+    ]) assert.throws(() => managed.run(f.root, 'npm', args), /Unexpected registry read/)
+    await assert.rejects(managed.upload({ ...pkg, commit: 'b'.repeat(40) }), /Unbound/)
+    await writeFile(pkg.file, 'changed')
+    await assert.rejects(managed.upload(pkg), /Modified/)
+    assert.equal(sessions, 0)
+  } finally { await f.close() }
+})
+
+test('managed release rechecks bytes after login and discards diagnostic output and private config on failure', async () => {
+  const f = await managedFixture()
+  try {
+    const token = 'test-only-session-without-network'
+    const pkg = await f.pack('core')
+    let uploadDirectory: string | undefined
+    for (const fault of ['account', 'npm', 'tamper']) {
+      const managed = await createManagedRegistry(f.root, f.version, [pkg], {
+        cli: '/fixture/npm-cli.js',
+        async acquire() {
+          if (fault === 'account') throw new Error('private detail ' + token)
+          if (fault === 'tamper') await writeFile(pkg.file, 'changed during login')
+          return token
+        },
+        run(cwd) {
+          uploadDirectory = cwd
+          throw Object.assign(new Error(token), { stdout: token, stderr: token })
+        }
+      })
+      await assert.rejects(managed.upload(pkg), error => {
+        assert.ok(error instanceof Error)
+        assert.equal(error.message, fault === 'account' ? 'Managed publisher session unavailable'
+          : fault === 'tamper' ? 'Modified release archive' : 'Managed registry publication failed')
+        assert.equal(error.cause, undefined)
+        assert.ok(!JSON.stringify(error).includes(token))
+        return true
+      })
+      if (fault === 'npm') {
+        assert.ok(uploadDirectory && !existsSync(uploadDirectory))
+        uploadDirectory = undefined
+      } else assert.equal(uploadDirectory, undefined)
+    }
+  } finally { await f.close() }
+})
+
+test('managed release rejects read failures before requesting a publisher or prompting for OTP', async () => {
+  const f = await managedFixture()
+  try {
+    const pkg = await f.pack('core')
+    let sessions = 0
+    let prompts = 0
+    const managed = await createManagedRegistry(f.root, f.version, [pkg], {
+      cli: '/fixture/npm-cli.js',
+      async acquire() { sessions++; return 'fixture-not-for-production' },
+      run(_cwd, _bin, args) {
+        assert.equal(args[1], 'view')
+        throw Object.assign(new Error('authentication required'), { stdout: '{"error":{"code":"E401"}}' })
+      }
+    })
+    await assert.rejects(publishReleaseArtifact(f.root, pkg, {
+      managed, otp: async () => { prompts++; return '123456' }, confirmationTimeoutMs: 0
+    }), /publication was not attempted/)
+    assert.equal(sessions, 0)
+    assert.equal(prompts, 0)
+    assert.equal(existsSync(pkg.file + '.publication.json'), false)
+  } finally { await f.close() }
+})

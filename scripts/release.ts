@@ -38,7 +38,7 @@ import {
   createGithubRelease,
   localReleaseCommit
 } from './release-safety.js'
-import { stageReleaseArtifact, registryArtifactMatches, publishReleaseArtifact, hasPublicationReceipt, acquireReleaseLock, type ReleaseArtifact } from './release-artifacts.js'
+import { stageReleaseArtifact, registryArtifactMatches, publishReleaseArtifact, hasPublicationReceipt, acquireReleaseLock, type ManagedRegistry, type ReleaseArtifact } from './release-artifacts.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT_DIR = path.resolve(__dirname, '..')
@@ -527,9 +527,12 @@ async function prepareArtifacts(packages: Package[], version: string): Promise<R
   return artifacts
 }
 
-async function publishPackages(artifacts: ReleaseArtifact[], version: string, root = ROOT_DIR): Promise<void> {
+async function publishPackages(
+  artifacts: ReleaseArtifact[], version: string, root = ROOT_DIR, managed?: ManagedRegistry
+): Promise<void> {
   for (const artifact of artifacts) {
     await publishReleaseArtifact(root, artifact, {
+      ...(managed && { managed }),
       progress: console.log,
       otp: async () => {
         if (!process.stdin.isTTY) throw new Error('npm requires a one-time password. Resume from an interactive terminal.')
@@ -545,6 +548,8 @@ async function publishPackages(artifacts: ReleaseArtifact[], version: string, ro
 /** Use the publisher in this checkout with the sealed bytes from an already pushed release. */
 async function resumePublication(checkout: string, version: string, options: ReleaseOptions): Promise<void> {
   const root = await fs.realpath(checkout)
+  if (options.managedRegistry && root !== await fs.realpath(ROOT_DIR))
+    throw new Error('Managed publication requires this exact tagged checkout')
   if (await fs.realpath(command(root, 'git', ['rev-parse', '--show-toplevel'])) !== root)
     throw new Error('--resume-from requires the root of the release checkout')
   const unlock = options.dryRun ? undefined : await acquireReleaseLock(root)
@@ -559,16 +564,19 @@ async function resumePublication(checkout: string, version: string, options: Rel
     const artifacts: ReleaseArtifact[] = []
     for (const pkg of await sortByDependencyOrder(packages))
       artifacts.push(await stageReleaseArtifact(root, pkg, version, command, true))
+    const managed = options.managedRegistry
+      ? await (await import('./release-managed.js')).createManagedRegistry(root, version, artifacts)
+      : undefined
     for (const artifact of artifacts) {
       const pending = await hasPublicationReceipt(artifact)
-      const visible = registryArtifactMatches(root, artifact)
+      const visible = registryArtifactMatches(root, artifact, managed?.run)
       const state = visible ? 'matching npm metadata' : pending ? 'upload recorded, awaiting npm' : 'ready to publish'
       console.log(`${artifact.name}@${version}: ${state}`)
     }
     console.log(`Verified ${artifacts.length} sealed archives for v${version} at ${command(root, 'git', ['rev-parse', 'HEAD'])}`)
     if (options.dryRun) return
     if (!options.yes && await confirm({ message: `Resume publication of v${version} using these archives?` }) !== true) return
-    await publishPackages(artifacts, version, root)
+    await publishPackages(artifacts, version, root, managed)
     if (options.githubRelease) console.log(await createGithubRelease(root, version, 'kysera-dev/kysera'))
   } finally { await unlock?.() }
 }

@@ -7,6 +7,7 @@ export interface Request {
   dryRun?: boolean
   apply?: boolean
   registryOnly?: boolean
+  managedRegistry?: boolean
   skipPublish?: boolean
   resumeFrom?: string
   githubRelease?: boolean
@@ -22,6 +23,7 @@ function releaseArguments(version: string | undefined, request: Request): string
   if (request.apply) args.push('--apply')
   if (request.listPackages) args.push('--list-packages')
   if (request.registryOnly) args.push('--registry-only')
+  if (request.managedRegistry) args.push('--managed-registry')
   if (request.skipPublish) args.push('--skip-publish')
   if (request.resumeFrom !== undefined) args.push('--resume-from', request.resumeFrom)
   if (request.githubRelease) args.push('--github-release')

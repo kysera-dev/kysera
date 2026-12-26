@@ -9,6 +9,7 @@ export function command(program: Command): void {
     .option('--dry-run', 'Preview the selected release (default)')
     .option('--apply', 'Execute the reviewed release')
     .option('--registry-only', 'Keep the branch and tag local')
+    .option('--managed-registry', 'Use the local Omnitron publisher with --registry-only --resume-from .')
     .option('--skip-publish', 'Prepare sealed archives without uploading packages')
     .option(
       '--resume-from <checkout>',

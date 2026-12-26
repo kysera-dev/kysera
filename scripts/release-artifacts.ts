@@ -19,7 +19,7 @@ export const archiveIntegrity = (bytes: Buffer): string =>
 const missing = (error: unknown): boolean =>
   error instanceof Error && 'code' in error && error.code === 'ENOENT'
 
-const npmRegistry = 'https://registry.omnitron.dev/'
+export const npmRegistry = 'https://registry.omnitron.dev/'
 const registryArgs = ['--registry', npmRegistry, '--@kysera:registry=' + npmRegistry]
 
 /** Validate the immutable version metadata before considering an upload. */
@@ -57,7 +57,13 @@ export async function hasPublicationReceipt(artifact: ReleaseArtifact): Promise<
   return true
 }
 
+export interface ManagedRegistry {
+  readonly run: Run
+  upload(artifact: ReleaseArtifact): Promise<void>
+}
+
 interface PublicationOptions {
+  managed?: ManagedRegistry
   run?: Run
   otp?: () => Promise<string>
   progress?: (message: string) => void
@@ -101,7 +107,7 @@ async function checkDownload(root: string, artifact: ReleaseArtifact, run: Run):
 
 /** A registry reservation can precede public metadata and the downloadable tarball by minutes. */
 export async function publishReleaseArtifact(root: string, artifact: ReleaseArtifact, options: PublicationOptions = {}): Promise<void> {
-  const run = options.run ?? command
+  const run = options.managed?.run ?? options.run ?? command
   const timeout = options.confirmationTimeoutMs ?? 30 * 60_000
   const interval = options.confirmationIntervalMs ?? 15_000
   if (!Number.isSafeInteger(timeout) || timeout < 0 || !Number.isSafeInteger(interval) || interval < 1)
@@ -118,11 +124,12 @@ export async function publishReleaseArtifact(root: string, artifact: ReleaseArti
     for (let attempt = 1; ; attempt++) {
       options.progress?.(`Publishing ${name}@${version} (${tag}, attempt ${attempt})`)
       try {
-        run(root, 'npm', ['publish', artifact.file, '--json', '--access', 'restricted', '--ignore-scripts', '--tag', tag,
+        if (options.managed) await options.managed.upload(artifact)
+        else run(root, 'npm', ['publish', artifact.file, '--json', '--access', 'restricted', '--ignore-scripts', '--tag', tag,
           ...registryArgs], otp ? { ...process.env, npm_config_otp: otp } : undefined)
       } catch (error) {
         const code = registryErrorCode(error)
-        if (code === 'EOTP' && options.otp && attempt < 3) {
+        if (!options.managed && code === 'EOTP' && options.otp && attempt < 3) {
           otp = await options.otp()
           if (!/^\d{6,8}$/.test(otp)) throw new Error('Invalid one-time password', { cause: error })
           continue

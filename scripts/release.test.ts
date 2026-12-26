@@ -391,3 +391,19 @@ test('private publication is explicit and cannot skip acceptance or write GitHub
   for (const unsafe of ['--force', '--skip-tests', '--skip-build', '--github-release', '--github-only', '--provenance'])
     assert.throws(() => parseArgs([...local, unsafe]))
 })
+
+test('managed release is opt-in for a sealed stable tag in the current checkout only', () => {
+  const version = ['--version', '0.10.4']
+  const resume = ['--registry-only', '--resume-from', '.']
+  const managed = [...version, ...resume, '--managed-registry']
+  assert.equal(parseArgs([...version, ...resume]).managedRegistry, false)
+  assert.equal(parseArgs(managed).dryRun, true)
+  assert.equal(parseArgs([...managed, '--apply']).managedRegistry, true)
+  for (const invalid of [
+    [...version, '--registry-only'], [...version, '--resume-from', '.'],
+    [...version, '--registry-only', '--resume-from', '../other'],
+    [...version, ...resume, '--skip-publish'], [...version, ...resume, '--github-release'],
+    ['--version', '0.10.4-rc.1', ...resume], [...version, ...resume, '--registry', 'https://example.invalid/'],
+    managed
+  ]) assert.throws(() => parseArgs([...invalid, '--managed-registry']))
+})
