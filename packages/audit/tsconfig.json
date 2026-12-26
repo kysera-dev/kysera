@@ -15,7 +15,8 @@
     "../repository/src/**/*",
     "../soft-delete/src/**/*",
     "../core/src/**/*",
-    "../testing/src/detection.ts"
+    "../testing/src/detection.ts",
+    "../../test/fixtures/database/postgres-pool.ts"
   ],
   "exclude": ["node_modules", "dist"]
 }

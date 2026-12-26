@@ -4,6 +4,10 @@
 CREATE DATABASE IF NOT EXISTS kysera_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE kysera_test;
 
+-- RLS owns a different set of foreign keys. Never reuse a pre-existing database.
+CREATE DATABASE kyserarls CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+GRANT ALL PRIVILEGES ON kyserarls.* TO 'test'@'%';
+
 -- Grant all privileges to test user
 GRANT ALL PRIVILEGES ON kysera_test.* TO 'test'@'%';
 FLUSH PRIVILEGES;

@@ -22,6 +22,7 @@
     "test:watch": "vitest watch",
     "test:types": "vitest run --typecheck.only --typecheck.ignoreSourceErrors",
     "test:coverage": "vitest run --coverage",
+    "test:multi-db": "TEST_POSTGRES=true vitest run test/postgres-schema.integration.test.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint ."
   },

@@ -1,7 +1,7 @@
 import { mysqlTestConnection, testDatabaseEndpoint } from '../../../testing/src/detection.js'
 import { Kysely, PostgresDialect, MysqlDialect, SqliteDialect, sql, type Generated } from 'kysely'
 import type { Dialect } from '@kysera/core'
-import { Pool } from 'pg'
+import { postgresFixturePool } from '../../../../test/fixtures/database/postgres-pool.js'
 import { createPool } from 'mysql2'
 import betterSqlite3 from 'better-sqlite3'
 
@@ -49,7 +49,7 @@ export function createTestDb(type: DatabaseType): Kysely<MultiDbTestDatabase> {
     case 'postgres':
       return new Kysely<MultiDbTestDatabase>({
         dialect: new PostgresDialect({
-          pool: new Pool(DB_CONFIGS.postgres)
+          pool: postgresFixturePool(DB_CONFIGS.postgres)
         })
       })
 

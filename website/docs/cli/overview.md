@@ -12,7 +12,7 @@ Command-line interface for Kysera - database management, migrations, code genera
 Use Node.js 22.18 or later for the CLI. Configure the [Omnitron registry](/docs/getting-started#prerequisites) in the project root. The registry also supplies `@xec-sh/kit` and proxies third-party dependencies. Reading packages requires no login.
 
 ```bash
-npm install --save-dev --save-exact @kysera/cli@0.10.5
+npm install --save-dev --save-exact @kysera/cli@0.10.6
 npm exec -- kysera --version
 npm exec -- kysera --help
 ```

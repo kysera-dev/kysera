@@ -7,6 +7,12 @@
     "types": ["vitest/globals", "node"],
     "skipLibCheck": true
   },
-  "include": ["src/**/*", "test/**/*", "*.config.ts", "../testing/src/detection.ts"],
+  "include": [
+    "src/**/*",
+    "test/**/*",
+    "*.config.ts",
+    "../testing/src/detection.ts",
+    "../../test/fixtures/database/postgres-pool.ts"
+  ],
   "exclude": ["node_modules", "dist"]
 }

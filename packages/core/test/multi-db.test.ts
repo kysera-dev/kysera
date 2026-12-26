@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
-import { Kysely } from 'kysely'
+import { Kysely, sql } from 'kysely'
 import {
   type DatabaseType,
   type MultiDbTestDatabase,
@@ -71,6 +71,21 @@ describe.each(databaseTypes)('Multi-Database Tests (%s)', dbType => {
     await clearDatabase(db)
     await seedDatabase(db, dbType)
   })
+
+  if (dbType === 'postgres') {
+    it('keeps a private search path on every pooled connection', async () => {
+      const probe = sql<{ path: string[]; pid: number }>`
+        SELECT current_schemas(false)::text[] AS path, pg_backend_pid() AS pid
+      `
+      await db.connection().execute(async held => {
+        const first = (await probe.execute(held)).rows[0]
+        const second = (await probe.execute(db)).rows[0]
+        expect(first?.path).toEqual([expect.stringMatching(/^kysera_test_[a-f0-9]{32}$/)])
+        expect(second?.path).toEqual(first?.path)
+        expect(second?.pid).not.toBe(first?.pid)
+      })
+    })
+  }
 
   describe('Error Handling', () => {
     it('should handle unique constraint violations', async () => {

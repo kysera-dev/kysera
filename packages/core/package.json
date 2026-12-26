@@ -29,7 +29,7 @@
     "test:watch": "vitest watch",
     "test:types": "vitest run --typecheck.only --typecheck.ignoreSourceErrors",
     "test:coverage": "vitest run --coverage",
-    "test:multi-db": "vitest run test/multi-db.test.ts",
+    "test:multi-db": "vitest run --no-file-parallelism test/multi-db.test.ts test/pagination-count-modes.test.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint ."
   },

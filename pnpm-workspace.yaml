@@ -18,12 +18,12 @@ minimumReleaseAgeStrict: true
 
 # Only versions verified against the original archive and the registry readback.
 minimumReleaseAgeExclude:
-  - "@xec-sh/cli@0.13.9"
-  - "@xec-sh/core@0.13.9"
-  - "@xec-sh/kit@0.13.9"
-  - "@xec-sh/loader@0.13.9"
-  - "@xec-sh/ops@0.13.9"
-  - "@xec-sh/ssh@0.13.9"
+  - "@xec-sh/cli@0.13.10"
+  - "@xec-sh/core@0.13.10"
+  - "@xec-sh/kit@0.13.10"
+  - "@xec-sh/loader@0.13.10"
+  - "@xec-sh/ops@0.13.10"
+  - "@xec-sh/ssh@0.13.10"
   - "@azure/keyvault-keys@4.11.0"
   - "@eslint/config-array@0.23.7"
   - "@fontsource-variable/inter@6.0.0"

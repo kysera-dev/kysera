@@ -9,7 +9,7 @@ import {
   type Generated
 } from 'kysely'
 import type { Dialect } from '../../src/types.js'
-import { Pool } from 'pg'
+import { postgresFixturePool } from '../../../../test/fixtures/database/postgres-pool.js'
 import { createPool } from 'mysql2'
 import Database from 'better-sqlite3'
 import * as Tedious from 'tedious'
@@ -154,7 +154,7 @@ export function createTestDb(type: DatabaseType): Kysely<MultiDbTestDatabase> {
     case 'postgres':
       return new Kysely<MultiDbTestDatabase>({
         dialect: new PostgresDialect({
-          pool: new Pool(DB_CONFIGS.postgres)
+          pool: postgresFixturePool(DB_CONFIGS.postgres)
         })
       })
 

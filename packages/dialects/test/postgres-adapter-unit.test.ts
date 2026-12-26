@@ -385,6 +385,14 @@ describe('PostgresAdapter search path management (unit)', () => {
     expect(executed).toHaveLength(1)
   })
 
+  it('accepts only the exact PostgreSQL user placeholder', async () => {
+    const { db, executed } = createFakeDb('postgres')
+    await adapter.setSearchPath(db, ['$user', 'public'])
+    expect(executed[0]?.sql).toBe('SET search_path TO "$user", "public"')
+    await expect(adapter.setSearchPath(db, ['$user; bad'])).rejects.toThrow('Invalid schema name')
+    expect(executed).toHaveLength(1)
+  })
+
   it('withSearchPath sets the temporary path and restores the original', async () => {
     const { db, executed } = createFakeDb('postgres', query =>
       query.sql.startsWith('SHOW') ? [{ search_path: 'public' }] : []
@@ -396,7 +404,7 @@ describe('PostgresAdapter search path management (unit)', () => {
     expect(executed.map(q => q.sql)).toEqual([
       'SHOW search_path',
       'SET search_path TO "tenant_1"',
-      'SET search_path TO "public"'
+      "SELECT set_config('search_path', $1, false)"
     ])
   })
 
@@ -408,17 +416,18 @@ describe('PostgresAdapter search path management (unit)', () => {
     await expect(
       adapter.withSearchPath(db, ['tenant_1'], () => Promise.reject(new Error('fn failed')))
     ).rejects.toThrow('fn failed')
-    expect(executed.at(-1)?.sql).toBe('SET search_path TO "public"')
+    expect(executed.at(-1)?.parameters).toEqual(['public'])
   })
 
-  it('withSearchPath skips restoration when the original path is empty', async () => {
+  it('refuses to switch paths if the original value is missing', async () => {
     const { db, executed } = createFakeDb('postgres', query =>
       query.sql.startsWith('SHOW') ? [] : []
     )
 
-    await adapter.withSearchPath(db, ['tenant_1'], () => Promise.resolve('ok'))
-
-    expect(executed.map(q => q.sql)).toEqual(['SHOW search_path', 'SET search_path TO "tenant_1"'])
+    await expect(adapter.withSearchPath(db, ['tenant_1'], async () => 'ok')).rejects.toThrow(
+      'Cannot read the current search_path'
+    )
+    expect(executed.map(q => q.sql)).toEqual(['SHOW search_path'])
   })
 })
 

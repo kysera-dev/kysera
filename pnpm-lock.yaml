@@ -219,14 +219,14 @@ importers:
         specifier: ^8.77.0
         version: 8.77.0(eslint@10.17.0(jiti@2.6.1))(typescript@6.0.3)
       '@xec-sh/cli':
-        specifier: 0.13.9
-        version: 0.13.9
+        specifier: 0.13.10
+        version: 0.13.10
       '@xec-sh/core':
-        specifier: 0.13.9
-        version: 0.13.9
+        specifier: 0.13.10
+        version: 0.13.10
       '@xec-sh/ops':
-        specifier: 0.13.9
-        version: 0.13.9
+        specifier: 0.13.10
+        version: 0.13.10
       better-sqlite3:
         specifier: ^13.2.0
         version: 13.2.0
@@ -306,8 +306,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/timestamps
       '@xec-sh/kit':
-        specifier: 0.13.9
-        version: 0.13.9
+        specifier: 0.13.10
+        version: 0.13.10
       better-sqlite3:
         specifier: ^13.2.0
         version: 13.2.0
@@ -3108,29 +3108,29 @@ packages:
   '@vitest/spy@5.1.2':
     resolution: {integrity: sha512-PQl0/3+p9GaY71+MHywN6oyHfLhVDD5kcbm7oNRldA2F0ExMU3S8RQdnpteJ9gFAdK5P6KCgE6LqCpUgy57KzA==}
 
-  '@xec-sh/cli@0.13.9':
-    resolution: {integrity: sha512-PQJoX1BEY62tT7tub+cLKVZosNwgIpdDgVNbXcNlA0PZR+45w25zUFaLRD2AuObXxQPfCeJFwhXNmJb18SCXCw==}
+  '@xec-sh/cli@0.13.10':
+    resolution: {integrity: sha512-7wWTZtI40CU+AefR24h3Zlm++Oo2fDjs5RfJu/6zxM9BckWK33VPkA2HY2gY8uBSRiVAyy+FTB7vjFUDik/SLA==}
     engines: {node: '>=22.18.0'}
     hasBin: true
 
-  '@xec-sh/core@0.13.9':
-    resolution: {integrity: sha512-5A62K0VTshvTYpisstdD7gWnr7LsVwSsPPHdesyD8NMdJBD9Xfv9J7G89oy+6TNdZJ0vL7mDO1PUYpmwWdJtRg==}
+  '@xec-sh/core@0.13.10':
+    resolution: {integrity: sha512-tbQ8ZdbTyeC1hgQ+gcnMtNrZ6O4c0j8tJ9NmXPEnzaQ6o6i9zTPv93xe41fLVFC3ce8rHbufPdMquQ74+HIXag==}
     engines: {node: '>=20.19.0'}
 
-  '@xec-sh/kit@0.13.9':
-    resolution: {integrity: sha512-KLP+j5hdpv4TILdGIIEnEEkzLyhuwXig0btD01wQtIbNiQWewcyw2ebVgCqNTn82PX4fhCAMImGAYKZ3v22yqg==}
+  '@xec-sh/kit@0.13.10':
+    resolution: {integrity: sha512-IkHknUupYgxTZTdR1sPpPtRJUgwcLexMiy/piF1EiQOruACmypmjw8MPAiMxQzhGRw0lJtcYAFwHGn2b8Tj3Dw==}
     engines: {bun: '>=1.2.0', node: '>=20.0.0'}
 
-  '@xec-sh/loader@0.13.9':
-    resolution: {integrity: sha512-Kmk0D6zbz92B433jdoORfU4DB3WTyThGVYNgH69yRbVMuQN+R1yhnBJU8QK+bi3UTmLLhmK0kXNi8THkuzf8uw==}
+  '@xec-sh/loader@0.13.10':
+    resolution: {integrity: sha512-VTRG8bQkp9L0GdknGtMBjU/yHRjsQrwD1dq7+8SgbnkrMIa3XzmwdmJFJlmR/WWMNl7WYNnlQfkxVandRmRdPQ==}
     engines: {node: '>=20.0.0'}
 
-  '@xec-sh/ops@0.13.9':
-    resolution: {integrity: sha512-pcuzEbHR9v67ly+F2fdJhpKHpWcFGKDadpX/p7xObO/7mkbLKguYeu7FM++YamSHNwTPIDJtvUbfoMyZvgM4kg==}
+  '@xec-sh/ops@0.13.10':
+    resolution: {integrity: sha512-95F/HUUSoPpGO7DvuLF03C9YofFESUXLHErzSS0fVJo7j9+07BUBFN54oEgy03/ytpgq7Ys9vVVAP1pUNRnH2w==}
     engines: {node: '>=20.19.0'}
 
-  '@xec-sh/ssh@0.13.9':
-    resolution: {integrity: sha512-c6ukoBQC/jKONeURNeiBHakrGfuKoKi5eb/9O62wKniLCfl34M/E9Hn+I1INoc3TybbIw+4WPK0hVlsMcPcdpQ==}
+  '@xec-sh/ssh@0.13.10':
+    resolution: {integrity: sha512-muliPTBej/QiB+dPEyKYvCrykkIHuN1+FVKEZ2LM8nIYHkem5W8IM2/SIoB1TAlqmJNInnfNpEMRVnwe7cye0w==}
     engines: {node: '>=20.19.0'}
 
   '@xyflow/react@13.1.0':
@@ -7449,12 +7449,12 @@ snapshots:
 
   '@vitest/spy@5.1.2': {}
 
-  '@xec-sh/cli@0.13.9':
+  '@xec-sh/cli@0.13.10':
     dependencies:
-      '@xec-sh/core': 0.13.9
-      '@xec-sh/kit': 0.13.9
-      '@xec-sh/loader': 0.13.9
-      '@xec-sh/ops': 0.13.9
+      '@xec-sh/core': 0.13.10
+      '@xec-sh/kit': 0.13.10
+      '@xec-sh/loader': 0.13.10
+      '@xec-sh/ops': 0.13.10
       commander: 15.1.0
       fs-extra: 11.4.1
       glob: 15.0.15
@@ -7462,22 +7462,22 @@ snapshots:
       yaml: 2.9.1
       zod: 4.6.7
 
-  '@xec-sh/core@0.13.9':
+  '@xec-sh/core@0.13.10':
     dependencies:
-      '@xec-sh/ssh': 0.13.9
+      '@xec-sh/ssh': 0.13.10
 
-  '@xec-sh/kit@0.13.9': {}
+  '@xec-sh/kit@0.13.10': {}
 
-  '@xec-sh/loader@0.13.9':
+  '@xec-sh/loader@0.13.10':
     dependencies:
-      '@xec-sh/kit': 0.13.9
+      '@xec-sh/kit': 0.13.10
       esbuild: 0.28.2
 
-  '@xec-sh/ops@0.13.9':
+  '@xec-sh/ops@0.13.10':
     dependencies:
-      '@xec-sh/core': 0.13.9
-      '@xec-sh/kit': 0.13.9
-      '@xec-sh/loader': 0.13.9
+      '@xec-sh/core': 0.13.10
+      '@xec-sh/kit': 0.13.10
+      '@xec-sh/loader': 0.13.10
       dotenv: 18.0.10
       fs-extra: 11.4.1
       glob: 15.0.15
@@ -7487,7 +7487,7 @@ snapshots:
       yaml: 2.9.1
       zod: 4.6.7
 
-  '@xec-sh/ssh@0.13.9': {}
+  '@xec-sh/ssh@0.13.10': {}
 
   '@xyflow/react@13.1.0(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))':
     dependencies:

@@ -5,7 +5,7 @@ description: Install Kysera, configure your driver and run your first PostgreSQL
 
 # Getting Started {#getting-started}
 
-Install Kysera 0.10.5 and run a PostgreSQL query using either a repository or the functional data access layer.
+Install Kysera 0.10.6 and run a PostgreSQL query using either a repository or the functional data access layer.
 
 ## Installation {#installation}
 
@@ -51,17 +51,17 @@ npm install -D @types/pg@^8.23.1
 ### Step 2: Install Kysera Foundation {#step-2-install-kysera-foundation}
 
 ```bash
-npm install --save-exact @kysera/core@0.10.5 @kysera/executor@0.10.5
+npm install --save-exact @kysera/core@0.10.6 @kysera/executor@0.10.6
 ```
 
 ### Step 3: Choose Your Pattern (or use both) {#step-3-choose-your-pattern-or-use-both}
 
 ```bash
 # Repository pattern (structured CRUD with validation)
-npm install --save-exact @kysera/repository@0.10.5
+npm install --save-exact @kysera/repository@0.10.6
 
 # Functional DAL (type-inferred queries with context)
-npm install --save-exact @kysera/dal@0.10.5
+npm install --save-exact @kysera/dal@0.10.6
 
 # Or install both for CQRS-lite pattern
 ```
@@ -78,20 +78,20 @@ npm install zod@^4.6.7                     # Popular schema validation (recommen
 ### Step 5: Add Plugins (Optional) {#step-5-add-plugins-optional}
 
 ```bash
-npm install --save-exact @kysera/soft-delete@0.10.5
-npm install --save-exact @kysera/audit@0.10.5
-npm install --save-exact @kysera/timestamps@0.10.5
-npm install --save-exact @kysera/rls@0.10.5
+npm install --save-exact @kysera/soft-delete@0.10.6
+npm install --save-exact @kysera/audit@0.10.6
+npm install --save-exact @kysera/timestamps@0.10.6
+npm install --save-exact @kysera/rls@0.10.6
 ```
 
 ### Step 6: Add Infrastructure (Optional) {#step-6-add-infrastructure-optional}
 
 ```bash
-npm install --save-exact @kysera/infra@0.10.5
-npm install --save-exact @kysera/debug@0.10.5
-npm install --save-exact @kysera/dialects@0.10.5       # Adapter and introspection helpers
-npm install --save-dev --save-exact @kysera/testing@0.10.5  # Test utilities
-npm install --save-exact @kysera/migrations@0.10.5 zod@4.6.7  # Zod is a required peer for migrations
+npm install --save-exact @kysera/infra@0.10.6
+npm install --save-exact @kysera/debug@0.10.6
+npm install --save-exact @kysera/dialects@0.10.6       # Adapter and introspection helpers
+npm install --save-dev --save-exact @kysera/testing@0.10.6  # Test utilities
+npm install --save-exact @kysera/migrations@0.10.6 zod@4.6.7  # Zod is a required peer for migrations
 ```
 
 ## Quick Start {#quick-start}

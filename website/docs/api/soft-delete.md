@@ -539,7 +539,7 @@ The plugin uses `interceptQuery()` from the `@kysera/executor` Plugin interface:
 // Simplified plugin implementation
 {
   name: '@kysera/soft-delete',
-  version: '0.10.5', // injected from package.json at build time
+  version: '0.10.6', // injected from package.json at build time
 
   interceptQuery<QB>(qb: QB, context: QueryBuilderContext): QB {
     // Filter SELECT/UPDATE/DELETE when not explicitly including deleted

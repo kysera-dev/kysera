@@ -120,8 +120,8 @@ Point your project’s `.npmrc` at the [Omnitron registry](/docs/getting-started
 // app.ts — run with: deno run --allow-env --allow-net app.ts
 import { Kysely, PostgresDialect } from 'npm:kysely@^0.29.10'
 import pg from 'npm:pg@^8.23.1'
-import { createExecutor } from 'npm:@kysera/executor@0.10.5'
-import { getEnv } from 'npm:@kysera/core@0.10.5'
+import { createExecutor } from 'npm:@kysera/executor@0.10.6'
+import { getEnv } from 'npm:@kysera/core@0.10.6'
 
 interface Database {
   users: { id: number; email: string; name: string }

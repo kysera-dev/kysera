@@ -158,7 +158,12 @@ jobs:
           mysql --host=127.0.0.1 --port=3306 --user=root --password=test kysera_test < test/fixtures/database/mysql-init.sql
       - name: Multi-db suites (postgres + mysql, serialized)
         run: pnpm test:multi-db
-      - name: RLS integration suites (against job services)
+      - name: RLS integration suites (isolated databases on the job services)
+        env:
+          POSTGRES_DATABASE: kyserarls
+          POSTGRES_DB: kyserarls
+          MYSQL_DATABASE: kyserarls
+          MYSQL_DB: kyserarls
         run: pnpm --filter @kysera/rls test:all-dbs
       # Experimental until sp_getapplock parity is proven on the CI image —
       # results are reported but must not fail the job.

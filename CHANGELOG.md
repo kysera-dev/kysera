@@ -7,13 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
-## [0.10.5] - 2026-12-26
-
+- Restore the exact PostgreSQL search path after a scoped operation, including quoted schema names, the default "$user" placeholder and empty paths.
+- Isolate pooled PostgreSQL tests and run the previously omitted integration suites in the multi-database pipeline.
+- Verify all six required CI jobs against one run and attempt using the published Xec 0.13.10 release driver.
 - Preserve verified TLS and trusted public keys when the CLI opens a MySQL connection, including connection URL overrides. Reject insecure settings before creating a pool.
 - Exercise the same runtime contracts under Bun and Deno. Verify standalone documentation examples without ambient imports or placeholder database objects.
 - Use a trusted public key from the MySQL service in integration tests. Bound concurrent package downloads with the shared Xec setup action.
 
-The 0.10.4 candidate stopped in CI before publication. This release includes the changes below.
+The 0.10.4 and 0.10.5 candidates stopped in CI before publication. This release includes their fixes.
 
 - Preserve reserved characters in database names and credentials across connection URL round trips.
 

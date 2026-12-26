@@ -1,5 +1,9 @@
 -- PostgreSQL initialization script for tests
 
+-- The RLS integration tests exercise policies on public.posts. Give them
+-- a separate database and fail if a previous run already owns this name.
+CREATE DATABASE kyserarls OWNER test;
+
 -- Create test schema with proper permissions
 CREATE SCHEMA IF NOT EXISTS test_schema;
 GRANT ALL ON SCHEMA test_schema TO test;

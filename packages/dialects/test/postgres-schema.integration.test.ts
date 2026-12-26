@@ -12,20 +12,17 @@
  * - POSTGRES_DATABASE: PostgreSQL database (default: kysera_test)
  */
 
-import { resolveTestDatabases } from '../../testing/src/detection.js'
+import { detectTestDatabase } from '../../testing/src/detection.js'
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from 'vitest'
 import { Kysely, PostgresDialect, sql, type Generated } from 'kysely'
 import pg from 'pg'
-import {
-  PostgresAdapter,
-  createPostgresAdapter,
-  createDialectAdapter
-} from '../src/index.js'
+import { PostgresAdapter, createPostgresAdapter, createDialectAdapter } from '../src/index.js'
 
 const { Pool } = pg
 
 // Skip tests if PostgreSQL is not available
-const POSTGRES_AVAILABLE = (await resolveTestDatabases()).postgres.available
+const postgres = await detectTestDatabase('postgres')
+const POSTGRES_AVAILABLE = postgres.available
 
 interface TestDB {
   users: {
@@ -41,11 +38,11 @@ interface TestDB {
 }
 
 const getConnectionConfig = () => ({
-  host: process.env['POSTGRES_HOST'] ?? 'localhost',
-  port: parseInt(process.env['POSTGRES_PORT'] ?? '5432', 10),
+  host: postgres.host,
+  port: postgres.port,
   user: process.env['POSTGRES_USER'] ?? 'test',
   password: process.env['POSTGRES_PASSWORD'] ?? 'test',
-  database: process.env['POSTGRES_DATABASE'] ?? 'kysera_test'
+  database: process.env['POSTGRES_DATABASE'] ?? process.env['POSTGRES_DB'] ?? 'kysera_test'
 })
 
 describe.skipIf(!POSTGRES_AVAILABLE)('PostgresAdapter - Schema Integration', () => {
@@ -137,12 +134,16 @@ describe.skipIf(!POSTGRES_AVAILABLE)('PostgresAdapter - Schema Integration', () 
 
     it('should throw when dropping protected schemas', async () => {
       await expect(adapter.dropSchema(db, 'public')).rejects.toThrow('Cannot drop protected schema')
-      await expect(adapter.dropSchema(db, 'pg_catalog')).rejects.toThrow('Cannot drop protected schema')
+      await expect(adapter.dropSchema(db, 'pg_catalog')).rejects.toThrow(
+        'Cannot drop protected schema'
+      )
     })
 
     it('should validate schema name', async () => {
       await expect(adapter.createSchema(db, '')).rejects.toThrow('Invalid schema name')
-      await expect(adapter.createSchema(db, '; DROP TABLE users')).rejects.toThrow('Invalid schema name')
+      await expect(adapter.createSchema(db, '; DROP TABLE users')).rejects.toThrow(
+        'Invalid schema name'
+      )
     })
   })
 
@@ -152,8 +153,9 @@ describe.skipIf(!POSTGRES_AVAILABLE)('PostgresAdapter - Schema Integration', () 
       await adapter.createSchema(db, TEST_SCHEMA_1, { ifNotExists: true })
 
       // Create table in test schema
-      await db.withSchema(TEST_SCHEMA_1).schema
-        .createTable('users')
+      await db
+        .withSchema(TEST_SCHEMA_1)
+        .schema.createTable('users')
         .ifNotExists()
         .addColumn('id', 'serial', col => col.primaryKey())
         .addColumn('name', 'text', col => col.notNull())
@@ -161,7 +163,8 @@ describe.skipIf(!POSTGRES_AVAILABLE)('PostgresAdapter - Schema Integration', () 
         .execute()
 
       // Insert test data
-      await db.withSchema(TEST_SCHEMA_1)
+      await db
+        .withSchema(TEST_SCHEMA_1)
         .insertInto('users')
         .values({ name: 'Schema Test User', email: 'schema@test.com' })
         .onConflict(oc => oc.doNothing())
@@ -202,10 +205,7 @@ describe.skipIf(!POSTGRES_AVAILABLE)('PostgresAdapter - Schema Integration', () 
 
     it('should truncate table in specific schema', async () => {
       // Verify data exists
-      const before = await db.withSchema(TEST_SCHEMA_1)
-        .selectFrom('users')
-        .selectAll()
-        .execute()
+      const before = await db.withSchema(TEST_SCHEMA_1).selectFrom('users').selectAll().execute()
       expect(before.length).toBeGreaterThan(0)
 
       // Truncate
@@ -213,23 +213,22 @@ describe.skipIf(!POSTGRES_AVAILABLE)('PostgresAdapter - Schema Integration', () 
       expect(result).toBe(true)
 
       // Verify empty
-      const after = await db.withSchema(TEST_SCHEMA_1)
-        .selectFrom('users')
-        .selectAll()
-        .execute()
+      const after = await db.withSchema(TEST_SCHEMA_1).selectFrom('users').selectAll().execute()
       expect(after.length).toBe(0)
     })
 
     it('should truncate all tables in specific schema', async () => {
       // Create another table
-      await db.withSchema(TEST_SCHEMA_1).schema
-        .createTable('posts')
+      await db
+        .withSchema(TEST_SCHEMA_1)
+        .schema.createTable('posts')
         .ifNotExists()
         .addColumn('id', 'serial', col => col.primaryKey())
         .addColumn('title', 'text', col => col.notNull())
         .execute()
 
-      await db.withSchema(TEST_SCHEMA_1)
+      await db
+        .withSchema(TEST_SCHEMA_1)
         .insertInto('posts')
         .values({ title: 'Test Post' })
         .execute()
@@ -257,8 +256,9 @@ describe.skipIf(!POSTGRES_AVAILABLE)('PostgresAdapter - Schema Integration', () 
       expect(customAdapter.defaultSchema).toBe(TEST_SCHEMA_1)
 
       // Create table in test schema
-      await db.withSchema(TEST_SCHEMA_1).schema
-        .createTable('custom_test')
+      await db
+        .withSchema(TEST_SCHEMA_1)
+        .schema.createTable('custom_test')
         .ifNotExists()
         .addColumn('id', 'serial', col => col.primaryKey())
         .execute()
@@ -311,15 +311,17 @@ describe.skipIf(!POSTGRES_AVAILABLE)('PostgresAdapter - Schema Inspection Integr
     await adapter.createSchema(db, TEST_SCHEMA)
 
     // Create tables with indexes and foreign keys
-    await db.withSchema(TEST_SCHEMA).schema
-      .createTable('users')
+    await db
+      .withSchema(TEST_SCHEMA)
+      .schema.createTable('users')
       .addColumn('id', 'serial', col => col.primaryKey())
       .addColumn('email', 'text', col => col.notNull().unique())
       .addColumn('name', 'text', col => col.notNull())
       .execute()
 
-    await db.withSchema(TEST_SCHEMA).schema
-      .createTable('posts')
+    await db
+      .withSchema(TEST_SCHEMA)
+      .schema.createTable('posts')
       .addColumn('id', 'serial', col => col.primaryKey())
       .addColumn('user_id', 'integer', col => col.notNull().references(`${TEST_SCHEMA}.users.id`))
       .addColumn('title', 'text', col => col.notNull())
@@ -329,7 +331,8 @@ describe.skipIf(!POSTGRES_AVAILABLE)('PostgresAdapter - Schema Inspection Integr
     await sql.raw(`CREATE INDEX idx_posts_title ON ${TEST_SCHEMA}.posts (title)`).execute(db)
 
     // Insert test data
-    await db.withSchema(TEST_SCHEMA)
+    await db
+      .withSchema(TEST_SCHEMA)
       .insertInto('users')
       .values({ name: 'Test User', email: 'test@example.com' })
       .execute()
@@ -410,8 +413,9 @@ describe.skipIf(!POSTGRES_AVAILABLE)('PostgresAdapter - Search Path Integration'
     await adapter.createSchema(db, TEST_SCHEMA)
 
     // Create table in test schema
-    await db.withSchema(TEST_SCHEMA).schema
-      .createTable('users')
+    await db
+      .withSchema(TEST_SCHEMA)
+      .schema.createTable('users')
       .addColumn('id', 'serial', col => col.primaryKey())
       .addColumn('name', 'text', col => col.notNull())
       .addColumn('email', 'text', col => col.notNull())
@@ -431,6 +435,29 @@ describe.skipIf(!POSTGRES_AVAILABLE)('PostgresAdapter - Search Path Integration'
       expect(path.length).toBeGreaterThan(0)
     })
   })
+
+  it.each(['', '"$user", public', '"quoted, name", public'])(
+    'restores the exact previous search_path %j on failure',
+    async original => {
+      await db.connection().execute(async conn => {
+        const show = async () =>
+          (await sql<{ search_path: string }>`SHOW search_path`.execute(conn)).rows[0]!.search_path
+        const before = await show()
+        try {
+          await sql`SELECT set_config('search_path', ${original}, false)`.execute(conn)
+          await expect(
+            adapter.withSearchPath(conn, [TEST_SCHEMA], async () => {
+              expect(await adapter.getSearchPath(conn)).toEqual([TEST_SCHEMA])
+              throw new Error('example failed')
+            })
+          ).rejects.toThrow('example failed')
+          expect(await show()).toBe(original)
+        } finally {
+          await sql`SELECT set_config('search_path', ${before}, false)`.execute(conn)
+        }
+      })
+    }
+  )
 
   describe('setSearchPath', () => {
     it('should set the search path', async () => {
@@ -509,20 +536,23 @@ describe.skipIf(!POSTGRES_AVAILABLE)('PostgresAdapter - Schema Cloning Integrati
     // Create source schema with tables and data
     await adapter.createSchema(db, SOURCE_SCHEMA)
 
-    await db.withSchema(SOURCE_SCHEMA).schema
-      .createTable('users')
+    await db
+      .withSchema(SOURCE_SCHEMA)
+      .schema.createTable('users')
       .addColumn('id', 'serial', col => col.primaryKey())
       .addColumn('name', 'text', col => col.notNull())
       .addColumn('email', 'text', col => col.notNull().unique())
       .execute()
 
-    await db.withSchema(SOURCE_SCHEMA).schema
-      .createTable('posts')
+    await db
+      .withSchema(SOURCE_SCHEMA)
+      .schema.createTable('posts')
       .addColumn('id', 'serial', col => col.primaryKey())
       .addColumn('title', 'text', col => col.notNull())
       .execute()
 
-    await db.withSchema(SOURCE_SCHEMA)
+    await db
+      .withSchema(SOURCE_SCHEMA)
       .insertInto('users')
       .values([
         { name: 'Alice', email: 'alice@test.com' },
@@ -609,8 +639,9 @@ describe.skipIf(!POSTGRES_AVAILABLE)('PostgresAdapter - Schema Cloning Integrati
       await adapter.cloneSchema(db, SOURCE_SCHEMA, TARGET_SCHEMA)
 
       // Add extra table to target
-      await db.withSchema(TARGET_SCHEMA).schema
-        .createTable('extra_table')
+      await db
+        .withSchema(TARGET_SCHEMA)
+        .schema.createTable('extra_table')
         .addColumn('id', 'serial', col => col.primaryKey())
         .execute()
 
@@ -687,9 +718,9 @@ describe('PostgresAdapter - Schema Unit Tests', () => {
         })
       }
 
-      await expect(
-        adapter.getTables(mockDb as any, { schema: '' })
-      ).rejects.toThrow('Invalid schema name')
+      await expect(adapter.getTables(mockDb as any, { schema: '' })).rejects.toThrow(
+        'Invalid schema name'
+      )
     })
   })
 })

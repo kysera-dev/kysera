@@ -22,7 +22,7 @@
     "test:watch": "vitest watch",
     "test:types": "vitest run --typecheck.only --typecheck.ignoreSourceErrors",
     "test:coverage": "vitest run --coverage",
-    "test:multi-db": "vitest run test/multi-db.test.ts",
+    "test:multi-db": "vitest run --no-file-parallelism test/multi-db.test.ts test/operators.integration.test.ts test/atomic-status-transition.concurrency.test.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint ."
   },

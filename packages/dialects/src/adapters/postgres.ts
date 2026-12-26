@@ -575,7 +575,8 @@ export class PostgresAdapter implements DialectAdapter {
    */
   async setSearchPath(db: Kysely<any>, schemas: string[]): Promise<void> {
     for (const schema of schemas) {
-      assertValidIdentifier(schema, 'schema name')
+      // PostgreSQL returns the literal "$user" in the default search path.
+      if (schema !== '$user') assertValidIdentifier(schema, 'schema name')
     }
 
     const escapedSchemas = schemas.map(s => this.escapeIdentifier(s)).join(', ')
@@ -591,25 +592,29 @@ export class PostgresAdapter implements DialectAdapter {
    * @returns The result of the function
    *
    * @example
-   * const result = await adapter.withSearchPath(db, ['tenant_123'], async () => {
-   *   // All queries in here will use tenant_123 schema by default
-   *   return await db.selectFrom('users').selectAll().execute()
-   * })
+   * // Use the same physical connection for the setting and all queries.
+   * const result = await db.connection().execute(conn =>
+   *   adapter.withSearchPath(conn, ['tenant_123'], () =>
+   *     conn.selectFrom('users').selectAll().execute()
+   *   )
+   * )
    */
   async withSearchPath<T>(
     db: Kysely<any>,
     schemas: string[],
     fn: () => Promise<T>
   ): Promise<T> {
-    const originalPath = await this.getSearchPath(db)
+    // SHOW preserves placeholders, quoted commas and an explicitly empty path.
+    // Never mutate a session whose previous value cannot be recovered.
+    const result = await sql<{ search_path: string }>`SHOW search_path`.execute(db)
+    const original = result.rows?.[0]?.search_path
+    if (typeof original !== 'string') throw new Error('Cannot read the current search_path')
 
+    await this.setSearchPath(db, schemas)
     try {
-      await this.setSearchPath(db, schemas)
       return await fn()
     } finally {
-      if (originalPath.length > 0) {
-        await this.setSearchPath(db, originalPath)
-      }
+      await sql`SELECT set_config('search_path', ${original}, false)`.execute(db)
     }
   }
 

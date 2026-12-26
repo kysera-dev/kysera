@@ -7,7 +7,7 @@
  * Run with: pnpm test:docker or docker-compose -f docker-compose.test.yml up -d
  */
 
-import { resolveTestDatabases } from '../../testing/src/detection.js'
+import { detectTestDatabase } from '../../testing/src/detection.js'
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from 'vitest'
 import { Kysely, PostgresDialect, sql } from 'kysely'
 import type { Generated } from 'kysely'
@@ -23,7 +23,8 @@ import {
 const { Pool } = pg
 
 // Skip tests if PostgreSQL is not available
-const POSTGRES_AVAILABLE = (await resolveTestDatabases()).postgres.available
+const postgres = await detectTestDatabase('postgres')
+const POSTGRES_AVAILABLE = postgres.available
 
 interface TestDB {
   users: {
@@ -42,11 +43,11 @@ interface TestDB {
 }
 
 const getConnectionConfig = () => ({
-  host: process.env['POSTGRES_HOST'] ?? 'localhost',
-  port: parseInt(process.env['POSTGRES_PORT'] ?? '5432', 10),
+  host: postgres.host,
+  port: postgres.port,
   user: process.env['POSTGRES_USER'] ?? 'test',
   password: process.env['POSTGRES_PASSWORD'] ?? 'test',
-  database: process.env['POSTGRES_DATABASE'] ?? 'kysera_test'
+  database: process.env['POSTGRES_DATABASE'] ?? process.env['POSTGRES_DB'] ?? 'kysera_test'
 })
 
 /**

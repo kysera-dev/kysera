@@ -823,7 +823,7 @@ const path = await adapter.getSearchPath(db)
 
 #### `setSearchPath(db, schemas)` {#setsearchpathdb-schemas}
 
-Sets the search_path for the current session.
+Sets the search path for the current session. The exact PostgreSQL placeholder `$user` is supported alongside simple schema names.
 
 ```typescript
 await adapter.setSearchPath(db, ['tenant_123', 'public'])
@@ -831,14 +831,14 @@ await adapter.setSearchPath(db, ['tenant_123', 'public'])
 
 #### `withSearchPath(db, schemas, fn)` {#withsearchpathdb-schemas-fn}
 
-Executes a function with a temporary search_path, then restores the original.
+Executes a function with a temporary search path and restores the exact previous setting, including an empty path. When using a pool, acquire one connection for the entire operation. Use this connection for every query in the callback.
 
 ```typescript
-const result = await adapter.withSearchPath(db, ['tenant_123'], async () => {
-  // All queries here use tenant_123 schema by default
-  return await db.selectFrom('users').selectAll().execute()
-})
-// Search path is automatically restored after execution
+const result = await db.connection().execute(conn =>
+  adapter.withSearchPath(conn, ['tenant_123'], () =>
+    conn.selectFrom('users').selectAll().execute()
+  )
+)
 ```
 
 ### Schema Cloning Methods {#schema-cloning-methods}
@@ -1076,9 +1076,11 @@ async function deleteTenant(db: Kysely<any>, tenantId: string) {
 async function getTenantUsers(db: Kysely<any>, tenantId: string) {
   const schema = getTenantSchemaName(tenantId)
 
-  return adapter.withSearchPath(db, [schema], async () => {
-    return db.selectFrom('users').selectAll().execute()
-  })
+  return db.connection().execute(conn =>
+    adapter.withSearchPath(conn, [schema], () =>
+      conn.selectFrom('users').selectAll().execute()
+    )
+  )
 }
 ```
 
@@ -1279,15 +1281,11 @@ async function monitorDatabase(db: Kysely<any>) {
 5. **Use withSearchPath for tenant context:**
 
    ```typescript
-   // ✅ Good - automatic cleanup
-   await adapter.withSearchPath(db, [tenantSchema], async () => {
-     // Queries here
-   })
-
-   // ❌ Avoid - manual search path management
-   await adapter.setSearchPath(db, [tenantSchema])
-   // ... queries ...
-   await adapter.setSearchPath(db, originalPath)  // Easy to forget!
+   await db.connection().execute(conn =>
+     adapter.withSearchPath(conn, [tenantSchema], () =>
+       conn.selectFrom('users').selectAll().execute()
+     )
+   )
    ```
 
 6. **Exclude migrations from truncation:**

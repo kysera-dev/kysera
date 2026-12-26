@@ -37,6 +37,8 @@ const consumerTypes = `
 export const verifyCliArchive: NonNullable<PrepareReleaseOptions['verifyArtifact']> = async ({
   workspace,
   artifact,
+  manifest,
+  files,
   run,
   signal
 }) => {
@@ -61,29 +63,25 @@ export const verifyCliArchive: NonNullable<PrepareReleaseOptions['verifyArtifact
     const file = join(consumer, 'candidate.tgz')
     await copyFile(artifact.file, file)
     await verifyReleaseArtifact({ ...artifact, file })
-    const entries = (await invoke('tar', ['-tzf', './candidate.tgz'])).split(/\r?\n/)
+    // Xec has validated the manifest and package-relative paths. Only the
+    // verbose listing supplies member types. Refuse links before extraction.
     assert.ok(
-      entries.every(
-        name =>
-          name.startsWith('package/') &&
-          !name.includes('\\') &&
-          !name.split('/').includes('..') &&
-          !name.startsWith('package/node_modules/')
+      [...files].every(
+        name => !name.split('/').some(part => !part || part === '.' || part === 'node_modules')
       ),
       'Invalid package path'
     )
     const listing = (await invoke('tar', ['-tvzf', './candidate.tgz'])).split(/\r?\n/)
     assert.ok(
-      listing.length === entries.length && listing.every(line => /^[-d]/.test(line)),
+      listing.filter(line => line.startsWith('-')).length === files.size &&
+        listing.every(line => /^[-d]/.test(line) && !line.includes(' package/node_modules/')),
       'Invalid archive entry type'
     )
-    const completions = entries
-      .filter(path => path.startsWith('package/scripts/') && !path.endsWith('/'))
-      .sort()
+    const completions = [...files].filter(path => path.startsWith('scripts/')).sort()
     assert.deepEqual(
       completions,
       ['README.md', 'kysera.bash', 'kysera.fish', 'kysera.zsh'].map(
-        file => 'package/scripts/completions/' + file
+        file => 'scripts/completions/' + file
       ),
       'Unexpected CLI completion files'
     )
@@ -92,22 +90,25 @@ export const verifyCliArchive: NonNullable<PrepareReleaseOptions['verifyArtifact
     const cli = join(scope, 'cli')
     await mkdir(scope, { recursive: true })
     await rename(join(consumer, 'package'), cli)
-    const manifest = JSON.parse(await readFile(join(cli, 'package.json'), 'utf8')) as {
-      name: string
-      version: string
-      bin: { kysera: string }
-    }
-    assert.equal(manifest.name, artifact.name)
-    assert.equal(manifest.version, artifact.version)
-    const bin = resolve(cli, manifest.bin.kysera)
+    assert.deepEqual(JSON.parse(await readFile(join(cli, 'package.json'), 'utf8')), manifest)
+    assert.equal(manifest['name'], artifact.name)
+    assert.equal(manifest['version'], artifact.version)
+    const commands = manifest['bin']
+    assert.ok(
+      commands &&
+        typeof commands === 'object' &&
+        'kysera' in commands &&
+        typeof commands.kysera === 'string',
+      'Invalid CLI executable'
+    )
+    const bin = resolve(cli, commands.kysera)
     assert.ok(
       bin.startsWith(cli + sep) &&
-        entries.includes(
-          'package/' +
-            bin
-              .slice(cli.length + 1)
-              .split(sep)
-              .join('/')
+        files.has(
+          bin
+            .slice(cli.length + 1)
+            .split(sep)
+            .join('/')
         ),
       'Invalid CLI executable'
     )

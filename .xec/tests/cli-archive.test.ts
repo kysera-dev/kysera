@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
-import { artifactIntegrity, releaseCommand, type ReleaseCommand } from '@xec-sh/ops/release'
+import {
+  artifactIntegrity,
+  inspectPackedPackage,
+  releaseCommand,
+  type ReleaseCommand
+} from '@xec-sh/ops/release'
 import { verifyCliArchive } from '../lib/cli-archive.ts'
 
 const workspace = resolve(import.meta.dirname, '../..')
@@ -14,11 +19,9 @@ test('CLI acceptance ignores other packages and rejects cancellation before invo
   const run: ReleaseCommand = () => {
     throw new Error('Unexpected command')
   }
-  await verifyCliArchive({ workspace, artifact: { ...artifact, name: '@kysera/core' }, run })
-  await assert.rejects(
-    verifyCliArchive({ workspace, artifact, run, signal: AbortSignal.abort() }),
-    /abort/i
-  )
+  const context = { workspace, artifact, manifest: identity, files: new Set<string>(), run }
+  await verifyCliArchive({ ...context, artifact: { ...artifact, name: '@kysera/core' } })
+  await assert.rejects(verifyCliArchive({ ...context, signal: AbortSignal.abort() }), /abort/i)
 })
 
 test('Xec checks the packed executable, import listeners and declarations in an isolated consumer', async () => {
@@ -29,24 +32,30 @@ test('Xec checks the packed executable, import listeners and declarations in an 
   const run: ReleaseCommand = async (cwd, command, args, options) => {
     consumer = cwd
     assert.notEqual(cwd, workspace)
+    if (command === 'tar')
+      assert.ok(
+        args[0] === '-tvzf' || args[0] === '-xzf',
+        'Do not repeat the Xec archive inspection'
+      )
     assert.equal(options?.envMode, 'replace')
     assert.equal(options?.env?.['HOME'], cwd)
     assert.equal(options?.env?.['NPM_TOKEN'], undefined)
     return await releaseCommand(cwd, command, args, options)
   }
-  async function verify(bin = './cli.js'): Promise<void> {
+  async function verify(bin = './cli.js', command = 'kysera'): Promise<void> {
     await writeFile(
       join(pkg, 'package.json'),
       JSON.stringify({
         ...identity,
         type: 'module',
-        bin: { kysera: bin },
+        bin: { [command]: bin },
         exports: { '.': { types: './api.d.ts', import: './api.js' } }
       })
     )
     await releaseCommand(root, 'tar', ['-czf', 'pkg.tgz', 'package'])
     const artifact = { ...identity, file, integrity: artifactIntegrity(await readFile(file)) }
-    await verifyCliArchive({ workspace, artifact, run })
+    const inspected = await inspectPackedPackage(workspace, file, artifact)
+    await verifyCliArchive({ workspace, artifact, run, ...inspected })
   }
   try {
     const completions = join(pkg, 'scripts/completions')
@@ -74,11 +83,22 @@ test('Xec checks the packed executable, import listeners and declarations in an 
     await rm(fish)
     await assert.rejects(verify(), /Unexpected CLI completion files/)
     await writeFile(fish, '# Kysera CLI completions')
-    await assert.rejects(verify('../other.js'), /Invalid CLI executable/)
+    await assert.rejects(verify('../other.js'), /no exported entry/)
+    await assert.rejects(verify('./cli.js', 'other'), /Invalid CLI executable/)
+    const link = join(pkg, 'alias')
+    await symlink('cli.js', link)
+    await assert.rejects(verify(), /Invalid archive entry type/)
+    await rm(link)
+    const injected = join(pkg, 'node_modules')
+    await mkdir(injected)
+    await writeFile(join(injected, 'unreviewed.js'), 'export {}')
+    await assert.rejects(verify(), /Invalid package path/)
+    await rm(injected, { recursive: true })
     await assert.rejects(
       verifyCliArchive({
         workspace,
         run,
+        ...(await inspectPackedPackage(workspace, file, identity)),
         artifact: { ...identity, file, integrity: 'bad-digest' }
       }),
       /archive changed/

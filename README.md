@@ -68,7 +68,7 @@ The 13 libraries expect Kysely as a peer dependency. The CLI installs its own Ky
 
 ## Registry and installation
 
-Install Kysera 0.10.5 from [registry.omnitron.dev](https://registry.omnitron.dev/).
+Install Kysera 0.10.6 from [registry.omnitron.dev](https://registry.omnitron.dev/).
 This registry serves `@kysera/*`, `@xec-sh/*` and `@omnitron-dev/*` directly
 and proxies other public dependencies from npm. Reading packages requires no
 account or token. Only the release publisher can upload packages.
@@ -132,7 +132,7 @@ Use Node.js 22.18.0 or later for the CLI. Configure the [registry](#registry-and
 ```bash
 npm install kysely@^0.29.10 pg@^8.23.1 zod@^4.6.7
 npm install -D @types/pg@^8.23.1
-npm install --save-exact @kysera/executor@0.10.5 @kysera/repository@0.10.5 @kysera/soft-delete@0.10.5
+npm install --save-exact @kysera/executor@0.10.6 @kysera/repository@0.10.6 @kysera/soft-delete@0.10.6
 ```
 
 ```typescript
@@ -170,7 +170,7 @@ try {
 To try the CLI without running a PostgreSQL server, create a separate SQLite starter.
 
 ```bash
-npm install --save-dev --save-exact @kysera/cli@0.10.5
+npm install --save-dev --save-exact @kysera/cli@0.10.6
 npm exec -- kysera init my-app --database sqlite --package-manager npm --no-git
 cd my-app
 npm exec -- kysera doctor
