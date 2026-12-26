@@ -10,12 +10,22 @@ Get up and running with Kysera in 5 minutes.
 
 ## Installation
 
-
 ### Prerequisites
 
 - **Runtime**: Node.js >=22.0.0, Bun >=1.0.0, or Deno (experimental)
 - **TypeScript**: ^6.0.3 (recommended)
 - **Module System**: ESM-only (no CommonJS)
+
+The packages use the Omnitron registry. Configure the scope in your project's `.npmrc` and sign in with a read-only account. Keep credentials in your user-level configuration.
+
+```ini
+@kysera:registry=https://registry.omnitron.dev/
+```
+
+```bash
+npm login --auth-type=legacy --registry=https://registry.omnitron.dev/
+npm whoami --registry=https://registry.omnitron.dev/
+```
 
 ### Step 1: Install Core Dependencies
 
@@ -35,9 +45,7 @@ npm install -D @types/pg@^8.23.1
 ### Step 2: Install Kysera Foundation
 
 ```bash
-# Install in order - executor first (foundation layer)
-npm install @kysera/core           # Errors, pagination, types, logger (~8KB)
-npm install @kysera/executor       # Unified Execution Layer - plugin foundation (~9KB)
+npm install @kysera/core @kysera/executor
 ```
 
 ### Step 3: Choose Your Pattern (or use both)
@@ -75,13 +83,18 @@ npm install @kysera/rls            # Row-level security plugin (~53KB)
 ```bash
 npm install @kysera/infra          # Health checks, retry, circuit breaker (~12KB)
 npm install @kysera/debug          # Query logging and profiling (~5KB)
-npm install @kysera/testing        # Test utilities (~6KB) - dev dependency
-npm install @kysera/migrations     # Migration system (~14KB)
+npm install @kysera/dialects       # Adapter and introspection helpers
+npm install -D @kysera/testing     # Test utilities
+npm install @kysera/migrations zod@^4.3.6  # Zod is a required peer for migrations
 ```
 
 ## Quick Start
 
+The examples use PostgreSQL, `@kysera/soft-delete` and `@kysera/timestamps`. The repository example also uses Zod. Set `DATABASE_URL` to your database connection string.
+
 ### 1. Define Your Database Schema
+
+These interfaces describe existing tables. Create them first with generated primary keys, a unique constraint on `users.email`, a foreign key from `posts.user_id` to `users.id`, timestamp defaults for `created_at` and `updated_at`, and nullable `deleted_at` columns.
 
 ```typescript
 import type { Generated } from 'kysely'
@@ -92,6 +105,8 @@ interface Database {
     email: string
     name: string
     created_at: Generated<Date>
+    updated_at: Generated<Date>
+    deleted_at: Date | null
   }
   posts: {
     id: Generated<number>
@@ -99,6 +114,8 @@ interface Database {
     title: string
     content: string
     created_at: Generated<Date>
+    updated_at: Generated<Date>
+    deleted_at: Date | null
   }
 }
 ```
@@ -109,17 +126,8 @@ interface Database {
 import { Kysely, PostgresDialect } from 'kysely'
 import { Pool } from 'pg'
 
-const db = new Kysely<Database>({
-  dialect: new PostgresDialect({
-    pool: new Pool({
-      host: 'localhost',
-      database: 'myapp',
-      user: 'postgres',
-      password: 'postgres',
-      max: 10
-    })
-  })
-})
+const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 10 })
+const db = new Kysely<Database>({ dialect: new PostgresDialect({ pool }) })
 ```
 
 ### 3. Create Executor with Plugins
@@ -132,30 +140,33 @@ import { timestampsPlugin } from '@kysera/timestamps'
 // Create executor with plugins (foundation layer)
 const executor = await createExecutor(db, [
   softDeletePlugin({ deletedAtColumn: 'deleted_at' }),
-  timestampsPlugin({ createdAtColumn: 'created_at', updatedAtColumn: 'updated_at' })
+  timestampsPlugin({ setUpdatedAtOnInsert: true, getTimestamp: () => new Date() })
 ])
-
-// Plugins now apply to ALL queries through this executor
 ```
+
+Soft delete filters eligible `selectFrom`, `updateTable` and `deleteFrom` calls through the executor. The timestamps plugin extends repository writes. Direct DAL inserts below rely on database defaults.
 
 ### 4. Option A: Repository Pattern
 
-{/* doc-snippet: skip */}
 ```typescript
 import { createORM, createRepositoryFactory, zodAdapter } from '@kysera/repository'
+import type { SoftDeleteRepository } from '@kysera/soft-delete'
+import type { Selectable } from 'kysely'
 import { z } from 'zod'
 
 // Define validation schemas
 const userSchema = z.object({
-  email: z.string().email(),
-  name: z.string().min(1)
+  email: z.email(),
+  name: z.string().min(1),
+  created_at: z.date().optional(),
+  updated_at: z.date().optional()
 })
 
 // Create ORM (plugin container, not traditional ORM)
-const orm = await createORM(executor, [])
+const orm = await createORM<Database>(executor)
 
 // Create repository
-const userRepo = orm.createRepository(exec => {
+const baseUsers = orm.createRepository(exec => {
   const factory = createRepositoryFactory(exec)
   return factory.create({
     tableName: 'users' as const,
@@ -166,28 +177,35 @@ const userRepo = orm.createRepository(exec => {
     }
   })
 })
+
+// The registered plugin extends this repository at runtime.
+const userRepo = baseUsers as SoftDeleteRepository<Selectable<Database['users']>, typeof baseUsers>
 ```
 
 ### 4. Option B: Functional DAL Pattern
 
-{/* doc-snippet: skip */}
 ```typescript
-import { createQuery, createContext } from '@kysera/dal'
+import { createQuery, createContext, type DbContext } from '@kysera/dal'
 
 // Define queries with type inference
 const getUser = createQuery((ctx: DbContext<Database>, id: number) =>
   ctx.db.selectFrom('users').where('id', '=', id).selectAll().executeTakeFirst()
 )
 
-const listUsers = createQuery((ctx: DbContext<Database>, limit = 10) =>
-  ctx.db.selectFrom('users').selectAll().limit(limit).execute()
+const listUsers = createQuery((ctx: DbContext<Database>, limit: number = 10) =>
+  ctx.db.selectFrom('users').selectAll().orderBy('id').limit(limit).execute()
 )
 
 const createUser = createQuery((ctx: DbContext<Database>, data: { email: string; name: string }) =>
   ctx.db.insertInto('users').values(data).returningAll().executeTakeFirstOrThrow()
 )
 
-// Create context with executor (plugins apply automatically)
+const createPost = createQuery((
+  ctx: DbContext<Database>,
+  data: { user_id: number; title: string; content: string }
+) => ctx.db.insertInto('posts').values(data).returningAll().executeTakeFirstOrThrow())
+
+// Share the executor's query interceptors.
 const ctx = createContext(executor)
 ```
 
@@ -216,7 +234,7 @@ const users = await userRepo.findAll()
 
 // Paginated listing — compose paginate() from @kysera/core with any query
 import { paginate } from '@kysera/core'
-const page = await paginate(db.selectFrom('users').selectAll(), {
+const page = await paginate(executor.selectFrom('users').selectAll().orderBy('id'), {
   page: 1,
   limit: 10
 })
@@ -235,15 +253,15 @@ await userRepo.restore(user.id)
 #### Using Functional DAL Pattern
 
 ```typescript
-// All queries automatically filtered by plugins
+// Use a different address if you ran the repository example too.
 const user = await createUser(ctx, {
-  email: 'john@example.com',
+  email: 'john.dal@example.com',
   name: 'John Doe'
 })
-// Timestamps added automatically by timestampsPlugin
+// PostgreSQL supplies the timestamp defaults.
 
 const foundUser = await getUser(ctx, user.id)
-// Returns null if soft-deleted
+// executeTakeFirst() returns undefined if the row is missing or soft-deleted.
 
 const users = await listUsers(ctx, 20)
 // Automatically excludes soft-deleted records
@@ -253,28 +271,18 @@ const users = await listUsers(ctx, 20)
 
 ### Repository Pattern with Transactions
 
+Use the callback's transaction for every operation. Calling `orm.createRepository()` on the outer ORM inside a callback would still bind it to the outer executor.
+
 ```typescript
-// Transactions with plugins preserved
-await orm.transaction(async (txCtx) => {
-  // Create repositories with transaction context
-  const txUserRepo = orm.createRepository(createUserRepository)
-  const txPostRepo = orm.createRepository(createPostRepository)
-
-  // All operations are atomic, plugins still apply
-  const user = await txUserRepo.create({
-    email: 'jane@example.com',
-    name: 'Jane Doe'
-  })
-  // Timestamps added automatically in transaction
-
-  await txPostRepo.create({
+await executor.transaction().execute(async trx => {
+  const txUsers = userRepo.withTransaction(trx)
+  const user = await txUsers.create({ email: 'jane@example.com', name: 'Jane Doe' })
+  await trx.insertInto('posts').values({
     user_id: user.id,
     title: 'First Post',
     content: 'Hello World!'
-  })
-  // Timestamps added automatically
-
-  // If error occurs, both operations roll back
+  }).execute()
+  // An exception rolls back both writes.
 })
 ```
 
@@ -287,7 +295,7 @@ import { withTransaction } from '@kysera/dal'
 await withTransaction(executor, async (txCtx) => {
   // All queries use the same transaction
   const user = await createUser(txCtx, {
-    email: 'jane@example.com',
+    email: 'jane.dal@example.com',
     name: 'Jane Doe'
   })
 
@@ -297,20 +305,20 @@ await withTransaction(executor, async (txCtx) => {
     content: 'Hello World!'
   })
 
-  // Plugins (soft-delete, timestamps) still work in transaction
   // If error occurs, both operations roll back
 })
 ```
 
 ## Combining Multiple Plugins
 
-Plugins work with both Repository and DAL patterns through the Unified Execution Layer:
+The executor shares query interceptors with both patterns. Repository extensions run when you create repositories through the ORM. Before enabling audit, [create the audit table](/docs/plugins/audit).
 
-{/* doc-snippet: skip */}
 ```typescript
 import { createExecutor } from '@kysera/executor'
 import { softDeletePlugin } from '@kysera/soft-delete'
 import { auditPlugin } from '@kysera/audit'
+import { createORM } from '@kysera/repository'
+import { createContext } from '@kysera/dal'
 import { timestampsPlugin } from '@kysera/timestamps'
 
 // Create executor with multiple plugins
@@ -321,23 +329,21 @@ const executor = await createExecutor(db, [
     updatedAtColumn: 'updated_at'
   }),
   auditPlugin({
-    getUserId: () => currentUser?.id || null,
+    getUserId: () => currentUser ? String(currentUser.id) : null,
     captureOldValues: true,
     captureNewValues: true
   })
 ])
 
 // Now use with Repository pattern
-const orm = await createORM(executor, [])
+const orm = await createORM<Database>(executor)
 const userRepo = orm.createRepository(createUserRepository)
 
 // OR use with DAL pattern
 const ctx = createContext(executor)
 
-// ALL queries through executor get:
-// - Automatic timestamps (created_at, updated_at)
-// - Soft delete filtering (deleted_at)
-// - Audit logging on mutations
+// Both paths filter soft-deleted rows.
+// Only the repository applies timestamp and audit extensions.
 ```
 
 ### Plugin-Specific Methods
@@ -357,7 +363,7 @@ const entry = await userRepo.getAuditLog(auditId)
 await userRepo.restoreFromAudit(auditId) // Restore old values
 
 // Query filtering (works in both Repository and DAL)
-const users = await getUsers(ctx)        // Automatically excludes soft-deleted
+const users = await listUsers(ctx)        // Automatically excludes soft-deleted
 ```
 
 ## Health Checks
@@ -365,9 +371,7 @@ const users = await getUsers(ctx)        // Automatically excludes soft-deleted
 ```typescript
 import { checkDatabaseHealth, createMetricsPool } from '@kysera/infra'
 
-const pool = new Pool({
-  /* config */
-})
+// Monitor the same pool that the Kysely dialect uses.
 const metricsPool = createMetricsPool(pool)
 
 const health = await checkDatabaseHealth(db, metricsPool)
@@ -418,45 +422,39 @@ try {
 import { paginate, paginateCursor } from '@kysera/core'
 
 // Offset-based pagination
-const page1 = await paginate(db.selectFrom('users').selectAll(), { page: 1, limit: 20 })
+const page1 = await paginate(executor.selectFrom('users').selectAll().orderBy('id'), { page: 1, limit: 20 })
 
 // Cursor-based pagination (more efficient for large datasets)
-const result = await paginateCursor(db.selectFrom('users').selectAll(), {
-  orderBy: [{ column: 'created_at', direction: 'desc' }],
-  limit: 20
-})
-
-// Get next page using cursor
-const nextPage = await paginateCursor(db.selectFrom('users').selectAll(), {
-  orderBy: [{ column: 'created_at', direction: 'desc' }],
-  limit: 20,
-  cursor: result.pagination.nextCursor
-})
+const activeUsers = executor.selectFrom('users').selectAll()
+const orderBy = [
+  { column: 'created_at' as const, direction: 'desc' as const },
+  { column: 'id' as const, direction: 'desc' as const }
+]
+const result = await paginateCursor(activeUsers, { orderBy, limit: 20 })
+if (result.pagination.nextCursor) {
+  const nextPage = await paginateCursor(activeUsers, {
+    orderBy,
+    limit: 20,
+    cursor: result.pagination.nextCursor
+  })
+  console.log(nextPage.data)
+}
 ```
 
 ## CQRS-lite Pattern (Repository + DAL)
 
-Combine both patterns for commands and queries:
+Reuse the executor and repository from the preceding PostgreSQL example. Apply the joined table's soft-delete condition in the join so users with no visible posts remain in the result.
 
-{/* doc-snippet: skip */}
 ```typescript
-import { createORM } from '@kysera/repository'
-import { createQuery, createContext } from '@kysera/dal'
-
-// Create executor with plugins
-const executor = await createExecutor(db, [
-  softDeletePlugin(),
-  timestampsPlugin()
-])
-
-// Create ORM for writes
-const orm = await createORM(executor, [])
+import { createQuery, createContext, type DbContext } from '@kysera/dal'
 
 // Define complex read queries with DAL
 const getDashboardStats = createQuery((ctx: DbContext<Database>, userId: number) =>
   ctx.db
     .selectFrom('users')
-    .leftJoin('posts', 'users.id', 'posts.user_id')
+    .leftJoin('posts', join =>
+      join.onRef('users.id', '=', 'posts.user_id').on('posts.deleted_at', 'is', null)
+    )
     .select(({ fn }) => [
       'users.id',
       'users.name',
@@ -467,16 +465,11 @@ const getDashboardStats = createQuery((ctx: DbContext<Database>, userId: number)
     .executeTakeFirst()
 )
 
-// Use in transaction - both patterns work together
-await orm.transaction(async (txCtx) => {
-  // Repository for writes
-  const userRepo = orm.createRepository(createUserRepository)
-  const user = await userRepo.create({ email: 'test@example.com', name: 'Test' })
-
-  // DAL for complex reads (same transaction context)
-  const stats = await getDashboardStats(txCtx, user.id)
-
-  // Both share the same plugins and transaction
+// Both the write and the read use the same transaction.
+await executor.transaction().execute(async trx => {
+  const user = await userRepo.withTransaction(trx).create({ email: 'test@example.com', name: 'Test' })
+  const stats = await getDashboardStats(createContext(trx), user.id)
+  console.log(stats)
 })
 ```
 
@@ -488,4 +481,5 @@ await orm.transaction(async (txCtx) => {
 - [Functional DAL](/docs/api/dal) - Type-safe functional queries
 - [Plugins](/docs/plugins/overview) - Explore available plugins
 - [Best Practices](/docs/guides/best-practices) - Production-ready patterns
-- [API Reference](/docs/api/core) - Detailed API documentation
+- [API Reference](/docs/api/overview) - Browse all packages
+- [CLI](/docs/cli/overview) - Initialize a project and run migrations

@@ -24,7 +24,7 @@ RLS controls access to individual rows in database tables based on user context.
 - **Type-Safe Context** - Full TypeScript inference with reduced `any` usage through type utilities
 - **Multi-Tenant Isolation** - Built-in patterns for SaaS tenant separation
 - **Plugin Architecture** - Works with both Repository and DAL patterns via @kysera/executor's Unified Execution Layer
-- **Zero Runtime Overhead** - Policies compiled at initialization
+- **Policy compilation** - Compiles policies at initialization and evaluates them in the active request context
 - **AsyncLocalStorage Context** - Request-scoped context without prop drilling
 - **Optional Dependency** - Listed in peerDependencies with `optional: true` for @kysera/repository
 
@@ -33,21 +33,18 @@ RLS controls access to individual rows in database tables based on user context.
 ## Installation
 
 ```bash
-npm install @kysera/rls kysely
+npm install @kysera/rls @kysera/executor @kysera/repository kysely@^0.29.10
 # or
-pnpm add @kysera/rls kysely
+pnpm add @kysera/rls @kysera/executor @kysera/repository kysely@^0.29.10
 # or
-yarn add @kysera/rls kysely
+yarn add @kysera/rls @kysera/executor @kysera/repository kysely@^0.29.10
 ```
 
 **Dependencies:**
 
 - `kysely` >= 0.29.0 (peer dependency)
-- `@kysera/core` >= 0.7.0 - Core utilities (auto-installed)
-- `@kysera/executor` >= 0.7.0 - Unified Execution Layer (auto-installed)
-- `@kysera/repository` >= 0.7.0 or `@kysera/dal` >= 0.7.0 - For Repository or DAL patterns (install as needed)
-
-**Note:** @kysera/rls is listed in peerDependencies with `optional: true` for @kysera/repository, allowing flexible installation based on your needs.
+- `@kysera/core` is installed as a dependency.
+- Install the matching `@kysera/executor` peer. Add `@kysera/repository` or `@kysera/dal` for the corresponding pattern.
 
 ---
 
@@ -55,87 +52,54 @@ yarn add @kysera/rls kysely
 
 ### 1. Define RLS Schema
 
+This example limits reads to a numeric tenant and leaves writes denied. Validate the tenant in your authentication layer before constructing the context.
+
 ```typescript
-import { defineRLSSchema, filter, allow, validate } from '@kysera/rls'
+import { defineRLSSchema, filter, allow } from '@kysera/rls'
 
 interface Database {
-  posts: {
-    id: number
-    title: string
-    content: string
-    author_id: number
-    tenant_id: number
-    status: 'draft' | 'published'
-  }
+  posts: { id: number; title: string; author_id: number; tenant_id: number }
 }
 
 const rlsSchema = defineRLSSchema<Database>({
   posts: {
     policies: [
-      // Multi-tenant isolation - filter by tenant
-      filter('read', ctx => ({ tenant_id: ctx.auth.tenantId })),
-
-      // Authors can edit their own posts
-      allow(['update', 'delete'], ctx => ctx.auth.userId === ctx.row.author_id),
-
-      // Validate new posts belong to user's tenant
-      validate('create', ctx => ctx.data.tenant_id === ctx.auth.tenantId)
+      allow('read', ctx => typeof ctx.auth.tenantId === 'number'),
+      filter('read', ctx => {
+        if (typeof ctx.auth.tenantId !== 'number') throw new Error('Missing tenant')
+        return { tenant_id: ctx.auth.tenantId }
+      })
     ],
-    defaultDeny: true // Require explicit allow
+    defaultDeny: true
   }
 })
 ```
 
-### 2. Register Plugin with Unified Execution Layer
+### 2. Register the plugin
 
 ```typescript
 import { createExecutor } from '@kysera/executor'
-import { createORM } from '@kysera/repository'
 import { rlsPlugin, rlsContext } from '@kysera/rls'
-import { Kysely, PostgresDialect } from 'kysely'
+import type { Kysely } from 'kysely'
 
-const db = new Kysely<Database>({
-  dialect: new PostgresDialect({
-    /* config */
-  })
-})
-
-// Step 1: Create executor with RLS plugin
-const executor = await createExecutor(db, [
-  rlsPlugin({ schema: rlsSchema })
-])
-
-// Step 2: Create ORM with plugin-enabled executor
-const orm = await createORM(executor, [])
+declare const db: Kysely<Database>
+const executor = await createExecutor(db, [rlsPlugin({ schema: rlsSchema })])
 ```
 
-### 3. Execute Queries within RLS Context
+### 3. Read in the authenticated request context
 
 ```typescript
-import { rlsContext } from '@kysera/rls'
-
-// In your request handler
-app.use(async (req, res, next) => {
-  const user = await authenticate(req)
-
-  await rlsContext.runAsync(
+async function getPosts(user: { id: number; tenantId: number; roles: string[] }) {
+  return rlsContext.runAsync(
     {
-      auth: {
-        userId: user.id,
-        tenantId: user.tenantId,
-        roles: user.roles,
-        isSystem: false
-      },
-      timestamp: new Date()
+      auth: { userId: user.id, tenantId: user.tenantId, roles: user.roles, isSystem: false }
     },
-    async () => {
-      // All queries automatically filtered by policies
-      const posts = await orm.posts.findAll()
-      res.json(posts)
-    }
+    async () => executor.selectFrom('posts').selectAll().execute()
   )
-})
+}
 ```
+
+Use the plugin-enabled repository for row-level write checks. Direct query-builder operations do not invoke repository extensions.
 
 ---
 
@@ -148,12 +112,8 @@ The RLS plugin is built on @kysera/executor's Unified Execution Layer, which pro
 **Plugin Metadata:**
 
 ```typescript
-{
-  name: '@kysera/rls',
-  version: '0.8.0',
-  priority: 50,  // Runs after soft-delete (0), before audit (100)
-  dependencies: [],
-}
+const plugin = rlsPlugin({ schema: rlsSchema })
+console.log(plugin.name, plugin.version, plugin.priority) // priority 1000
 ```
 
 **Type Utilities:**
@@ -167,7 +127,7 @@ The plugin uses type utilities to reduce `any` usage and improve type safety:
 
 The RLS plugin implements two key hooks from @kysera/executor's plugin system:
 
-#### 1. `interceptQuery` - Query Filtering (SELECT)
+#### 1. `interceptQuery` - Query Filtering (SELECT, UPDATE, DELETE)
 
 Registered via `createExecutor()`, the `interceptQuery` hook intercepts all query builder operations to apply RLS filtering:
 
@@ -177,33 +137,26 @@ const executor = await createExecutor(db, [
   rlsPlugin({ schema: rlsSchema })
 ])
 
-// Step 2: Execute a SELECT query
-const posts = await orm.posts.findAll()
-
-// Step 3: The plugin interceptQuery hook:
-// 1. Checks for RLS context (rlsContext.getContextOrNull())
-// 2. Checks if system user (ctx.auth.isSystem) or bypass role
-// 3. Applies filter policies as WHERE conditions via SelectTransformer
-// 4. Returns filtered query builder
-// 5. For mutations, marks metadata['__rlsRequired'] = true
+// Run inside the request context shown in the quick start.
+const posts = await executor.selectFrom('posts').selectAll().execute()
 ```
 
-**Key behavior:**
-
-- SELECT operations: Policies are applied immediately as WHERE clauses
-- INSERT/UPDATE/DELETE: Marked for validation (actual enforcement in `extendRepository`)
-- Skip conditions: `excludeTables`, `requireContext`, system user, bypass roles (metadata-based bypass deliberately NOT supported — the channel is publicly reachable)
+- SELECT, UPDATE and DELETE builders receive row filters as SQL predicates, qualified by the table alias when present.
+- INSERT has no WHERE clause. Use a repository for value checks or enforce native RLS in the database. A direct DAL insert cannot enforce those repository policies.
+- Excluded tables, system contexts and configured bypass roles skip filtering. Metadata supplied by callers cannot disable RLS.
 
 #### 2. `extendRepository` - Mutation Enforcement (CREATE/UPDATE/DELETE)
 
-Registered via `createExecutor()`, the `extendRepository` hook wraps repository mutation methods to enforce RLS policies:
+Create a repository with `createORM` to activate the mutation guards. In the following examples `postRepo` is a repository for the `posts` table, created under a policy that permits the illustrated writes.
 
 ```typescript
 // Step 1: Plugin registered with Unified Execution Layer
 const executor = await createExecutor(db, [rlsPlugin({ schema: rlsSchema })])
+const orm = await createORM<Database>(executor)
+const postRepo = orm.createRepository(createPostRepository)
 
-// Step 2: Call a mutation
-await repo.update(postId, { title: 'New Title' })
+// Step 2: Call a mutation within the authenticated context
+await postRepo.update(postId, { title: 'New Title' })
 
 // Step 3: The plugin extendRepository hook:
 // 1. Wraps create/update/delete methods
@@ -214,7 +167,7 @@ await repo.update(postId, { title: 'New Title' })
 // 6. Adds withoutRLS() and canAccess() utility methods
 ```
 
-**Why use `getRawDb()`?** To prevent infinite recursion - we need to fetch the existing row without triggering RLS filtering. The `getRawDb()` function from @kysera/executor returns the original Kysely instance that bypasses all plugin hooks.
+**Why use `getRawDb()`?** To prevent infinite recursion - we need to fetch the existing row without triggering RLS filtering. The `getRawDb()` function from @kysera/executor returns the original Kysely instance that bypasses Kysera interceptors.
 
 ---
 
@@ -305,13 +258,13 @@ validate('update', ctx => {
 
 ```typescript
 // Single operation
-allow('read', ctx => /* ... */)
+allow('read', ctx => ctx.auth.roles.includes('reader'))
 
 // Multiple operations
-allow(['read', 'update'], ctx => /* ... */)
+allow(['read', 'update'], ctx => ctx.auth.roles.includes('editor'))
 
 // All operations
-deny('all', ctx => ctx.auth.suspended)
+deny('all', ctx => ctx.auth.roles.includes('suspended'))
 ```
 
 ### Policy Evaluation Order
@@ -535,10 +488,10 @@ await rlsContext.runAsync(
   },
   async () => {
     // All queries within this block use this context
-    const posts = await orm.posts.findAll()
+    const posts = await executor.selectFrom('posts').selectAll().execute()
 
-    // Context propagates through async operations
-    await orm.posts.create({ title: 'New Post' })
+    // The context also propagates through nested async operations.
+    return posts
   }
 )
 ```
@@ -628,7 +581,7 @@ if (rlsContext.isSystem()) {
 // Run as system user (bypass RLS)
 await rlsContext.asSystemAsync(async () => {
   // All operations bypass RLS policies
-  const allPosts = await orm.posts.findAll()
+  const allPosts = await executor.selectFrom('posts').selectAll().execute()
 })
 
 // Synchronous system context
@@ -647,14 +600,9 @@ When the RLS plugin is enabled, repositories are automatically extended with uti
 
 ### `withoutRLS(fn)`
 
-Bypass RLS policies for specific operations by running them in a system context:
+Use only in trusted administrative code, inside an existing authenticated context. Authorize the operation before elevating it to a system context.
 
 ```typescript
-// Fetch all posts including other tenants (bypasses RLS)
-const allPosts = await repo.withoutRLS(async () => {
-  return repo.findAll()
-})
-
 // Compare filtered vs unfiltered results
 await rlsContext.runAsync(userContext, async () => {
   const userPosts = await repo.findAll() // Filtered by RLS policies
@@ -851,7 +799,7 @@ const plugin = rlsPlugin({
 })
 
 // Missing context throws RLSContextError
-await orm.posts.findAll() // ❌ Throws: RLS context required
+await executor.selectFrom('posts').selectAll().execute() // ❌ Throws: RLS context required
 ```
 
 #### Background Jobs / System Operations
@@ -867,7 +815,7 @@ const plugin = rlsPlugin({
 
 // OR use system context for privileged operations:
 await rlsContext.asSystemAsync(async () => {
-  await orm.posts.findAll() // ✅ Runs as system user
+  await executor.selectFrom('posts').selectAll().execute() // ✅ Runs as system user
 })
 ```
 
@@ -925,7 +873,7 @@ Thrown when RLS context is missing but required:
 ```typescript
 try {
   // No context set, but requireContext: true
-  await orm.posts.findAll()
+  await executor.selectFrom('posts').selectAll().execute()
 } catch (error) {
   if (error instanceof RLSContextError) {
     // error.code === 'RLS_CONTEXT_MISSING'
@@ -947,7 +895,7 @@ Thrown when operation is denied by policies (this is expected, not a bug):
 ```typescript
 try {
   // User tries to update a post they don't own
-  await orm.posts.update(1, { title: 'New Title' })
+  await postRepo.update(1, { title: 'New Title' })
 } catch (error) {
   if (error instanceof RLSPolicyViolation) {
     // error.code === 'RLS_POLICY_VIOLATION'
@@ -979,7 +927,7 @@ Thrown when policy condition throws an error (this is a bug in your policy code)
 
 ```typescript
 try {
-  await orm.posts.findAll()
+  await executor.selectFrom('posts').selectAll().execute()
 } catch (error) {
   if (error instanceof RLSPolicyEvaluationError) {
     // error.code === 'RLS_POLICY_EVALUATION_ERROR'
@@ -1197,7 +1145,7 @@ app.use(async (req, res, next) => {
   await rlsContext.runAsync(
     { auth: { userId: user.id, tenantId: user.tenant_id, roles: user.roles } },
     async () => {
-      const posts = await orm.posts.findAll()
+      const posts = await executor.selectFrom('posts').selectAll().execute()
       res.json(posts)
     }
   )
@@ -1376,7 +1324,7 @@ const enhancedCtx = await manager.resolve(baseCtx)
 
 // Use in RLS context - policies can access resolved data synchronously
 await rlsContext.runAsync(enhancedCtx, async () => {
-  const posts = await orm.posts.findAll()
+  const posts = await executor.selectFrom('posts').selectAll().execute()
 })
 ```
 
@@ -1997,7 +1945,7 @@ await rlsContext.runAsync({
   }
 }, async () => {
   // Policies will check activation conditions
-  const posts = await orm.posts.findAll()
+  const posts = await executor.selectFrom('posts').selectAll().execute()
 })
 ```
 
@@ -2005,7 +1953,7 @@ await rlsContext.runAsync({
 
 ```typescript
 // With object-style features
-meta: {
+const objectMeta = {
   features: {
     'strict-rls': true,
     'audit-mode': false,
@@ -2014,12 +1962,12 @@ meta: {
 }
 
 // With Set
-meta: {
+const setMeta = {
   features: new Set(['strict-rls', 'audit-mode'])
 }
 
 // With array
-meta: {
+const listMeta = {
   features: ['strict-rls', 'audit-mode']
 }
 ```

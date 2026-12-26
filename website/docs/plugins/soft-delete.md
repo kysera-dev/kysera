@@ -331,14 +331,14 @@ const getUserStats = createQuery((ctx: DbContext<Database>, userId: number) =>
 
 // Use in transaction
 await orm.transaction(async (ctx) => {
-  // Write with repository
-  const user = await userRepo.create({ name: 'Alice' })
+  const txUsers = userRepo.withTransaction(ctx.db as import('kysely').Transaction<Database>)
+  const user = await txUsers.create({ email: 'alice@example.com', name: 'Alice' })
 
   // Read with DAL (same transaction, same plugins)
   const stats = await getUserStats(ctx, user.id)
 
-  // Soft delete with repository
-  await userRepo.softDelete(user.id)
+  // The transaction-bound repository keeps its soft-delete extension.
+  await txUsers.softDelete(user.id)
 })
 ```
 
@@ -362,7 +362,7 @@ CREATE INDEX idx_users_deleted_at ON users(deleted_at);
 
 ## Transaction Support
 
-Soft delete operations respect ACID properties and work correctly with transactions.
+Bind repositories to the transaction with `withTransaction(trx)` before making changes. Calling `orm.createRepository` alone still binds the repository to the outer executor.
 
 ### Repository Pattern
 
@@ -373,8 +373,9 @@ import { softDeletePlugin } from '@kysera/soft-delete'
 const orm = await createORM(db, [softDeletePlugin()])
 
 await orm.transaction(async ctx => {
-  const userRepo = orm.createRepository(createUserRepository)
-  const postRepo = orm.createRepository(createPostRepository)
+  const trx = ctx.db as import('kysely').Transaction<Database>
+  const userRepo = orm.createRepository(createUserRepository).withTransaction(trx)
+  const postRepo = orm.createRepository(createPostRepository).withTransaction(trx)
 
   // All operations in transaction
   await userRepo.softDelete(userId)
@@ -416,11 +417,12 @@ For related entities, manually implement cascade soft delete:
 {/* doc-snippet: skip */}
 ```typescript
 await orm.transaction(async ctx => {
-  const userRepo = orm.createRepository(createUserRepository)
-  const postRepo = orm.createRepository(createPostRepository)
+  const trx = ctx.db as import('kysely').Transaction<Database>
+  const userRepo = orm.createRepository(createUserRepository).withTransaction(trx)
+  const postRepo = orm.createRepository(createPostRepository).withTransaction(trx)
 
   // 1. Find child records
-  const userPosts = await postRepo.findBy({ user_id: userId })
+  const userPosts = await postRepo.find({ where: { user_id: userId } })
 
   // 2. Soft delete children
   await postRepo.softDeleteMany(userPosts.map(p => p.id))
@@ -537,13 +539,14 @@ Implement cascade soft delete for related entities:
 {/* doc-snippet: skip */}
 ```typescript
 await orm.transaction(async ctx => {
-  const userRepo = orm.createRepository(createUserRepository)
-  const postRepo = orm.createRepository(createPostRepository)
-  const commentRepo = orm.createRepository(createCommentRepository)
+  const trx = ctx.db as import('kysely').Transaction<Database>
+  const userRepo = orm.createRepository(createUserRepository).withTransaction(trx)
+  const postRepo = orm.createRepository(createPostRepository).withTransaction(trx)
+  const commentRepo = orm.createRepository(createCommentRepository).withTransaction(trx)
 
   // Get all related records
-  const posts = await postRepo.findBy({ user_id: userId })
-  const comments = await commentRepo.findBy({ user_id: userId })
+  const posts = await postRepo.find({ where: { user_id: userId } })
+  const comments = await commentRepo.find({ where: { user_id: userId } })
 
   // Soft delete in order: children first, then parent
   await commentRepo.softDeleteMany(comments.map(c => c.id))
@@ -554,17 +557,22 @@ await orm.transaction(async ctx => {
 
 ### 5. Unique Constraints
 
-Handle unique constraints with soft-deleted records:
+To enforce one active row per email, remove any unconditional unique constraint on `email` as part of a reviewed migration. `UNIQUE (email, deleted_at)` allows multiple active rows because `deleted_at` is nullable. Before restoring a deleted record, handle a potential conflict with a newer active row.
+
+PostgreSQL and SQLite support a partial unique index.
 
 ```sql
--- PostgreSQL: Partial unique index (excludes deleted)
 CREATE UNIQUE INDEX idx_users_email_unique ON users(email)
 WHERE deleted_at IS NULL;
+```
 
--- MySQL/SQLite: Use composite unique constraint
--- This allows duplicate emails if one is soft-deleted
-ALTER TABLE users ADD CONSTRAINT unique_active_email
-  UNIQUE (email, deleted_at);
+For MySQL, index a generated value that is `NULL` only for deleted rows. Match the source email column's length and collation. This example assumes active rows have a non-null email.
+
+```sql
+ALTER TABLE users
+  ADD COLUMN active_email VARCHAR(255)
+    GENERATED ALWAYS AS (CASE WHEN deleted_at IS NULL THEN email ELSE NULL END) STORED,
+  ADD UNIQUE INDEX idx_users_email_unique (active_email);
 ```
 
 ## Schema Validation (Optional)

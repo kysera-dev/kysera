@@ -567,11 +567,11 @@ const executor = await createExecutor(db, [
 const orm = await createORM(executor, [])
 const dalCtx = createContext(executor)
 
-// Plugins apply to both
+// Both operations use the transaction and its query interceptors.
 await orm.transaction(async ctx => {
-  const userRepo = orm.createRepository(createUserRepository)
+  const userRepo = orm.createRepository(createUserRepository).withTransaction(ctx.db as import('kysely').Transaction<Database>)
   const user = await userRepo.findById(1) // Soft-delete filter applied
-
+  if (!user) return
   const stats = await getStats(ctx, user.id) // Same plugins
 })
 ```

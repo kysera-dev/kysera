@@ -42,16 +42,16 @@
 
 ```bash
 # pnpm (recommended)
-pnpm add @kysera/migrations kysely zod
+pnpm add @kysera/migrations kysely@^0.29.10 zod@^4.6.7
 
 # npm
-npm install @kysera/migrations kysely zod
+npm install @kysera/migrations kysely@^0.29.10 zod@^4.6.7
 
 # yarn
-yarn add @kysera/migrations kysely zod
+yarn add @kysera/migrations kysely@^0.29.10 zod@^4.6.7
 
 # bun
-bun add @kysera/migrations kysely zod
+bun add @kysera/migrations kysely@^0.29.10 zod@^4.6.7
 ```
 
 **Note:** Zod is a **required peer dependency** (not optional) for schema validation in the migration system.
@@ -61,12 +61,19 @@ bun add @kysera/migrations kysely zod
 ### Basic Usage
 
 ```typescript
-import { Kysely } from 'kysely'
+import type { Kysely } from 'kysely'
 import { createMigrationRunner, createMigration } from '@kysera/migrations'
+
+// Use an existing PostgreSQL connection.
+interface Database {
+  users: { id: number; email: string; name: string }
+  posts: { id: number; user_id: number; title: string }
+}
+declare const db: Kysely<Database>
 
 // Define your migrations
 const migrations = [
-  createMigration(
+  createMigration<Database>(
     '001_create_users',
     async db => {
       await db.schema
@@ -81,7 +88,7 @@ const migrations = [
     }
   ),
 
-  createMigration(
+  createMigration<Database>(
     '002_create_posts',
     async db => {
       await db.schema
@@ -100,9 +107,6 @@ const migrations = [
 ]
 
 // Create migration runner
-const db = new Kysely<Database>({
-  /* ... */
-})
 const runner = createMigrationRunner(db, migrations)
 
 // Run all pending migrations
@@ -111,8 +115,8 @@ await runner.up()
 // Check status
 await runner.status()
 
-// Rollback last migration
-await runner.down(1)
+// Optional rollback on a disposable database only. This drops the posts table.
+// await runner.down(1)
 ```
 
 ### Minimalist API (v0.5.0+)
@@ -673,17 +677,19 @@ try {
 For validation errors (e.g., duplicate migration names):
 
 ```typescript
-import { BadRequestError } from '@kysera/migrations'
+import { BadRequestError, createMigration, createMigrationRunner } from '@kysera/migrations'
 
 try {
   createMigrationRunner(db, [
-    createMigration('001_users', ...),
-    createMigration('001_users', ...), // Duplicate!
+    createMigration('001_users', async () => {}),
+    createMigration('001_users', async () => {}), // Duplicate!
   ])
 } catch (error) {
   if (error instanceof BadRequestError) {
     console.log(error.message) // "Duplicate migration name: 001_users"
     console.log(error.code)    // "BAD_REQUEST"
+  } else {
+    throw error
   }
 }
 ```
@@ -923,11 +929,11 @@ This pattern ensures migrations work correctly in both development and productio
 
 ## Related Packages
 
-- [`@kysera/core`](../kysera-core) - Core utilities and error handling
-- [`@kysera/repository`](../kysera-repository) - Repository pattern implementation
-- [`@kysera/audit`](../kysera-audit) - Audit logging plugin
-- [`@kysera/soft-delete`](../kysera-soft-delete) - Soft delete plugin
-- [`@kysera/timestamps`](../kysera-timestamps) - Automatic timestamp management
+- [`@kysera/core`](../core) - Core utilities and error handling
+- [`@kysera/repository`](../repository) - Repository pattern implementation
+- [`@kysera/audit`](../audit) - Audit logging plugin
+- [`@kysera/soft-delete`](../soft-delete) - Soft delete plugin
+- [`@kysera/timestamps`](../timestamps) - Automatic timestamp management
 
 ### Atomic migration batches
 

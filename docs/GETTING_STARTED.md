@@ -1,13 +1,13 @@
 # Getting Started with Kysera
 
-A quick-start guide to using Kysera - a type-safe data access toolkit built on top of Kysely with zero compromises on type safety and performance.
+Build a PostgreSQL application with Kysely, repositories and transaction-scoped plugins. Use a disposable development database for the migration and write examples. See the [private registry guide](../README.md#private-packages) before installing dependencies.
 
 ## Installation
 
 ```bash
 # Install core packages (zod is optional for validation)
 pnpm add kysely@^0.29.10 @kysera/core @kysera/executor @kysera/repository
-pnpm add zod  # Optional: for schema validation
+pnpm add zod@^4.6.7  # Used by the examples and required by migrations
 
 # Install database driver (choose one)
 pnpm add pg@^8.23.1 && pnpm add -D @types/pg@^8.23.1  # PostgreSQL
@@ -15,10 +15,13 @@ pnpm add mysql2@^3.27.0                              # MySQL
 pnpm add better-sqlite3@^13.2.0 && pnpm add -D @types/better-sqlite3@^9.6.0  # SQLite
 
 # Install optional plugins
-pnpm add @kysera/audit @kysera/soft-delete @kysera/timestamps @kysera/migrations
+pnpm add @kysera/audit @kysera/soft-delete @kysera/timestamps @kysera/migrations @kysera/infra
+pnpm add -D @kysera/testing vitest
 ```
 
 ## Quick Start
+
+Set `DATABASE_URL` to your PostgreSQL connection string. TypeScript interfaces describe the tables. Run the [migrations below](#database-migrations) after opening the connection and before using the repositories.
 
 ### 1. Define Your Database Schema
 
@@ -32,6 +35,7 @@ interface Database {
     email: string
     name: string
     created_at: Generated<Date>
+    deleted_at: Date | null
   }
   posts: {
     id: Generated<number>
@@ -39,6 +43,7 @@ interface Database {
     title: string
     content: string
     created_at: Generated<Date>
+    updated_at: Date | null
   }
 }
 ```
@@ -52,10 +57,7 @@ import { Pool } from 'pg'
 const db = new Kysely<Database>({
   dialect: new PostgresDialect({
     pool: new Pool({
-      host: 'localhost',
-      database: 'myapp',
-      user: 'postgres',
-      password: 'postgres',
+      connectionString: process.env.DATABASE_URL,
       max: 10
     })
   })
@@ -65,7 +67,7 @@ const db = new Kysely<Database>({
 ### 3. Create Repositories
 
 ```typescript
-import { createRepositoryFactory } from '@kysera/repository'
+import { createRepositoryFactory, zodAdapter } from '@kysera/repository'
 import { z } from 'zod'
 
 // Define schemas for validation
@@ -88,8 +90,8 @@ const userRepo = factory.create({
   tableName: 'users' as const,
   mapRow: row => row,
   schemas: {
-    create: userSchema,
-    update: userSchema.partial()
+    create: zodAdapter(userSchema),
+    update: zodAdapter(userSchema.partial())
   }
 })
 
@@ -97,8 +99,8 @@ const postRepo = factory.create({
   tableName: 'posts' as const,
   mapRow: row => row,
   schemas: {
-    create: postSchema,
-    update: postSchema.partial()
+    create: zodAdapter(postSchema),
+    update: zodAdapter(postSchema.partial())
   }
 })
 ```
@@ -121,7 +123,8 @@ const updated = await userRepo.update(user.id, {
 })
 
 // List users with pagination
-const { data, hasNext } = await userRepo.findAll({
+const { items, total } = await userRepo.findAndCount({
+  orderBy: 'id',
   limit: 10,
   offset: 0
 })
@@ -133,18 +136,12 @@ await userRepo.delete(user.id)
 ## Using Transactions
 
 ```typescript
-import { createRepositoriesFactory } from '@kysera/repository'
-
-// Create factory for all repositories
-const createRepositories = createRepositoriesFactory({
-  users: executor => factory.create({ ...userConfig }),
-  posts: executor => factory.create({ ...postConfig })
-})
-
-// Use in transaction
+// Rebind each repository so that neither write escapes the transaction.
 await db.transaction().execute(async trx => {
-  // Create repositories with transaction executor
-  const repos = createRepositories(trx)
+  const repos = {
+    users: userRepo.withTransaction(trx),
+    posts: postRepo.withTransaction(trx)
+  }
 
   // All operations are atomic
   const user = await repos.users.create({
@@ -164,98 +161,78 @@ await db.transaction().execute(async trx => {
 
 ## Using Plugins
 
-### Audit Plugin
+Register plugins once. The factory passed to `orm.createRepository` receives the shared executor. An earlier factory bound to the original database would bypass query interception. The assertions below describe the methods added at runtime by the registered plugins.
 
 ```typescript
-import { createORM } from '@kysera/repository'
-import { auditPlugin } from '@kysera/audit'
+import { createORM, type Repository } from '@kysera/repository'
+import { auditPlugin, type AuditRepositoryExtensions } from '@kysera/audit'
+import { softDeletePlugin, type SoftDeleteMethods } from '@kysera/soft-delete'
+import { timestampsPlugin, type TimestampMethods } from '@kysera/timestamps'
+import type { Selectable } from 'kysely'
 
-// Create audit plugin
-const audit = auditPlugin({
-  auditTable: 'audit_logs',
-  getUserId: () => currentUser?.id || null,
-  captureOldValues: true,
-  captureNewValues: true
-})
+type User = Selectable<Database['users']>
+type Post = Selectable<Database['posts']>
 
-// Create toolkit with plugins
-const orm = await createORM(db, [audit])
-
-// Create repository with audit
-const userRepo = orm.createRepository(() =>
-  factory.create({
+const orm = await createORM(db, [
+  auditPlugin({ tables: ['users'] }),
+  softDeletePlugin({ tables: ['users'] }),
+  timestampsPlugin({ tables: ['posts'] })
+])
+const users = orm.createRepository(exec =>
+  createRepositoryFactory(exec).create({
     tableName: 'users',
     mapRow: row => row,
-    schemas: { create: userSchema, update: userSchema.partial() }
+    schemas: { create: zodAdapter(userSchema), update: zodAdapter(userSchema.partial()) }
   })
-)
+) as Repository<User, Database> & SoftDeleteMethods<User> & AuditRepositoryExtensions<User>
+```
 
-// All CRUD operations are now audited
-await userRepo.create({ email: 'test@example.com', name: 'Test' })
-// Audit log created automatically ✅
+### Audit Plugin
 
-// Get audit history
-const history = await userRepo.getAuditHistory(userId)
+The audit plugin records repository mutations. Reads and writes issued directly through Kysely do not create repository audit events. Review [audit table setup](../packages/audit/README.md) before using this plugin in production.
+
+```typescript
+const author = await users.create({ email: 'author@example.com', name: 'Author' })
+const history = await users.getAuditHistory(author.id)
 ```
 
 ### Soft Delete Plugin
 
 ```typescript
-import { softDeletePlugin } from '@kysera/soft-delete'
-
-const softDelete = softDeletePlugin({
-  deletedAtColumn: 'deleted_at'
-})
-
-const orm = await createORM(db, [softDelete])
-
-const userRepo = orm.createRepository(() =>
-  factory.create({ tableName: 'users', ... })
-)
-
-// Soft delete (sets deleted_at timestamp)
-await userRepo.softDelete(userId)
-
-// Find only non-deleted records
-const activeUsers = await userRepo.findAll()
-
-// Find with deleted records
-const allUsers = await userRepo.findAllWithDeleted()
-
-// Restore soft-deleted record
-await userRepo.restore(userId)
-
-// Hard delete (permanent)
-await userRepo.hardDelete(userId)
+await users.softDelete(author.id)
+const visible = await users.findById(author.id) // null
+const archived = await users.findWithDeleted(author.id)
+await users.restore(author.id)
 ```
+
+Use `hardDelete` only when permanent deletion is intended. Ordinary `delete` also removes a live row permanently.
 
 ### Timestamps Plugin
 
+Validate the application fields before passing input to the timestamped repository. The example uses the native adapter internally so the timestamp fields added by the plugin survive input parsing.
+
 ```typescript
-import { timestampsPlugin } from '@kysera/timestamps'
+import { nativeAdapter } from '@kysera/repository'
+import type { Insertable, Updateable } from 'kysely'
 
-const timestamps = timestampsPlugin({
-  createdAtColumn: 'created_at',
-  updatedAtColumn: 'updated_at'
-})
+const posts = orm.createRepository(exec =>
+  createRepositoryFactory(exec).create({
+    tableName: 'posts',
+    mapRow: row => row,
+    schemas: {
+      create: nativeAdapter<Insertable<Database['posts']>>(),
+      update: nativeAdapter<Updateable<Database['posts']>>()
+    }
+  })
+) as Repository<Post, Database> & TimestampMethods<Post>
 
-const orm = await createORM(db, [timestamps])
-
-const postRepo = orm.createRepository(() =>
-  factory.create({ tableName: 'posts', ... })
-)
-
-// created_at and updated_at are set automatically
-const post = await postRepo.create({
+const post = await posts.create(postSchema.parse({
+  user_id: author.id,
   title: 'My Post',
   content: 'Content'
-})
-
-// updated_at is updated automatically
-await postRepo.update(post.id, { title: 'Updated Title' })
-
-// Manual timestamp update
-await postRepo.touch(post.id)
+}))
+await posts.update(post.id, postSchema.partial().parse({ title: 'Updated Title' }))
+await posts.touch(post.id)
 ```
 
 ## Database Migrations
@@ -266,7 +243,7 @@ import { sql } from 'kysely'
 
 // Define migrations
 const migrations = [
-  createMigration(
+  createMigration<Database>(
     '001_create_users',
     async db => {
       await db.schema
@@ -274,6 +251,7 @@ const migrations = [
         .addColumn('id', 'serial', col => col.primaryKey())
         .addColumn('email', 'varchar(255)', col => col.notNull().unique())
         .addColumn('name', 'varchar(100)', col => col.notNull())
+        .addColumn('deleted_at', 'timestamp')
         .addColumn('created_at', 'timestamp', col =>
           col.notNull().defaultTo(sql`CURRENT_TIMESTAMP`)
         )
@@ -284,7 +262,7 @@ const migrations = [
     }
   ),
 
-  createMigration(
+  createMigration<Database>(
     '002_create_posts',
     async db => {
       await db.schema
@@ -295,6 +273,7 @@ const migrations = [
         )
         .addColumn('title', 'varchar(255)', col => col.notNull())
         .addColumn('content', 'text', col => col.notNull())
+        .addColumn('updated_at', 'timestamp')
         .addColumn('created_at', 'timestamp', col =>
           col.notNull().defaultTo(sql`CURRENT_TIMESTAMP`)
         )
@@ -315,210 +294,89 @@ await runner.up()
 // Check migration status
 await runner.status()
 
-// Rollback last migration
-await runner.down(1)
-
-// Rollback all migrations
-await runner.reset()
-
-// Dry run (preview without executing)
-await runner.up({ dryRun: true })
 ```
+
+Create a separate runner with `createMigrationRunner(db, migrations, { dryRun: true })` to preview a migration plan. On a disposable database you can call `runner.down(1)` to reverse one migration or `runner.reset()` to roll back the full set. Here the down migrations drop tables and their data.
 
 ## Health Checks
 
 ```typescript
-import { checkDatabaseHealth, createMetricsPool } from '@kysera/core'
-import { Pool } from 'pg'
+import { checkDatabaseHealth } from '@kysera/infra'
 
-const pool = new Pool({
-  /* config */
-})
-const metricsPool = createMetricsPool(pool)
-
-// Check database health
-const health = await checkDatabaseHealth(db, metricsPool)
-
-console.log(health)
-// {
-//   status: 'healthy',
-//   checks: {
-//     database: {
-//       connected: true,
-//       latency: 12
-//     },
-//     pool: {
-//       size: 10,
-//       active: 2,
-//       idle: 8,
-//       waiting: 0
-//     }
-//   },
-//   timestamp: Date
-// }
+const health = await checkDatabaseHealth(db)
+console.log(health.status, health.metrics?.checkLatency)
 ```
+
+Pass `createMetricsPool(pool)` from `@kysera/infra` as the second argument to include metrics from the same pool used by the database.
 
 ## Testing Utilities
 
+Run this test against an isolated database with the schema already applied. The helper rolls back the transaction when the callback finishes.
+
 ```typescript
-import { testInTransaction, createFactory } from '@kysera/core'
+import { expect, it } from 'vitest'
+import { testInTransaction, createFactory } from '@kysera/testing'
 
-describe('User Repository', () => {
-  it('should create user in transaction', async () => {
-    await testInTransaction(db, async trx => {
-      const repos = createRepositories(trx)
-
-      const user = await repos.users.create({
-        email: 'test@example.com',
-        name: 'Test User'
-      })
-
-      expect(user.id).toBeDefined()
-      expect(user.email).toBe('test@example.com')
-
-      // Transaction rolls back automatically after test ✅
-    })
-  })
-
-  it('should use test factories', async () => {
-    const createUser = createFactory({
-      email: i => `user${i}@example.com`,
-      name: i => `User ${i}`
-    })
-
-    const users = [
-      createUser(1), // { email: 'user1@example.com', name: 'User 1' }
-      createUser(2), // { email: 'user2@example.com', name: 'User 2' }
-      createUser(3) // { email: 'user3@example.com', name: 'User 3' }
-    ]
-
-    await userRepo.bulkCreate(users)
+it('reads a newly inserted user', async () => {
+  const buildUser = createFactory({ email: 'test@example.com', name: 'Test' })
+  await testInTransaction(db, async trx => {
+    const scoped = userRepo.withTransaction(trx)
+    const input = buildUser({ name: 'Ada' })
+    const created = await scoped.create(input)
+    expect(await scoped.findById(created.id)).toMatchObject(input)
   })
 })
 ```
 
 ## Error Handling
 
-```typescript
-import { DatabaseError, UniqueConstraintError, ValidationError } from '@kysera/core'
+Validate input separately from driver failures. For a raw PostgreSQL error, use the dialect-aware parser. Preserve the original error for unexpected failures.
 
+```typescript
+import { parseDatabaseError, UniqueConstraintError } from '@kysera/core'
+
+const input = userSchema.parse({ email: 'another@example.com', name: 'Ada' })
 try {
-  await userRepo.create({
-    email: 'duplicate@example.com',
-    name: 'User'
-  })
+  await db.insertInto('users').values(input).execute()
 } catch (error) {
-  if (error instanceof UniqueConstraintError) {
-    console.error('Email already exists:', error.constraint)
-    console.error('Value:', error.value)
-  } else if (error instanceof ValidationError) {
-    console.error('Invalid input:', error.errors)
-  } else if (error instanceof DatabaseError) {
-    console.error('Database error:', error.code, error.detail)
-  } else {
-    throw error
-  }
+  const parsed = parseDatabaseError(error, 'postgres')
+  if (!(parsed instanceof UniqueConstraintError)) throw error
+  console.error('A unique value already exists')
 }
 ```
 
 ## Pagination
 
+Use `find` for an array of rows and `findAndCount` for both the rows and total count. For keyset pagination order by a stable, unique key and read the next cursor from `pagination`.
+
 ```typescript
-// Offset-based pagination
-const page1 = await userRepo.findAll({ limit: 10, offset: 0 })
-const page2 = await userRepo.findAll({ limit: 10, offset: 10 })
+import { paginateCursor } from '@kysera/core'
 
-// Cursor-based pagination (more efficient)
-import { cursorPaginate } from '@kysera/core'
-
-const firstPage = await cursorPaginate(db.selectFrom('users').selectAll(), {
-  orderBy: [{ column: 'created_at', direction: 'desc' }],
-  limit: 10
-})
-
-// Get next page using cursor
-const secondPage = await cursorPaginate(db.selectFrom('users').selectAll(), {
-  orderBy: [{ column: 'created_at', direction: 'desc' }],
-  limit: 10,
-  cursor: firstPage.nextCursor
-})
+const page = await userRepo.find({ orderBy: 'id', limit: 10, offset: 10 })
+const query = db.selectFrom('users').selectAll()
+const orderBy = [{ column: 'id', direction: 'asc' }] as const
+const first = await paginateCursor(query, { orderBy: [...orderBy], limit: 10 })
+if (first.pagination.nextCursor) {
+  const second = await paginateCursor(query, {
+    orderBy: [...orderBy],
+    limit: 10,
+    cursor: first.pagination.nextCursor
+  })
+  console.log(second.data)
+}
 ```
 
 ## Best Practices
 
-### 1. Always Use Transactions for Related Operations
-
-```typescript
-// ✅ GOOD: Atomic operations
-await db.transaction().execute(async (trx) => {
-  const repos = createRepositories(trx)
-  const user = await repos.users.create({ ... })
-  await repos.posts.create({ user_id: user.id, ... })
-})
-
-// ❌ BAD: Non-atomic operations
-const user = await userRepo.create({ ... })
-await postRepo.create({ user_id: user.id, ... })
-// If second operation fails, first one is committed ❌
-```
-
-### 2. Use Validation Schemas
-
-```typescript
-// ✅ GOOD: Runtime validation with Zod
-const schema = z.object({
-  email: z.string().email(),
-  age: z.number().min(18)
-})
-
-// ❌ BAD: No validation
-const schema = z.unknown()
-```
-
-### 3. Handle Errors Gracefully
-
-```typescript
-// ✅ GOOD: Specific error handling
-catch (error) {
-  if (error instanceof UniqueConstraintError) {
-    return { error: 'Email already exists' }
-  }
-  throw error
-}
-
-// ❌ BAD: Generic error handling
-catch (error) {
-  console.log(error)
-}
-```
-
-### 4. Use Type-Safe Queries
-
-```typescript
-// ✅ GOOD: Type-safe
-const users = await db
-  .selectFrom('users')
-  .selectAll()
-  .where('email', '=', 'test@example.com')
-  .execute()
-
-// ❌ BAD: Raw SQL
-const users = await db.raw('SELECT * FROM users WHERE email = ?', ['test@example.com'])
-```
+- Bind every repository in a transaction to its transaction executor.
+- Validate input at the service boundary and enforce uniqueness in the database.
+- Use parameterized Kysely expressions for values. Select identifiers from an allowlist.
+- Close the pool with `await db.destroy()` in the application's shutdown path or a script's `finally` block.
 
 ## Next Steps
 
-- Read the [full specification](./specs/spec.md)
-- Check out the [example blog application](./examples/blog-app)
-- Review the [plugin authoring guide](./PLUGIN_AUTHORING_GUIDE.md)
-- Explore individual package READMEs for detailed API documentation
-
-## Support
-
-- 📚 Documentation: [specs/spec.md](./specs/spec.md)
-- 🐛 Issues: [GitHub Issues](https://github.com/kysera-dev/kysera/issues)
-- 💬 Discussions: [GitHub Discussions](https://github.com/kysera-dev/kysera/discussions)
-
-## License
-
-MIT
+- [API reference](https://kysera.dev/docs/api/overview)
+- [Example blog application](../examples/blog-app)
+- [Plugin authoring guide](./PLUGIN_AUTHORING_GUIDE.md)
+- [Best practices](./BEST_PRACTICES.md)
+- [GitHub issues](https://github.com/kysera-dev/kysera/issues)

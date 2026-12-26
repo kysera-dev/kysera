@@ -6,7 +6,7 @@ Functional Data Access Layer for Kysera - Query functions with automatic plugin 
 
 `@kysera/dal` provides a functional approach to database access as an alternative to traditional repository patterns. Write **query functions** that are composable, type-safe, and easy to test.
 
-**The DAL works through `@kysera/executor`** to provide automatic plugin support. When you pass a `KyseraExecutor` (instead of a raw Kysely instance) to your query functions, all plugins (soft-delete, RLS, audit, etc.) are automatically applied while maintaining a clean functional API.
+Pass a `KyseraExecutor` to run query hooks such as soft-delete filtering and RLS. Direct DAL calls do not invoke repository extensions such as audit logging or automatic timestamps.
 
 ## Features
 
@@ -16,58 +16,58 @@ Functional Data Access Layer for Kysera - Query functions with automatic plugin 
 - **Plugin Support** - Automatic plugin interception via `@kysera/executor`
 - **Transaction Support** - First-class transactions with automatic plugin propagation
 - **Composition Utilities** - Combine queries using `compose`, `chain`, `parallel`, etc.
-- **Zero Dependencies** - Only `@kysera/executor` dependency (peers on Kysely)
+- **Shared execution** - Uses `@kysera/core` and `@kysera/executor` with your Kysely installation
 - **Fully Typed** - Complete TypeScript support with strict mode
 
 ## Installation
 
+[Private registry and installation](https://github.com/kysera-dev/kysera#private-packages)
+
 ```bash
-npm install @kysera/dal @kysera/executor kysely
+npm install @kysera/dal @kysera/executor kysely@^0.29.10
 
 # Add plugins as needed
-npm install @kysera/soft-delete @kysera/rls @kysera/audit
+npm install @kysera/soft-delete @kysera/rls
 
 # Using pnpm
-pnpm add @kysera/dal @kysera/executor kysely
+pnpm add @kysera/dal @kysera/executor kysely@^0.29.10
 
 # Using yarn
-yarn add @kysera/dal @kysera/executor kysely
+yarn add @kysera/dal @kysera/executor kysely@^0.29.10
 
 # Using bun
-bun add @kysera/dal @kysera/executor kysely
+bun add @kysera/dal @kysera/executor kysely@^0.29.10
 ```
 
 ## Quick Start
 
 ```typescript
-import { Kysely } from 'kysely'
+import type { Kysely, Generated } from 'kysely'
 import { createExecutor } from '@kysera/executor'
 import { softDeletePlugin } from '@kysera/soft-delete'
-import { createQuery, withTransaction } from '@kysera/dal'
+import { createQuery, withTransaction, type DbContext } from '@kysera/dal'
 
 // Define your database schema
 interface Database {
   users: {
-    id: number
+    id: Generated<number>
     email: string
     name: string
     deleted_at: Date | null
   }
 }
 
-const db = new Kysely<Database>({
-  /* config */
-})
+declare const db: Kysely<Database> // Configured for PostgreSQL
 
 // Create executor with plugins
 const executor = await createExecutor(db, [softDeletePlugin()])
 
 // Define query functions
-const getUserById = createQuery((ctx, id: number) =>
+const getUserById = createQuery((ctx: DbContext<Database>, id: number) =>
   ctx.db.selectFrom('users').select(['id', 'email', 'name']).where('id', '=', id).executeTakeFirst()
 )
 
-const createUser = createQuery((ctx, data: { email: string; name: string }) =>
+const createUser = createQuery((ctx: DbContext<Database>, data: { email: string; name: string }) =>
   ctx.db.insertInto('users').values(data).returningAll().executeTakeFirstOrThrow()
 )
 
@@ -116,7 +116,7 @@ const deletePost = createQuery((ctx, id: number) =>
 
 ### Plugin Integration
 
-**The DAL works through `@kysera/executor` for plugin support.** Instead of implementing its own plugin system, the DAL leverages the executor's plugin interception mechanism. When you pass a `KyseraExecutor` (instead of a raw Kysely instance) to your query functions, all plugins are automatically applied at the query builder level.
+`@kysera/executor` applies registered `interceptQuery` hooks to supported builders. The DAL does not call `extendRepository`.
 
 #### Basic Plugin Integration
 
@@ -750,7 +750,7 @@ await withTransaction(executor, async ctx => {
 })
 ```
 
-See the [Executor documentation](../executor#transaction-support) for more details on how plugins work in transactions.
+See the [Executor documentation](../executor#with-transactions) for more details on how plugins work in transactions.
 
 ## Examples
 
@@ -929,7 +929,7 @@ const post = await getPostWithAuthor(executor, postId)
 - **Node.js**: >=22.0.0
 - **Bun**: >=1.0.0
 - **Kysely**: >=0.29.0 (peer dependency)
-- **@kysera/executor**: >=0.7.0 (dependency)
+- `@kysera/core` and `@kysera/executor` from the same Kysera release
 
 ## License
 

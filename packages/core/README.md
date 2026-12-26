@@ -8,7 +8,7 @@
 
 ## 🎯 Features
 
-- ✅ **Zero Runtime Dependencies** - Only peer dependency on Kysely
+- ✅ **Shared types** - Uses `@kysera/executor` and the application’s Kysely peer
 - ✅ **Multi-Database Error Parsing** - PostgreSQL, MySQL, SQLite, MSSQL with unified error hierarchy
 - ✅ **Unified Error Codes** - Consistent error codes across the entire Kysera ecosystem
 - ✅ **Pagination** - Both offset-based and cursor-based strategies
@@ -30,31 +30,38 @@ Core functionality has been split into focused packages:
 
 ```bash
 # npm
-npm install @kysera/core kysely
+npm install @kysera/core kysely@^0.29.10
 
 # pnpm
-pnpm add @kysera/core kysely
+pnpm add @kysera/core kysely@^0.29.10
 
 # bun
-bun add @kysera/core kysely
+bun add @kysera/core kysely@^0.29.10
 
-# deno
+```
+
+For Deno, configure the same registry and import through its npm compatibility layer.
+
+```typescript
 import * as core from "npm:@kysera/core"
 ```
 
 ## 🚀 Quick Start
 
 ```typescript
-import { Kysely, PostgresDialect } from 'kysely'
+import { Kysely, PostgresDialect, type Generated } from 'kysely'
 import { Pool } from 'pg'
 import {
   parseDatabaseError,
   UniqueConstraintError,
-  ForeignKeyError,
   paginate,
-  paginateCursor,
-  type Executor
+  paginateCursor
 } from '@kysera/core'
+
+interface Database {
+  users: { id: Generated<number>; email: string; created_at: Generated<Date> }
+  posts: { id: number }
+}
 
 // Create database connection
 const pool = new Pool({
@@ -64,7 +71,7 @@ const pool = new Pool({
   max: 10
 })
 
-const db = new Kysely({
+const db = new Kysely<Database>({
   dialect: new PostgresDialect({ pool })
 })
 
@@ -75,6 +82,8 @@ try {
   const dbError = parseDatabaseError(error, 'postgres')
   if (dbError instanceof UniqueConstraintError) {
     console.error(`Duplicate: ${dbError.columns.join(', ')}`)
+  } else {
+    throw error
   }
 }
 
@@ -122,7 +131,7 @@ The error handling system provides unified error parsing across PostgreSQL, MySQ
 
 ### Error Hierarchy
 
-```typescript
+```text
 DatabaseError (base class)
 ├── UniqueConstraintError
 ├── ForeignKeyError
@@ -407,7 +416,7 @@ result.data.forEach(user => {
 #### Default Options
 
 ```typescript
-{
+const pagination = {
   page: 1,        // Start from page 1 (max: 1,000,000)
   limit: 20       // Default 20 (max: 10,000, min: 1)
 }
@@ -693,14 +702,14 @@ export function myPlugin(options: MyPluginOptions = {}): Plugin {
 Creates plugin metadata for dependency management and conflict detection:
 
 ```typescript
-import { createPluginMetadata, PLUGIN_PRIORITIES } from '@kysera/core'
+import { createPluginMetadata, PLUGIN_PRIORITIES, VERSION } from '@kysera/core'
 
-const metadata = createPluginMetadata('soft-delete', '0.8.0', {
+const metadata = createPluginMetadata('soft-delete', VERSION, {
   priority: PLUGIN_PRIORITIES.FILTER,
   dependencies: ['executor'],
   conflictsWith: ['hard-delete-only']
 })
-// { name: 'soft-delete', version: '0.8.0', priority: 500, ... }
+// { name: 'soft-delete', version: VERSION, priority: 500, ... }
 ```
 
 ### PLUGIN_PRIORITIES
@@ -979,7 +988,7 @@ Universal executor type.
 Timestamp columns.
 
 ```typescript
-{ created_at: Date, updated_at?: Date }
+interface Timestamps { created_at: Date, updated_at?: Date }
 ```
 
 ---
@@ -989,7 +998,7 @@ Timestamp columns.
 Soft delete column.
 
 ```typescript
-{
+interface SoftDelete {
   deleted_at: Date | null
 }
 ```
@@ -1001,7 +1010,7 @@ Soft delete column.
 Audit columns.
 
 ```typescript
-{ created_by?: number, updated_by?: number }
+interface AuditFields { created_by?: number, updated_by?: number }
 ```
 
 ---
@@ -1011,7 +1020,7 @@ Audit columns.
 Query performance metrics.
 
 ```typescript
-{
+interface QueryMetrics {
   sql: string
   params?: unknown[]
   duration: number
@@ -1058,55 +1067,20 @@ Create a logger with a specific prefix.
 
 ### Feature Migration Guide
 
-Features have been moved to specialized packages for better modularity:
-
-#### Health Checks → @kysera/infra
+Install the packages for the features you use. The [PostgreSQL metrics example](./examples/before-after-comparison.md) combines query timing and pool sampling.
 
 ```typescript
-// Before (in @kysera/core)
-import { checkDatabaseHealth, createMetricsPool, HealthMonitor } from '@kysera/core'
-
-// After
-import { checkDatabaseHealth, createMetricsPool, HealthMonitor } from '@kysera/infra'
-```
-
-#### Retry Logic & Circuit Breaker → @kysera/infra
-
-```typescript
-// Before
-import { withRetry, CircuitBreaker, isTransientError } from '@kysera/core'
-
-// After
-import { withRetry, CircuitBreaker, isTransientError } from '@kysera/infra'
-```
-
-#### Graceful Shutdown → @kysera/infra
-
-```typescript
-// Before
-import { createGracefulShutdown, shutdownDatabase } from '@kysera/core'
-
-// After
-import { createGracefulShutdown, shutdownDatabase } from '@kysera/infra'
-```
-
-#### Testing Utilities → @kysera/testing
-
-```typescript
-// Before
-import { testInTransaction, createFactory, cleanDatabase } from '@kysera/core'
-
-// After
+import {
+  checkDatabaseHealth,
+  createMetricsPool,
+  HealthMonitor,
+  withRetry,
+  CircuitBreaker,
+  isTransientError,
+  createShutdownController,
+  shutdownDatabase
+} from '@kysera/infra'
 import { testInTransaction, createFactory, cleanDatabase } from '@kysera/testing'
-```
-
-#### Debug & Profiling → @kysera/debug
-
-```typescript
-// Before
-import { withDebug, QueryProfiler, formatSQL } from '@kysera/core'
-
-// After
 import { withDebug, QueryProfiler, formatSQL } from '@kysera/debug'
 ```
 

@@ -1,21 +1,21 @@
 ---
 sidebar_position: 1
 title: Introduction
-description: Production-ready type-safe data access toolkit built on Kysely with zero compromises
+description: Type-safe repositories, functional queries and plugins for Kysely
 ---
 
 # Kysera
 
-**Production-ready type-safe data access toolkit built on top of Kysely with zero compromises on reliability, type safety, and performance.**
+Use repositories for validated writes and functional queries for reads, sharing a single Kysely executor.
 
 ## What is Kysera?
 
-Kysera is a lightweight, modular data access toolkit that builds upon [Kysely](https://kysely.dev) - the type-safe SQL query builder. **Kysera is NOT a traditional ORM** - it has no entity mapping, Unit of Work, Identity Map, or lazy loading. Instead, it provides lightweight patterns and plugins on top of Kysely:
+Kysera builds on [Kysely](https://kysely.dev). You define table types and choose which repositories, queries and plugins to use. Kysera leaves entity tracking, lazy loading and transaction boundaries to the application.
 
 - **Unified Execution Layer** (`@kysera/executor`) - Foundation for plugin interception across all query patterns
 - **Repository Pattern** with validation-agnostic design (Zod, Valibot, TypeBox, or native)
 - **Functional DAL** for type-inferred queries and context-based transactions
-- **Plugin System** for extensibility (soft delete, audit, timestamps, RLS) that works with both Repository and DAL
+- **Plugin System** with shared query interceptors and repository-specific extensions for soft delete, audit, timestamps and RLS
 - **Infrastructure Utilities** (health checks, retry, circuit breaker) as opt-in packages
 - **Zero External Dependencies** in core packages
 - **Full TypeScript** with strict mode support
@@ -70,6 +70,7 @@ Kysera is a lightweight, modular data access toolkit that builds upon [Kysely](h
 
 | Package                                    | Description                                      | Size  |
 | ------------------------------------------ | ------------------------------------------------ | ----- |
+| [@kysera/dialects](/docs/api/dialects)     | Database adapters and schema introspection      | ~22KB |
 | [@kysera/infra](/docs/api/infra)           | Health checks, retry, circuit breaker, shutdown  | ~12KB |
 | [@kysera/debug](/docs/api/debug)           | Query logging, profiling, SQL formatting         | ~5KB  |
 | [@kysera/testing](/docs/api/testing)       | Test utilities (transaction rollback, factories) | ~6KB  |
@@ -104,12 +105,13 @@ Layer 0: Kysely Foundation (Direct usage, no wrapper)
 
 ### Repository Pattern with Plugins
 
-{/* doc-snippet: skip */}
 ```typescript
-import { Kysely, PostgresDialect, Generated } from 'kysely'
+import { Kysely, PostgresDialect, type Generated } from 'kysely'
 import { Pool } from 'pg'
 import { createExecutor } from '@kysera/executor'
 import { createORM, createRepositoryFactory, zodAdapter } from '@kysera/repository'
+import type { SoftDeleteRepository } from '@kysera/soft-delete'
+import type { Selectable } from 'kysely'
 import { softDeletePlugin } from '@kysera/soft-delete'
 import { timestampsPlugin } from '@kysera/timestamps'
 import { z } from 'zod'
@@ -128,30 +130,39 @@ interface Database {
 
 // Create connection
 const db = new Kysely<Database>({
-  dialect: new PostgresDialect({ pool: new Pool({ connectionString: '...' }) })
+  dialect: new PostgresDialect({ pool: new Pool({ connectionString: process.env.DATABASE_URL }) })
 })
 
 // Create executor with plugins (foundation layer)
 const executor = await createExecutor(db, [
   softDeletePlugin(),
-  timestampsPlugin()
+  timestampsPlugin({ setUpdatedAtOnInsert: true, getTimestamp: () => new Date() })
 ])
 
 // Create ORM (plugin container, not traditional ORM)
-const orm = await createORM(executor, [])
+const orm = await createORM<Database>(executor)
 
-// Create repository
-const userRepo = orm.createRepository(exec => {
+// Keep the timestamp fields injected by the plugin during validation.
+const userSchema = z.object({
+  email: z.email(),
+  name: z.string(),
+  created_at: z.date().optional(),
+  updated_at: z.date().optional()
+})
+const baseUsers = orm.createRepository(exec => {
   const factory = createRepositoryFactory(exec)
   return factory.create({
     tableName: 'users',
     mapRow: row => row,
     schemas: {
-      create: zodAdapter(z.object({ email: z.string().email(), name: z.string() })),
-      update: zodAdapter(z.object({ email: z.string().email(), name: z.string() }).partial())
+      create: zodAdapter(userSchema),
+      update: zodAdapter(userSchema.partial())
     }
   })
 })
+
+// The registered plugin extends this repository at runtime.
+const userRepo = baseUsers as SoftDeleteRepository<Selectable<Database['users']>, typeof baseUsers>
 
 // Use repository - plugins apply automatically
 const user = await userRepo.create({ email: 'john@example.com', name: 'John' })
@@ -164,7 +175,7 @@ const activeUsers = await userRepo.findAll()  // Automatically excludes soft-del
 ### Functional DAL with Plugins
 
 ```typescript
-import { createQuery, createContext, withTransaction } from '@kysera/dal'
+import { createQuery, createContext, withTransaction, type DbContext } from '@kysera/dal'
 
 // Define queries
 const getUser = createQuery((ctx: DbContext<Database>, id: number) =>
@@ -179,12 +190,12 @@ const listActiveUsers = createQuery((ctx: DbContext<Database>) =>
 const ctx = createContext(executor)
 
 // Queries automatically filtered by soft-delete plugin
-const user = await getUser(ctx, 1)  // Returns null if soft-deleted
+const visibleUser = await getUser(ctx, 1)  // undefined if missing or soft-deleted
 const users = await listActiveUsers(ctx)  // Excludes soft-deleted records
 
 // Transactions preserve plugins
 await withTransaction(executor, async (txCtx) => {
-  const user = await getUser(txCtx, userId)
+  const user = await getUser(txCtx, 1)
   // All queries in transaction have plugin filters
 })
 ```
@@ -194,7 +205,7 @@ await withTransaction(executor, async (txCtx) => {
 - **Runtime**: Node.js >=22.0.0, Bun >=1.0.0, or Deno (experimental)
 - **TypeScript**: ^6.0.3 (recommended for best type inference)
 - **Kysely**: >=0.29.0 (peer dependency)
-- **Validation library** (optional): Zod ^4.3.6, Valibot, TypeBox, or none
+- **Repository validation** is optional. Use Zod ^4.3.6, Valibot, TypeBox, or a custom adapter. `@kysera/migrations` requires Zod ^4.3.6.
 - **Module System**: ESM-only (no CommonJS)
 
 ## Database Support
@@ -208,4 +219,5 @@ await withTransaction(executor, async (txCtx) => {
 
 - [Getting Started](/docs/getting-started) - Quick 5-minute setup guide
 - [Core Concepts](/docs/core-concepts/overview) - Understand the architecture
-- [API Reference](/docs/api/core) - Detailed API documentation
+- [API Reference](/docs/api/overview) - Browse all packages
+- [CLI](/docs/cli/overview) - Initialize a project and run migrations

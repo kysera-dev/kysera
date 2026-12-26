@@ -23,15 +23,19 @@
 
 ```bash
 # npm
-npm install @kysera/timestamps @kysera/repository kysely
+npm install @kysera/timestamps @kysera/executor @kysera/repository kysely@^0.29.10
 
 # pnpm
-pnpm add @kysera/timestamps @kysera/repository kysely
+pnpm add @kysera/timestamps @kysera/executor @kysera/repository kysely@^0.29.10
 
 # bun
-bun add @kysera/timestamps @kysera/repository kysely
+bun add @kysera/timestamps @kysera/executor @kysera/repository kysely@^0.29.10
 
-# deno
+```
+
+For Deno, configure the same registry and import through its npm compatibility layer.
+
+```typescript
 import { timestampsPlugin } from "npm:@kysera/timestamps"
 ```
 
@@ -40,7 +44,7 @@ import { timestampsPlugin } from "npm:@kysera/timestamps"
 ### 1. Add Timestamp Columns to Your Database
 
 ```sql
--- PostgreSQL / MySQL / SQLite
+-- PostgreSQL. Choose ALTER for an existing table or CREATE for a new table.
 ALTER TABLE users ADD COLUMN created_at TIMESTAMP;
 ALTER TABLE users ADD COLUMN updated_at TIMESTAMP;
 
@@ -57,12 +61,11 @@ CREATE TABLE users (
 ### 2. Setup Plugin
 
 ```typescript
-import { Kysely, PostgresDialect } from 'kysely'
+import { Kysely, PostgresDialect, type Generated, type Selectable } from 'kysely'
 import { Pool } from 'pg'
 import { createExecutor } from '@kysera/executor'
-import { createORM, createRepositoryFactory } from '@kysera/repository'
+import { createORM, createRepositoryFactory, nativeAdapter } from '@kysera/repository'
 import { timestampsPlugin } from '@kysera/timestamps'
-import { z } from 'zod'
 
 // Define database schema
 interface Database {
@@ -75,12 +78,13 @@ interface Database {
   }
 }
 
+type User = Selectable<Database['users']>
+type Input = Pick<User, 'email' | 'name'>
+
 // Create database connection
 const db = new Kysely<Database>({
   dialect: new PostgresDialect({
-    pool: new Pool({
-      /* config */
-    })
+    pool: new Pool({ connectionString: process.env.DATABASE_URL })
   })
 })
 
@@ -90,19 +94,17 @@ const executor = await createExecutor(db, [
 ])
 
 // Step 2: Create ORM with plugin-enabled executor
-const orm = await createORM(executor, [])
+const orm = await createORM<Database>(executor, [])
 
 // Step 3: Create repository
 const userRepo = orm.createRepository(executor => {
   const factory = createRepositoryFactory(executor)
-  return factory.create<'users', User>({
+  return factory.create({
     tableName: 'users',
-    mapRow: row => row as User,
+    mapRow: row => row,
     schemas: {
-      create: z.object({
-        email: z.string().email(),
-        name: z.string()
-      })
+      create: nativeAdapter<Input>(),
+      update: nativeAdapter<Partial<Input>>()
     }
   })
 })
@@ -378,7 +380,7 @@ The base `update()` method uses the repository's own primary key logic.
 
 ## 🤖 Automatic Behavior
 
-The timestamps plugin works through @kysera/executor's Unified Execution Layer to automatically manage timestamps on all operations.
+The timestamps plugin wraps repository mutations. Direct Kysely and DAL queries bypass these methods. The plugin adds fields before repository validation, so schemas that strip unknown keys must declare the timestamp fields. `nativeAdapter` passes through data without runtime validation. Validate external input before calling the repository.
 
 ### On Create
 
@@ -959,7 +961,9 @@ const db = new Kysely<Database>({
   })
 })
 
-// Recommended schema
+```
+
+```sql
 CREATE TABLE users (
   id SERIAL PRIMARY KEY,
   email VARCHAR(255) NOT NULL,
@@ -967,6 +971,10 @@ CREATE TABLE users (
   created_at TIMESTAMP DEFAULT NOW(),
   updated_at TIMESTAMP
 );
+```
+
+```typescript
+import { timestampsPlugin } from '@kysera/timestamps'
 
 // Timestamp format: ISO string
 const plugin = timestampsPlugin({
@@ -986,7 +994,9 @@ const db = new Kysely<Database>({
   })
 })
 
-// Recommended schema
+```
+
+```sql
 CREATE TABLE users (
   id INT AUTO_INCREMENT PRIMARY KEY,
   email VARCHAR(255) NOT NULL,
@@ -994,6 +1004,10 @@ CREATE TABLE users (
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME ON UPDATE CURRENT_TIMESTAMP
 );
+```
+
+```typescript
+import { timestampsPlugin } from '@kysera/timestamps'
 
 // Timestamp format: ISO string or DATETIME
 const plugin = timestampsPlugin({
@@ -1005,15 +1019,17 @@ const plugin = timestampsPlugin({
 
 ```typescript
 import { Kysely, SqliteDialect } from 'kysely'
-import Database from 'better-sqlite3'
+import SQLite from 'better-sqlite3'
 
 const db = new Kysely<Database>({
   dialect: new SqliteDialect({
-    database: new Database('app.db')
+    database: new SQLite('app.db')
   })
 })
 
-// Recommended schema (use TEXT for timestamps)
+```
+
+```sql
 CREATE TABLE users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   email TEXT NOT NULL,
@@ -1021,6 +1037,10 @@ CREATE TABLE users (
   created_at TEXT,
   updated_at TEXT
 );
+```
+
+```typescript
+import { timestampsPlugin } from '@kysera/timestamps'
 
 // Timestamp format: ISO string or Unix
 const plugin = timestampsPlugin({
@@ -1028,7 +1048,7 @@ const plugin = timestampsPlugin({
 })
 
 // Or use Unix timestamps with INTEGER columns
-const plugin = timestampsPlugin({
+const unixPlugin = timestampsPlugin({
   dateFormat: 'unix'  // Stored as INTEGER
 })
 ```
@@ -1093,7 +1113,7 @@ The timestamps plugin provides optional Zod schemas for configuration validation
 
 ```bash
 # Zod is optional - only needed if you use schema validation
-npm install zod
+npm install zod@^4.6.7
 ```
 
 ### Usage

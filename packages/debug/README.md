@@ -4,18 +4,20 @@ Debug utilities for Kysera - query logging, profiling, SQL formatting, and perfo
 
 ## Installation
 
+[Private registry and installation](https://github.com/kysera-dev/kysera#private-packages)
+
 ```bash
 # npm
-npm install @kysera/debug
+npm install @kysera/debug kysely@^0.29.10
 
 # pnpm
-pnpm add @kysera/debug
+pnpm add @kysera/debug kysely@^0.29.10
 
 # yarn
-yarn add @kysera/debug
+yarn add @kysera/debug kysely@^0.29.10
 
 # bun
-bun add @kysera/debug
+bun add @kysera/debug kysely@^0.29.10
 ```
 
 ## Features
@@ -26,18 +28,16 @@ bun add @kysera/debug
 - **SQL Formatting** - Format and highlight SQL for better readability
 - **Query Profiling** - Detailed performance analysis with statistics computed in a single pass over the ring buffer
 - **Circular Buffer** - O(1) memory-efficient metrics storage with automatic cleanup (ring buffer implementation)
-- **Zero Dependencies** - Only depends on `@kysera/core` and peer-depends on `kysely`
+- **Dependencies** - Uses `@kysera/core` and the application’s Kysely peer
 
 ## Quick Start
 
 ```typescript
-import { Kysely } from 'kysely'
+import type { Kysely } from 'kysely'
 import { withDebug } from '@kysera/debug'
 
 // Wrap your database with debug capabilities
-const db = new Kysely<Database>({
-  /* config */
-})
+declare const db: Kysely<{ users: { id: number } }> // Existing connection
 const debugDb = withDebug(db)
 
 // Execute queries - they're automatically logged and timed
@@ -47,6 +47,10 @@ await debugDb.selectFrom('users').selectAll().execute()
 const metrics = debugDb.getMetrics()
 console.log(`Executed ${metrics.length} queries`)
 ```
+
+Keep `logParams` off for sensitive data. The flag controls log formatting only. Metrics and custom callbacks can still contain raw values. When logging parameters, the formatter converts bigint values to strings and uses `<unserializable>` if serialization fails.
+
+See the [PostgreSQL example](../core/examples/before-after-comparison.md) to combine query timings with pool statistics.
 
 ## API Documentation
 

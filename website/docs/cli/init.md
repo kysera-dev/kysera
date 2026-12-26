@@ -8,7 +8,7 @@ description: Initialize a new Kysera project
 
 Initialize a new Kysera project with interactive or command-line options.
 
-The starter requires Node.js 22.18.0 or later. It pins Kysera packages to the CLI version and uses the CLI's dependency ranges for Kysely and the selected driver. The PostgreSQL and SQLite templates include their driver types.
+The starter requires Node.js 22.18.0 or later. It pins Kysera packages to the CLI version and uses the CLI's dependency ranges for Kysely and the selected driver. The PostgreSQL and SQLite TypeScript templates include their driver types.
 
 The generated `checkConnection()` runs `SELECT 1`, which works before the first migration. A failed query makes the basic starter exit with a nonzero status, the REST health route return HTTP 503 and the GraphQL health resolver report `unhealthy`.
 
@@ -17,6 +17,12 @@ The generated `checkConnection()` runs `SELECT 1`, which works before the first 
 ```bash
 kysera init [project-name]
 ```
+
+Omit the project name for interactive setup in a terminal. In a script, pass the project name and options explicitly. `--json` is unsupported and fails before files are written.
+
+:::caution Current directory
+`kysera init .` writes to the working directory without the nonempty-directory check used for a named project. Use an empty directory. Git initialization attempts to stage all files and create an initial commit unless you pass `--no-git`.
+:::
 
 ## Options
 
@@ -37,6 +43,8 @@ kysera init [project-name]
 ```
 
 ## Templates
+
+The trees below show the TypeScript templates. All include a database module and an example environment file. PostgreSQL and MySQL projects also include `SECURITY.md`.
 
 ### basic
 
@@ -67,7 +75,10 @@ Express.js REST API setup:
 my-app/
 ├── src/
 │   ├── index.ts
+│   ├── database.ts
 │   ├── routes/
+│   ├── controllers/
+│   ├── services/
 │   ├── repositories/
 │   └── middleware/
 ├── migrations/
@@ -82,7 +93,9 @@ Apollo GraphQL server:
 my-app/
 ├── src/
 │   ├── index.ts
+│   ├── database.ts
 │   ├── schema/
+│   ├── dataloaders/
 │   ├── resolvers/
 │   └── repositories/
 └── ...
@@ -108,7 +121,7 @@ Workspace tooling (e.g. `turbo.json`, `pnpm-workspace.yaml`) is not generated �
 
 ## Available Plugins
 
-Select during initialization:
+The selected packages are added as dependencies and marked enabled in the CLI configuration. The starter's `database` module creates a Kysely instance. Register the plugins with [`createExecutor`](/docs/api/executor) or [`createORM`](/docs/api/repository) to enable their runtime behavior.
 
 - `timestamps` - Automatic created_at/updated_at
 - `soft-delete` - Soft delete functionality
@@ -120,8 +133,7 @@ Select during initialization:
 ### Interactive Mode
 
 ```bash
-kysera init my-app
-# Prompts for all options
+kysera init
 ```
 
 ### Non-Interactive
@@ -136,9 +148,22 @@ kysera init my-app -d mysql -t graphql
 # With specific plugins
 kysera init my-app -p timestamps,audit,rls
 
-# Current directory
-kysera init . -d postgres
+# Current directory (empty)
+kysera init . -d postgres --no-git
 ```
+
+### JavaScript projects
+
+On `main`, `--no-typescript` creates ESM JavaScript source files, `kysera.config.js` and `eslint.config.js`. It omits `tsconfig.json`, the TypeScript build and type-check scripts, and TypeScript-only development dependencies. The published 0.10.3 CLI still generates a TypeScript starter even when it accepts this flag.
+
+```bash
+kysera init demo-js --no-typescript --database sqlite --package-manager npm --no-git
+cd demo-js
+npm run migrate:create -- create_users
+npm start
+```
+
+The generated `migrate:create` script passes `--no-ts`. For a direct CLI invocation use `kysera migrate create create_users --no-ts`. The application runs from `src/index.js`, and `npm run dev` uses Node's watch mode.
 
 ## Generated Files
 
@@ -150,7 +175,7 @@ export default {
     dialect: 'postgres',
     host: process.env.DB_HOST || 'localhost',
     port: Number(process.env.DB_PORT) || 5432,
-    database: process.env.DB_NAME || 'myapp',
+    database: process.env.DB_NAME || 'my-app',
     user: process.env.DB_USER || 'postgres',
     password: process.env.DB_PASSWORD || ''
   },
@@ -172,7 +197,7 @@ Migration state is tracked in the default `migrations` table; set `migrations.ta
 # Database Configuration
 DB_HOST=localhost
 DB_PORT=5432
-DB_NAME=myapp
+DB_NAME=my-app
 DB_USER=postgres
 DB_PASSWORD=
 
@@ -181,4 +206,9 @@ NODE_ENV=development
 PORT=3000
 ```
 
-Copy it to `.env` and fill in `DB_PASSWORD` — the CLI loads `.env` from the working directory automatically (without overriding variables already set in the environment).
+Copy the file to `.env` and set credentials for an existing database. The CLI reads `.env` in the working directory and preserves variables already set in the environment. The standalone starter reads `process.env`. For a compiled TypeScript starter, load the file explicitly when running Node.
+
+```bash
+npm run build
+node --env-file=.env dist/index.js
+```

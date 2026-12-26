@@ -1,62 +1,65 @@
 # @kysera/cli
 
-Comprehensive command-line interface for Kysera - A production-ready type-safe data access toolkit for TypeScript with enterprise-grade features.
+Use the Kysera CLI to inspect a database, generate TypeScript, manage migrations and diagnose local configuration. It supports PostgreSQL, MySQL and SQLite. The schema and native row-level security commands target PostgreSQL.
 
-## 🚀 Features
+## Install and check the CLI
 
-- **🗄️ Database Management** - Complete lifecycle management with PostgreSQL, MySQL, and SQLite support
-- **🔄 Migration System** - Robust migration creation, execution, and rollback with version control
-- **⚙️ Code Generation** - Generate type-safe models, repositories, and CRUD operations
-- **📊 Health Monitoring** - Real-time database health checks and performance metrics
-- **📝 Audit Logging** - Comprehensive audit trail with history tracking and restoration
-- **🧪 Test Utilities** - Test environment setup, fixtures, and intelligent data seeding
-- **🔌 Plugin System** - Extensible architecture with plugin discovery and configuration
-- **⚡ Performance** - Lazy loading, caching, connection pooling, and query optimization
-- **🎯 Developer Experience** - Verbose/quiet modes, dry-run support, progress indicators
+Use Node.js 22.18.0 or later. Configure the [private registry](https://github.com/kysera-dev/kysera#private-packages) for this shell and the project that will install dependencies.
 
-## 📦 Installation
-
-```bash
-# NPM
-npm install -g @kysera/cli
-
-# PNPM (recommended)
-pnpm add -g @kysera/cli
-
-# Yarn
-yarn global add @kysera/cli
-
-# Bun
-bun add -g @kysera/cli
-
-# Project-specific installation
+```sh
 pnpm add -D @kysera/cli
+pnpm exec kysera --version
+pnpm exec kysera --help
 ```
 
-## 🛠 Quick Start
+Run the following commands from a directory where the new project does not exist. SQLite requires no database server.
 
-```bash
-# Initialize a new project
-kysera init my-app --dialect postgres --typescript
-
-# Create and run migrations
-kysera migrate create add_users_table
-kysera migrate up
-
-# Generate models and repositories
-kysera generate model users
-kysera generate repository users --with-validation
-
-# Generate complete CRUD scaffolding
-kysera generate crud posts
-
-# Check database health
-kysera health check
+```sh
+pnpm exec kysera init my-app --database sqlite --package-manager pnpm --no-git
+cd my-app
+pnpm exec kysera doctor
+pnpm run build
+pnpm start
 ```
 
-## 🎯 Shell Completions
+The default template runs `SELECT 1`, closes the connection and exits with a nonzero status on a query failure. The `api` template reports a failed check at `GET /health` with HTTP 503. The `graphql` template returns `unhealthy` from the health resolver.
 
-Kysera CLI provides shell completion scripts for Bash, Zsh, and Fish shells to enhance your development experience with tab completion for commands, subcommands, and options.
+Use `--database postgres` or `--database mysql` for a server database. The CLI loads `.env` from the working directory and preserves existing environment variables. Export the same variables for the generated application. The starter pins Kysera packages to the CLI version and follows its driver and Kysely ranges. Use `--no-install` to inspect the generated TypeScript project before installing dependencies.
+
+## Commands
+
+| Command | Purpose |
+| --- | --- |
+| `init` | Generate a project |
+| `doctor` | Check runtime, configuration, driver availability, connection and package versions |
+| `migrate` | Create, inspect, apply and revert migrations |
+| `generate` (alias `g`) | Generate database types, models, repositories, schemas or CRUD code |
+| `db` | Manage databases and seed data |
+| `schema`, `rls` | Work with PostgreSQL schemas and row-level security |
+| `health`, `debug` | Inspect health, metrics and diagnostics |
+| `audit` | Inspect audit history and restore records |
+| `query`, `repository` | Analyze queries and inspect repositories |
+| `test` | Manage test environments, fixtures and seed data |
+| `plugin` | Inspect and manage plugins |
+
+Run `pnpm exec kysera <command> --help` or `pnpm exec kysera <command> <subcommand> --help` to see the available options.
+
+## Migrations and code generation
+
+```sh
+pnpm exec kysera migrate create add_users_table
+# Implement the migration's up and down functions, then review the plan.
+pnpm exec kysera migrate up --dry-run
+pnpm exec kysera migrate up
+pnpm exec kysera migrate status
+# These commands expect a users table in the configured database.
+pnpm exec kysera generate model users
+pnpm exec kysera generate repository users --with-validation
+```
+
+## Shell completions
+
+Run these examples from the installed `@kysera/cli` directory or `apps/cli` in the repository. They assume `kysera` is on the shell path.
 
 ### Bash
 
@@ -123,70 +126,11 @@ sudo cp scripts/completions/kysera.fish /usr/share/fish/vendor_completions.d/
 
 Fish will automatically load completions - no need to reload.
 
-### Features
-
-The completion scripts provide intelligent suggestions for:
-
-- **Commands**: All main commands (`init`, `migrate`, `generate`, `db`, etc.)
-- **Subcommands**: Context-aware subcommand completion (e.g., `migrate up`, `generate model`)
-- **Options**: All global and command-specific flags
-- **Values**: Predefined values for options like `--dialect`, `--validation`, `--strategy`
-- **Files**: File path completion for config files and output directories
-
-### Example Usage
-
-```bash
-# Type and press TAB:
-kysera <TAB>
-# Shows: init migrate generate db health audit debug query repository test plugin help
-
-kysera migrate <TAB>
-# Shows: create up down status list reset fresh
-
-kysera generate --validation <TAB>
-# Shows: zod yup joi none
-
-kysera --config <TAB>
-# Shows: file path completions for .ts, .js, .json files
-```
-
-## 📚 Command Overview
-
-| Command      | Description                      | Aliases |
-| ------------ | -------------------------------- | ------- |
-| `init`       | Initialize a new Kysera project  |         |
-| `migrate`    | Database migration management    |         |
-| `generate`   | Code generation utilities        | `g`     |
-| `db`         | Database management tools        |         |
-| `health`     | Health monitoring and metrics    |         |
-| `audit`      | Audit logging and history        |         |
-| `query`      | Query analysis and utilities     |         |
-| `test`       | Test environment management      |         |
-| `plugin`     | Plugin management                |         |
-| `debug`      | Debug and diagnostic tools       |         |
-| `repository` | Repository pattern utilities     |         |
-| `hello`      | Test command to verify CLI setup |         |
-| `stats`      | Show CLI performance statistics  |         |
-
-### Command Aliases
-
-Some commands support short aliases for faster typing:
-
-```bash
-# Generate command has 'g' alias
-kysera g model User
-kysera generate model User  # equivalent
-
-# Both commands do the same thing
-kysera g repository Post
-kysera generate repository Post  # equivalent
-```
-
-## ⚙️ Configuration
+## Configuration
 
 ### Configuration Files
 
-Kysera CLI uses [cosmiconfig](https://github.com/davidtheclark/cosmiconfig) for flexible configuration loading. The CLI will automatically search for configuration in the following locations (in order of priority):
+Kysera CLI uses [cosmiconfig](https://github.com/davidtheclark/cosmiconfig) for flexible configuration loading. The CLI checks the current directory and then its parents, using this order in each directory.
 
 1. `kysera.config.ts` (recommended for TypeScript projects)
 2. `kysera.config.js`
@@ -200,7 +144,7 @@ Kysera CLI uses [cosmiconfig](https://github.com/davidtheclark/cosmiconfig) for 
 You can also specify a custom config file using the `--config` flag:
 
 ```bash
-kysera migrate up --config ./custom-config.ts
+pnpm exec kysera migrate status --config ./custom-config.ts
 ```
 
 ### TypeScript Configuration
@@ -251,7 +195,7 @@ For simpler projects, you can use `kysera.config.json`:
 }
 ```
 
-## 🎯 Global Options
+## Global options
 
 The root command accepts these options. `--dry-run` requires explicit support from the selected command:
 
@@ -264,161 +208,30 @@ The root command accepts these options. `--dry-run` requires explicit support fr
 | `--json`              | Output results as JSON                              | `false`       |
 | `--no-color`          | Disable colored output                              | `false`       |
 | `--env <environment>` | Set environment (development/production/test)       | `development` |
-| `--stats`             | Show performance statistics after command execution | `false`       |
 
 `--dry-run` fails with `DRY_RUN_UNSUPPORTED` before a command runs if its help
 has no `--dry-run` option. It never turns an unsupported write into a preview.
-Interactive confirmation requires both input and output terminals. In CI, pipes,
-or JSON mode, pass `--force` explicitly for a confirmed operation; `--json`
-is an output format, not permission. Cancelling any setup or selection prompt
+Interactive confirmation requires both input and output terminals. For a command that requires confirmation and supports `--force`, review the target before specifying that option in a non-interactive session. `--json` alone grants no permission. Cancelling any setup or selection prompt
 stops before the corresponding write.
 
 ### Examples
 
-```bash
-# Verbose output with debug information
-kysera migrate up --verbose
-
-# Quiet mode - minimal output
-kysera generate model User --quiet
-
-# Preview changes without executing
-kysera migrate up --dry-run
-
-# Use custom config file
-kysera migrate up --config ./config/db.ts
-
-# JSON output for scripting
-kysera health check --json
-
-# Disable colors for CI/CD
-kysera test setup --no-color
-
-# Set environment
-kysera migrate up --env production
-
-# Show performance stats
-kysera generate crud Post --stats
+```sh
+pnpm exec kysera doctor --json
+pnpm exec kysera health check --json
+pnpm exec kysera --env test --config ./kysera.test.config.ts test fixtures --list
+pnpm exec kysera --env test --config ./kysera.test.config.ts test fixtures --load users.json posts.yaml --validate
 ```
 
-## 🛠 Built-in Utility Commands
+Use a dedicated test database. `--env test` sets `NODE_ENV`. Check the database selected by the configuration before running commands that load fixtures or remove test data.
 
-### Hello Command
+## Documentation
 
-Test command to verify CLI setup and configuration:
+- [CLI overview](https://kysera.dev/docs/cli/overview)
+- [Configuration](https://kysera.dev/docs/cli/configuration)
+- [Migrations](https://kysera.dev/docs/cli/migrate)
+- [Plugin development](https://kysera.dev/docs/plugins/authoring-guide)
 
-```bash
-# Basic hello
-kysera hello
-# Output: Hello, World! 👋
-
-# With custom name
-kysera hello --name John
-# Output: Hello, John! 👋
-
-# With verbose output
-kysera hello --verbose
-# Output:
-# Hello, World! 👋
-# CLI is working correctly!
-```
-
-### Stats Command
-
-Show CLI performance statistics including command load times, cache hit rates, and usage patterns:
-
-```bash
-kysera stats
-```
-
-Example output:
-
-```
-CLI Performance Statistics
-────────────────────────────────────────────────────────────
-Command Load Times:
-  migrate: 45ms (used 23 times)
-  generate: 38ms (used 15 times)
-  health: 12ms (used 8 times)
-
-Cache Hit Rate: 85%
-
-Most Used Commands:
-  1. migrate
-  2. generate
-  3. health
-────────────────────────────────────────────────────────────
-Startup time: 124ms
-```
-
-The stats command helps you:
-
-- Identify frequently used commands (which are preloaded for faster startup)
-- Monitor cache efficiency
-- Track command load times
-- Optimize CLI performance
-
-## 🧪 Testing Support
-
-```bash
-# Setup test environment
-kysera test setup --env test
-
-# Seed test data
-kysera test seed --count 1000 --strategy realistic
-
-# Load fixtures
-kysera test fixtures users.json posts.yaml
-
-# Teardown
-kysera test teardown --env test --force
-```
-
-### Docker Support
-
-```bash
-# Start test databases
-docker compose -f docker-compose.test.yml up -d
-
-# Run multi-database tests
-TEST_POSTGRES=true TEST_MYSQL=true pnpm test
-```
-
-## 🚀 Advanced Features
-
-### Progress Indicators
-
-```bash
-kysera migrate up
-✓ Running migration: 001_create_users.ts
-⠋ Running migration: 002_create_posts.ts [45%]
-```
-
-### Dry Run Mode
-
-```bash
-kysera migrate up --dry-run
-[DRY RUN] Would execute:
-  - 001_create_users.ts
-  - 002_create_posts.ts
-```
-
-### Performance Monitoring
-
-```bash
-kysera stats
-Command Load Times:
-  migrate: 45ms (23 uses)
-Cache Hit Rate: 85%
-```
-
-## 📖 Documentation
-
-- [Full Documentation](https://kysera.dev/docs/cli)
-- [API Reference](https://kysera.dev/api/cli)
-- [Migration Guide](https://kysera.dev/guides/migrations)
-- [Plugin Development](https://kysera.dev/guides/plugins)
-
-## 📄 License
+## License
 
 MIT © Kysera Team

@@ -78,7 +78,7 @@ interception is never silently lost:
 - `with()` / `withRecursive()` — CTE callbacks receive a plugin-aware creator;
   the kysely 0.29 direct-expression form (`with(name, query)`) passes through
 - `$pickTables()` / `$omitTables()` / `$extendTables()` / `withTables()` — re-proxied
-- `withPlugin()` / `withoutPlugins()` — re-proxied (kysera plugins survive)
+- `withPlugin()` / `withoutPlugins()` retain Kysera interceptors. `withoutPlugins()` removes Kysely plugins, including the schema set by `withSchema()`. Reapply that scope before making a schema-specific query.
 - `transaction()` — full builder surface including `setIsolationLevel()` and
   `setAccessMode()`; the callback receives a plugin-aware transaction
 - `startTransaction()` — controlled transactions are plugin-aware, including
@@ -1032,16 +1032,18 @@ const result = await executor
 
 While the executor provides powerful plugin capabilities, there are some limitations to be aware of:
 
-### 1. SQL Template Strings (`sql`...`)
+### 1. SQL Template Strings
 
 Raw SQL template strings bypass plugin interception entirely:
 
-{/* doc-snippet: skip */}
 ```typescript
+import { createExecutor } from '@kysera/executor'
+import { softDeletePlugin } from '@kysera/soft-delete'
+import { sql } from 'kysely'
 const executor = await createExecutor(db, [softDeletePlugin()])
 
 // ❌ NO plugin filtering - raw SQL bypasses interception
-const users = await sql<User[]>`SELECT * FROM users`.execute(executor)
+const { rows: rawUsers } = await sql<User>`SELECT * FROM users`.execute(executor)
 // Returns ALL users including deleted ones
 
 // ✅ Use query builder instead
@@ -1055,8 +1057,9 @@ const users = await executor.selectFrom('users').selectAll().execute()
 
 CTEs using `.with()` and `.withRecursive()` **are** intercepted. The executor wraps the callback so that queries inside the CTE definition go through the plugin proxy, and the result of `.with()` is also wrapped:
 
-{/* doc-snippet: skip */}
 ```typescript
+import { createExecutor } from '@kysera/executor'
+import { softDeletePlugin } from '@kysera/soft-delete'
 const executor = await createExecutor(db, [softDeletePlugin()])
 
 // ✅ Plugin filtering applied inside CTE
@@ -1069,11 +1072,9 @@ const result = await executor
   .execute()
 
 // ✅ Recursive CTEs also intercepted
-const result = await executor
-  .withRecursive('tree', qb =>
-    qb.selectFrom('categories').selectAll() // plugins applied
-  )
-  .selectFrom('tree')
+const visible = await executor
+  .withRecursive('visible_posts', qb => qb.selectFrom('posts').selectAll())
+  .selectFrom('visible_posts')
   .selectAll()
   .execute()
 ```
@@ -1082,13 +1083,14 @@ const result = await executor
 
 Queries built outside the executor context don't get plugin interception:
 
-{/* doc-snippet: skip */}
 ```typescript
+import { createExecutor } from '@kysera/executor'
+import { softDeletePlugin } from '@kysera/soft-delete'
 const executor = await createExecutor(db, [softDeletePlugin()])
 
 // ❌ Building query before passing to executor
 const baseQuery = db.selectFrom('users').selectAll()
-const users = await baseQuery.execute() // No plugins applied
+const unfiltered = await baseQuery.execute() // No Kysera interceptors
 
 // ✅ Build query through executor
 const users = await executor.selectFrom('users').selectAll().execute()
@@ -1100,8 +1102,9 @@ const users = await executor.selectFrom('users').selectAll().execute()
 
 Subqueries created with `.selectFrom()` inside expressions don't trigger interception:
 
-{/* doc-snippet: skip */}
 ```typescript
+import { createExecutor } from '@kysera/executor'
+import { softDeletePlugin } from '@kysera/soft-delete'
 const executor = await createExecutor(db, [softDeletePlugin()])
 
 // ⚠️ Outer query gets filtering, subquery doesn't
@@ -1119,8 +1122,8 @@ const posts = await executor
   ])
   .execute()
 
-// ✅ Workaround: Use joins or apply filters manually
-const posts = await executor
+// Filter the joined table explicitly.
+const visiblePosts = await executor
   .selectFrom('posts')
   .innerJoin('users', 'users.id', 'posts.user_id')
   .where('users.deleted_at', 'is', null) // Manual filter for join
@@ -1333,11 +1336,10 @@ These methods trigger plugin interception:
 
 Methods not listed above pass through without interception (bound to the target); derived-instance methods (`withSchema()`, `transaction()`, `with()`, ...) return re-wrapped instances so plugins are never silently lost.
 
-:::note CTE names are not intercepted
-After registering a CTE via `.with('name', cb)`, the executor tracks `'name'` and **skips plugin interception** when it later appears in `selectFrom('name')` (or the other intercepted methods) — a CTE is not a real table, so filtering it would break the query. Two consequences:
+:::note Interception inside common table expressions
+In `with()` and `withRecursive()`, the callback receives a plugin-aware query creator. A physical table read such as `qb.selectFrom('users')` inside that callback runs the query interceptors. A subsequent unqualified read of the CTE name skips them, so the executor never adds an extra filter to the CTE result.
 
-- **Plugin authors:** don't expect `interceptQuery` to fire for CTE names; the CTE's inner query builder also never originates from the proxy, so its contents cannot be intercepted here either.
-- **Soft-delete / RLS users:** apply filters manually *inside* the CTE body — `db.with('active', qb => qb.selectFrom('users').where('deleted_at', 'is', null))` — because plugin filters won't be added to the CTE definition or to selects from it.
+A schema-qualified physical table or a write target still receives interception even if a CTE has the same name. A prebuilt expression passed directly to `with()` keeps the rules of the builder that created it. Construct it through the executor to apply Kysera filters.
 :::
 
 ### Plugin Lifecycle

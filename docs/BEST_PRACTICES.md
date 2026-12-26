@@ -52,7 +52,8 @@ Use plugins and factory functions instead of extending classes:
 
 ```typescript
 // ✅ Good: Composition with plugins
-const userRepo = withAudit(withSoftDelete(createRepository(db, 'users', userSchema)))
+const orm = await createORM(db, [softDeletePlugin({ tables: ['users'] }), auditPlugin({ tables: ['users'] })])
+const userRepo = orm.createRepository(createUserRepository)
 
 // ❌ Bad: Deep inheritance hierarchies
 class AuditableUserRepository extends SoftDeleteRepository<User> {}
@@ -64,13 +65,13 @@ class AuditableUserRepository extends SoftDeleteRepository<User> {}
 
 ### ✅ Do: Create Repository Factories
 
-Use `createRepositoryFactory` for clean, reusable repository creation:
+Use `createRepositoriesFactory` for clean, reusable repository creation:
 
 ```typescript
 // ✅ Good: Factory pattern
-import { createRepositoryFactory } from '@kysera/repository'
+import { createRepositoriesFactory } from '@kysera/repository'
 
-const createRepositories = createRepositoryFactory({
+const createRepositories = createRepositoriesFactory({
   users: createUserRepository,
   posts: createPostRepository,
   comments: createCommentRepository
@@ -79,13 +80,13 @@ const createRepositories = createRepositoryFactory({
 // Usage in transactions
 await db.transaction().execute(async (trx) => {
   const repos = createRepositories(trx)
-  await repos.users.create({ ... })
+  await repos.users.create({ email: 'ada@example.com', name: 'Ada' })
 })
 ```
 
 ### ✅ Do: Define Clear Schema Boundaries
 
-Separate create, update, and entity schemas:
+Separate create, update and entity schemas. Wrap each Zod schema with `zodAdapter` from `@kysera/repository` when passing it to a repository.
 
 ```typescript
 // ✅ Good: Clear schema boundaries
@@ -155,7 +156,7 @@ const profileData = await fetchExternalProfile(input.socialId)
 
 await db.transaction().execute(async trx => {
   // Quick database operations only
-  const user = await trx.insertInto('users').values(userData).execute()
+  const user = await trx.insertInto('users').values(userData).returning('id').executeTakeFirstOrThrow()
   await trx
     .insertInto('profiles')
     .values({ ...profileData, user_id: user.id })
@@ -164,7 +165,7 @@ await db.transaction().execute(async trx => {
 
 // ❌ Bad: Long transaction with external calls
 await db.transaction().execute(async trx => {
-  const user = await trx.insertInto('users').values(input).execute()
+  const user = await trx.insertInto('users').values(input).returning('id').executeTakeFirstOrThrow()
   await sendWelcomeEmail(user.email) // ❌ External call in transaction
   await updateExternalService(user.id) // ❌ External call in transaction
 })
@@ -205,14 +206,14 @@ await db.transaction().execute(async (trx) => {
   const trxRepos = createRepositories(trx)
   const dbRepos = createRepositories(db) // ❌ Wrong executor!
 
-  await trxRepos.users.create({ ... }) // In transaction
+  await trxRepos.users.create({ email, name }) // In transaction
   await dbRepos.audit.log('created')    // ❌ Outside transaction!
 })
 
 // ✅ Good: Consistent executor usage
 await db.transaction().execute(async (trx) => {
   const repos = createRepositories(trx) // All use transaction
-  await repos.users.create({ ... })
+  await repos.users.create({ email, name })
   await repos.audit.log('created') // Both in same transaction
 })
 ```
@@ -221,23 +222,23 @@ await db.transaction().execute(async (trx) => {
 
 ## Validation Strategy
 
-### ✅ Do: Use Environment-Based Validation
+### Configure repository validation
 
-Configure validation based on environment:
+`validationStrategy` controls input parsing. Set it to `'strict'` to parse input with the supplied schemas. `validateDbResults` controls entity checks on reads and requires an entity schema. The environment helper `getValidationMode()` is separate from these repository settings.
 
 ```typescript
-// ✅ Good: Environment-aware configuration
-// Development: validate everything
-process.env.KYSERA_VALIDATION_MODE = 'always'
+import { createRepositoryFactory, zodAdapter } from '@kysera/repository'
 
-// Production: validate inputs only
-process.env.KYSERA_VALIDATION_MODE = 'production'
-
-const userRepo = createRepository(db, 'users', {
-  schemas: userSchemas,
-  validationOptions: {
-    mode: getValidationMode() // Respects environment
-  }
+const userRepo = createRepositoryFactory(db).create({
+  tableName: 'users',
+  mapRow: row => row,
+  schemas: {
+    entity: zodAdapter(userSchemas.entity),
+    create: zodAdapter(userSchemas.create),
+    update: zodAdapter(userSchemas.update)
+  },
+  validationStrategy: 'strict',
+  validateDbResults: true
 })
 ```
 
@@ -267,7 +268,9 @@ app.post('/users', async (req, res) => {
 })
 ```
 
-### ✅ Do: Use Custom Validation for Complex Rules
+### Use custom validation for complex rules
+
+Keep the unique constraint in the database. Another transaction may insert a matching row after this preliminary check.
 
 ```typescript
 // ✅ Good: Custom validation for business rules
@@ -279,7 +282,7 @@ const createUserSchema = z
   .refine(
     async data => {
       // Custom business rule: check if email is unique
-      const existing = await userRepo.findByEmail(data.email)
+      const existing = await userRepo.findOne({ where: { email: data.email } })
       return !existing
     },
     { message: 'Email already exists' }
@@ -295,21 +298,17 @@ const createUserSchema = z
 Leverage Kysera's error hierarchy for specific error handling:
 
 ```typescript
-import { DatabaseError, UniqueConstraintError, NotFoundError } from '@kysera/core'
+import { DatabaseError, UniqueConstraintError, parseDatabaseError } from '@kysera/core'
 
 try {
-  await userRepo.create({ email: 'duplicate@example.com' })
-} catch (error) {
+  await userRepo.create({ email: 'duplicate@example.com', name: 'Ada' })
+} catch (cause) {
+  const error = cause instanceof DatabaseError ? cause : parseDatabaseError(cause, 'postgres')
   if (error instanceof UniqueConstraintError) {
     return res.status(409).json({ error: 'Email already exists' })
   }
 
-  if (error instanceof DatabaseError) {
-    logger.error('Database error:', error.originalError)
-    return res.status(500).json({ error: 'Database error' })
-  }
-
-  throw error // Unknown error
+  throw cause
 }
 ```
 
@@ -322,9 +321,7 @@ try {
 } catch (error) {
   logger.error('Failed to update user', {
     userId,
-    data,
-    error: error instanceof Error ? error.message : String(error),
-    stack: error instanceof Error ? error.stack : undefined
+    kind: error instanceof Error ? error.name : 'unknown'
   })
   throw error
 }
@@ -344,11 +341,8 @@ try {
 try {
   await userRepo.delete(userId)
 } catch (error) {
-  logger.warn('User deletion failed', { userId, error })
-  // Re-throw if appropriate
-  if (error instanceof DatabaseError) {
-    throw new ApplicationError('Failed to delete user')
-  }
+  logger.warn('User deletion failed', { userId })
+  throw error
 }
 ```
 
@@ -397,63 +391,48 @@ res.json({
 ```typescript
 // ❌ Bad: Offset pagination with millions of rows
 // Performance degrades significantly at high offsets
-const page = 10000 // Skip 200,000 rows!
+const page = 10000 // Skip 199,980 rows at 20 per page
 const result = await paginate(query, { page, limit: 20 })
 
 // ✅ Good: Cursor pagination doesn't have this problem
-const result = await paginateCursor(query, { cursor, limit: 20 })
+const next = await paginateCursor(query, {
+  cursor,
+  orderBy: [{ column: 'id', direction: 'asc' }],
+  limit: 20
+})
 ```
 
 ---
 
 ## Plugin Usage
 
-### ✅ Do: Order Plugins Correctly
+### Scope plugins to their tables
 
-Plugin order matters - outer plugins wrap inner plugins:
-
-```typescript
-// ✅ Good: Logical plugin order
-// 1. Audit (outermost - captures everything)
-// 2. Soft Delete (affects queries)
-// 3. Timestamps (innermost - modifies data)
-const userRepo = withAudit(
-  withSoftDelete(withTimestamps(createRepository(db, 'users', userSchema)))
-)
-```
-
-### ✅ Do: Configure Plugins Per-Table
+`createORM` resolves dependencies before using priority and plugin name to break ties. The repository factory receives the resulting executor. The example keeps the audit log outside the audited set and applies timestamps only to tables with the required columns.
 
 ```typescript
-// ✅ Good: Different plugins for different tables
-const createRepositories = createRepositoryFactory({
-  users: db => withAudit(withSoftDelete(createUserRepository(db))),
-  audit_logs: db => createAuditLogRepository(db), // No plugins
-  sessions: db => withTimestamps(createSessionRepository(db)) // Only timestamps
-})
+import { createORM } from '@kysera/repository'
+import { softDeletePlugin } from '@kysera/soft-delete'
+import { timestampsPlugin } from '@kysera/timestamps'
+import { auditPlugin } from '@kysera/audit'
+
+const orm = await createORM(db, [
+  auditPlugin({ tables: ['users'] }),
+  softDeletePlugin({ tables: ['users'] }),
+  timestampsPlugin({ tables: ['users', 'sessions'] })
+])
+const users = orm.createRepository(createUserRepository)
+const sessions = orm.createRepository(createSessionRepository)
 ```
 
-### ❌ Don't: Apply Audit Plugin to Audit Tables
-
-```typescript
-// ❌ Bad: Audit plugin on audit table creates infinite loop!
-const auditRepo = withAudit(
-  createRepository(db, 'audit_logs', auditSchema),
-  { auditTable: 'audit_logs' } // ❌ Auditing itself!
-)
-
-// ✅ Good: No audit plugin on audit table
-const auditRepo = createRepository(db, 'audit_logs', auditSchema)
-```
-
----
+Use `users.withTransaction(trx)` and `sessions.withTransaction(trx)` inside a transaction. Raw SQL does not call the repository extensions.
 
 ## Testing
 
 ### ✅ Do: Use Transaction-Based Tests
 
 ```typescript
-import { testInTransaction } from '@kysera/core'
+import { testInTransaction } from '@kysera/testing'
 
 describe('User Repository', () => {
   it('should create user', async () => {
@@ -477,12 +456,13 @@ describe('User Repository', () => {
 ### ✅ Do: Use Factories for Test Data
 
 ```typescript
-import { createFactory } from '@kysera/core'
+import { createFactory } from '@kysera/testing'
 
 // ✅ Good: Reusable test data factories
-const userFactory = createFactory<User>({
-  email: () => `user-${Date.now()}@example.com`,
-  name: () => `User ${Date.now()}`,
+let sequence = 0
+const userFactory = createFactory<{ email: string; name: string; status: string }>({
+  email: () => `user-${++sequence}@example.com`,
+  name: 'Test user',
   status: 'active'
 })
 
@@ -557,7 +537,7 @@ const users = await db.selectFrom('users').selectAll().execute()
 const names = users.map(u => u.name)
 
 // ✅ Good: Select only needed columns
-const users = await db.selectFrom('users').select(['id', 'name']).execute()
+const summary = await db.selectFrom('users').select(['id', 'name']).execute()
 ```
 
 ---
@@ -570,12 +550,11 @@ const users = await db.selectFrom('users').select(['id', 'name']).execute()
 // ✅ Good: Always validate and sanitize
 const createUserSchema = z.object({
   email: z.string().email().toLowerCase(), // Sanitize
-  name: z.string().min(1).max(100).trim(), // Validate length
-  role: z.enum(['user', 'admin']) // Restrict values
+  name: z.string().trim().min(1).max(100)
 })
 
 const input = createUserSchema.parse(req.body)
-await userRepo.create(input)
+await userRepo.create({ ...input, role: 'user' }) // The service assigns the role.
 ```
 
 ### ✅ Do: Use Parameterized Queries
@@ -588,32 +567,23 @@ await db
   .selectAll()
   .execute()
 
-// ❌ Bad: Raw SQL with string interpolation
-await sql`SELECT * FROM users WHERE email = '${userInput}'` // ❌ SQL injection risk!
+// Kysely's sql tag also binds values. Do not quote the placeholder.
+await sql`SELECT * FROM users WHERE email = ${userInput}`.execute(db)
 ```
 
-### ✅ Do: Implement Row-Level Security
+### Restrict the query before fetching records
+
+Use the authenticated identity supplied by the server. This query constrains a single read. Use [row-level security](../packages/rls/README.md) for shared policies on reads and writes.
 
 ```typescript
-// ✅ Good: Enforce access control in repositories
-class UserRepository {
-  async findById(id: number, requestUserId: number): Promise<User> {
-    const user = await this.db
-      .selectFrom('users')
-      .where('id', '=', id)
-      .selectAll()
-      .executeTakeFirst()
-
-    if (!user) throw new NotFoundError('User not found')
-
-    // Enforce access control
-    if (user.id !== requestUserId && !user.is_public) {
-      throw new ForbiddenError('Access denied')
-    }
-
-    return user
-  }
-}
+const visibleUser = await db.selectFrom('users')
+  .where('id', '=', id)
+  .where(eb => eb.or([
+    eb('id', '=', requestUserId),
+    eb('is_public', '=', true)
+  ]))
+  .select(['id', 'name'])
+  .executeTakeFirst()
 ```
 
 ### ❌ Don't: Log Sensitive Data
@@ -638,10 +608,10 @@ logger.info('User created', {
 ## Additional Resources
 
 - [Getting Started Guide](./GETTING_STARTED.md)
-- [API Documentation](./docs/api/index.html)
-- [Migration Guide](./packages/migrations/README.md)
+- [API Documentation](https://kysera.dev/docs/api/overview)
+- [Migration Guide](../packages/migrations/README.md)
 - [Plugin Authoring Guide](./PLUGIN_AUTHORING_GUIDE.md)
-- [Specification](./specs/spec.md)
+- [Architecture](https://kysera.dev/docs/core-concepts/architecture)
 
 ---
 
@@ -671,8 +641,3 @@ logger.info('User created', {
 - Select unnecessary columns
 - Log sensitive data
 - Use string interpolation in SQL
-
----
-
-**Version**: 0.1.0
-**Last Updated**: 2025-10-01

@@ -8,7 +8,7 @@ Unified Execution Layer for Kysera - plugin-aware Kysely wrapper that enables pl
 
 **Key Features:**
 
-- **Zero Overhead Path** - No performance penalty when no plugins or interceptors are used
+- **Fast path** - Skips interception when disabled or no query hooks are registered
 - **Minimal Overhead** - <15% overhead with 1-3 interceptor plugins in production workloads
 - **Type Safe** - Full TypeScript support with all Kysely types preserved
 - **Transaction Support** - Plugins automatically propagate through transactions
@@ -17,8 +17,10 @@ Unified Execution Layer for Kysera - plugin-aware Kysely wrapper that enables pl
 
 ## Installation
 
+[Private registry and installation](https://github.com/kysera-dev/kysera#private-packages)
+
 ```bash
-pnpm add @kysera/executor kysely
+pnpm add @kysera/executor kysely@^0.29.10
 ```
 
 ## Quick Start
@@ -29,17 +31,20 @@ pnpm add @kysera/executor kysely
 import { createExecutor } from '@kysera/executor'
 import { softDeletePlugin } from '@kysera/soft-delete'
 import { Kysely, PostgresDialect } from 'kysely'
+import { Pool } from 'pg'
+
+type Database = { users: { id: string; deleted_at: Date | null } }
 
 const db = new Kysely<Database>({
   dialect: new PostgresDialect({
-    /* config */
+    pool: new Pool({ connectionString: process.env.DATABASE_URL })
   })
 })
 
 // Create executor with plugins
 const executor = await createExecutor(db, [softDeletePlugin()])
 
-// All queries now have soft-delete filter applied automatically
+// SELECT on this table excludes rows with deleted_at set
 const users = await executor.selectFrom('users').selectAll().execute()
 // Returns only non-deleted users
 ```
@@ -80,7 +85,7 @@ await withTransaction(executor, async ctx => {
     .insertInto('users')
     .values({ name: 'Alice' })
     .returningAll()
-    .executeTakeFirst()
+    .executeTakeFirstOrThrow()
 
   const post = await ctx.db
     .insertInto('posts')
@@ -124,9 +129,7 @@ const executor = await createExecutor(db, [softDeletePlugin(), auditPlugin()])
 
 **Performance:**
 
-- Zero overhead when `plugins = []` or `enabled = false`
-- Zero overhead when plugins have no `interceptQuery` hook
-- Minimal overhead with interceptor plugins (<15% for 1-3 plugins)
+The executor skips query interception when disabled or when no plugin has an `interceptQuery` hook. It still provides executor metadata and transaction wrapping.
 
 ---
 
@@ -401,12 +404,12 @@ function resolvePluginOrder(plugins: readonly Plugin[]): Plugin[]
 ```typescript
 const plugins = [
   { name: 'audit', version: '1.0.0', priority: 50 },
-  { name: 'soft-delete', version: '1.0.0', priority: 100 },
-  { name: 'rls', version: '1.0.0', priority: 90 }
+  { name: 'soft-delete', version: '1.0.0', priority: 500 },
+  { name: 'rls', version: '1.0.0', priority: 1000 }
 ]
 
 const sorted = resolvePluginOrder(plugins)
-// Result: [soft-delete (100), rls (90), audit (50)]
+// Result: [rls (1000), soft-delete (500), audit (50)]
 ```
 
 ---
@@ -805,32 +808,27 @@ The repository internally uses `createExecutor` to power plugin functionality.
 Use namespaced names to avoid conflicts:
 
 ```typescript
-// Good
-{ name: '@kysera/soft-delete', version: '1.0.0' }
-{ name: '@myorg/custom-plugin', version: '1.0.0' }
-
-// Bad
-{ name: 'soft-delete', version: '1.0.0' }
-{ name: 'plugin', version: '1.0.0' }
+const names = ['@kysera/soft-delete', '@myorg/custom-plugin']
 ```
 
 ### 2. Plugin Priority
 
-Reserve priority ranges for different concerns:
+The built-in plugins use these priorities, with higher values running first.
 
-- **100-199**: Core data filters (soft-delete, RLS)
-- **50-99**: Middleware (audit, logging)
-- **0-49**: Post-processing (caching, enrichment)
+- 1000 for row-level security
+- 500 for soft-delete filtering
+- 100 for timestamps
+- 50 for audit logging
 
 ### 3. Use Dependencies
 
 Declare dependencies explicitly to ensure correct load order:
 
 ```typescript
-{
-  name: '@kysera/audit',
+const reportPlugin = {
+  name: '@myorg/report',
   version: '1.0.0',
-  dependencies: ['@kysera/soft-delete'], // Audit needs soft-delete
+  dependencies: ['@kysera/soft-delete'],
   priority: 40
 }
 ```
@@ -840,7 +838,7 @@ Declare dependencies explicitly to ensure correct load order:
 Use `conflictsWith` to prevent incompatible plugins:
 
 ```typescript
-{
+const hardDelete = {
   name: '@myorg/hard-delete',
   version: '1.0.0',
   conflictsWith: ['@kysera/soft-delete']
@@ -852,7 +850,7 @@ Use `conflictsWith` to prevent incompatible plugins:
 Always maintain type safety when modifying query builders:
 
 ```typescript
-interceptQuery<QB>(qb: QB, context: QueryBuilderContext): QB {
+function interceptQuery<QB>(qb: QB, context: QueryBuilderContext): QB {
   // Cast to any only when necessary
   if (context.operation === 'select') {
     return (qb as any).where('deleted_at', 'is', null) as QB;
@@ -1024,7 +1022,7 @@ Plugins must handle type safety internally by:
 **Example:**
 
 ```typescript
-interceptQuery<QB>(qb: QB, context: QueryBuilderContext): QB {
+function interceptQuery<QB>(qb: QB, context: QueryBuilderContext): QB {
   if (context.operation === 'select') {
     // Cast to SelectQueryBuilder for type-safe WHERE clause
     type GenericSelect = SelectQueryBuilder<Record<string, unknown>, string, Record<string, unknown>>;
@@ -1079,69 +1077,20 @@ return Object.assign(db, {
 
 **Why:** `KyseraExecutor<DB> = Kysely<DB> & KyseraExecutorMarker<DB>`, and we're adding exactly those marker properties.
 
-### Transaction API Limitation
+### Transaction builders and derived executors
 
-The wrapped transaction only exposes the `.execute()` method, not `.setIsolationLevel()` or other transaction builder methods.
-
-**Why this limitation exists:**
-
-1. **Simplicity**: Keeps the plugin system simple and focused on query interception
-2. **Intent**: Isolation level should be set before plugin interception begins
-3. **Common case**: Most applications use default isolation levels
-
-**Escape Hatch: Using `__rawDb`**
-
-You can access the raw database instance via `executor.__rawDb` or `ctx.db.__rawDb` to bypass plugins when needed:
+Use Kysely’s transaction builder on the executor to keep interception active.
 
 ```typescript
-import { withTransaction } from '@kysera/dal'
-
-// Within a transaction, access raw db for special cases:
-await withTransaction(executor, async ctx => {
-  // Regular query with plugins
-  const users = await ctx.db.selectFrom('users').selectAll().execute()
-
-  // Access raw db to bypass plugins
-  if ('__rawDb' in ctx.db) {
-    const rawDb = ctx.db.__rawDb
-
-    // This bypasses all plugins including soft-delete
-    const deletedUsers = await rawDb
-      .selectFrom('users')
-      .where('deleted_at', 'is not', null)
-      .selectAll()
-      .execute()
-  }
-
-  return users
-})
-```
-
-**Workaround for advanced use cases:**
-
-```typescript
-// Use raw database to set isolation level
-await executor.__rawDb
-  .transaction()
+const rows = await executor.transaction()
   .setIsolationLevel('serializable')
-  .execute(async trx => {
-    // Transaction runs with custom isolation level
-    // but without plugin interception
-  })
+  .setAccessMode('read only')
+  .execute(async trx => trx.selectFrom('users').selectAll().execute())
 ```
 
-**Alternative pattern:**
+`startTransaction()` also wraps the controlled transaction. The caller must explicitly commit or roll back that transaction. Use the callback builder when you want Kysely to manage completion.
 
-```typescript
-// For plugins + custom isolation, wrap manually:
-await executor.__rawDb
-  .transaction()
-  .setIsolationLevel('serializable')
-  .execute(async trx => {
-    const wrappedTrx = wrapTransaction(trx, getPlugins(executor))
-    // Now plugins are active in transaction with custom isolation
-  })
-```
+`withPluginMetadata(executor, metadata)` derives a scoped executor. Child keys override inherited values without mutating the parent or re-enabling disabled interception. Kysely’s `withoutPlugins()` clears native plugins, including the default schema added by `withSchema()`. Kysera interception remains active. Calling `getRawDb` bypasses Kysera interception, so avoid it for queries that depend on access policies.
 
 ### Type Safety Philosophy
 
@@ -1190,7 +1139,7 @@ These architectural decisions allow the executor to provide a seamless plugin sy
 **Solution:** Use type assertions carefully:
 
 ```typescript
-interceptQuery<QB>(qb: QB, context: QueryBuilderContext): QB {
+function interceptQuery<QB>(qb: QB, context: QueryBuilderContext): QB {
   // Cast to any, apply method, cast back to QB
   return (qb as any).where('column', '=', value) as QB;
 }

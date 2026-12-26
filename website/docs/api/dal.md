@@ -28,7 +28,7 @@ npm install @kysera/soft-delete @kysera/rls @kysera/audit
 `@kysera/dal` provides a functional approach to database access as an alternative to traditional repository patterns. Instead of classes and methods, you write **query functions** that are composable, type-safe, and easy to test.
 
 :::info
-**Native Plugin Support!** DAL now seamlessly integrates with `@kysera/executor` to provide automatic plugin interception (soft-delete, RLS, audit, etc.) while maintaining a clean functional API. Plugins automatically propagate through transactions via `withTransaction()`.
+Pass a Kysera executor to share query interceptors such as soft-delete filters and RLS policies. Timestamp injection and audit logging are repository extensions. Direct DAL writes require their own handling for those features.
 :::
 
 ## Key Features
@@ -159,6 +159,8 @@ const myQuery = createQuery((ctx: DbContext<Database>, id: number) => {
 ```
 
 ### Transactions
+
+`withTransaction()` retains the active executor chain, plugin metadata and schema. A disabled interceptor stays disabled. Pass the callback context to every query that belongs to the transaction. When mixing in a repository, use [transaction rebinding](/docs/core-concepts/transactions).
 
 Execute multiple queries atomically within a transaction:
 
@@ -1249,14 +1251,9 @@ await withTransaction(executor, async ctx => {
 })
 ```
 
-**How plugin propagation works internally:**
+**How transaction context is preserved**
 
-1. `withTransaction()` checks if the database is a `KyseraExecutor` using `isKyseraExecutor(db)`
-2. If yes, it retrieves plugins using `getPlugins(db)` and wraps the Kysely transaction using `wrapTransaction(trx, plugins)`
-3. The wrapped transaction is placed in the context, so all queries automatically have plugins applied
-4. If using raw Kysely (without executor), creates a standard Kysely transaction without plugins
-
-This ensures consistent plugin behavior across both regular queries and transactional queries.
+The top-level transaction builder is created from the supplied database or context. A Kysera executor passes its active interceptors and metadata to the transaction. DAL marks it as transactional, retains the parent schema and passes it to the callback. Reconstructing the chain from the full configured plugin list would re-enable disabled interceptors. A raw Kysely instance has no Kysera chain to inherit.
 
 ### Manual Integration Patterns (Without KyseraExecutor)
 
@@ -1406,8 +1403,8 @@ const getUserStats = createQuery((ctx: DbContext<Database>, userId: number) =>
 
 // Use both patterns with DAL executor
 await withTransaction(executor, async ctx => {
-  // Repository for writes (with extension methods)
-  const userRepo = orm.createRepository(createUserRepository)
+  // Bind the repository to the transaction shared with the read.
+  const userRepo = orm.createRepository(createUserRepository).withTransaction(ctx.db as import('kysely').Transaction<Database>)
   const user = await userRepo.create({ email: 'test@example.com' })
 
   // DAL for complex reads (with plugin filtering)
@@ -1436,8 +1433,8 @@ const getUserStats = createQuery((ctx: DbContext<Database>, userId: number) =>
 
 // Use orm.transaction() - context works with both Repository and DAL
 await orm.transaction(async ctx => {
-  // Repository for writes (with extension methods)
-  const userRepo = orm.createRepository(createUserRepository)
+  // Bind the repository to the transaction shared with the read.
+  const userRepo = orm.createRepository(createUserRepository).withTransaction(ctx.db as import('kysely').Transaction<Database>)
   const user = await userRepo.create({ email: 'test@example.com' })
 
   // DAL for complex reads (same transaction context)

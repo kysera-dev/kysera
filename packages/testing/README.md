@@ -4,16 +4,18 @@ Testing utilities for Kysera - transaction isolation, factories, seeding, and te
 
 ## Installation
 
+[Private registry and installation](https://github.com/kysera-dev/kysera#private-packages)
+
 Install as a development dependency:
 
 ```bash
-npm install --save-dev @kysera/testing
+npm install --save-dev @kysera/testing kysely@^0.29.10
 # or
-pnpm add -D @kysera/testing
+pnpm add -D @kysera/testing kysely@^0.29.10
 # or
-yarn add -D @kysera/testing
+yarn add -D @kysera/testing kysely@^0.29.10
 # or
-bun add -D @kysera/testing
+bun add -D @kysera/testing kysely@^0.29.10
 ```
 
 ## Key Features
@@ -28,10 +30,16 @@ bun add -D @kysera/testing
 
 ```typescript
 import { testInTransaction, createFactory } from '@kysera/testing'
+import type { Kysely, Generated } from 'kysely'
+import { it, expect } from 'vitest'
+
+type UserInput = { email: string; name: string; role: string }
+declare const db: Kysely<{ users: UserInput & { id: Generated<number> } }>
+let sequence = 0
 
 // Create a factory for test data
-const createUser = createFactory({
-  email: () => `user-${Date.now()}@example.com`,
+const createUser = createFactory<UserInput>({
+  email: () => `user-${++sequence}@example.com`,
   name: 'Test User',
   role: 'user'
 })
@@ -139,16 +147,11 @@ it('handles serializable isolation', async () => {
 
 Clean database using specified strategy. Different strategies have different performance characteristics:
 
-- `'transaction'` - No cleanup (fastest, use with `testInTransaction`)
-- `'delete'` - DELETE FROM each table (medium speed, FK-safe order required, uses parameterized queries for SQL injection prevention)
-- `'truncate'` - TRUNCATE TABLE (fastest bulk clean, handles FKs automatically)
+- `'transaction'` leaves cleanup to the rollback in `testInTransaction`.
+- `'delete'` removes rows in the supplied table order. List children before parents.
+- `'truncate'` validates identifiers and uses dialect-specific statements. SQLite uses DELETE. PostgreSQL CASCADE can affect other tables. Use a dedicated test database and check the required privileges.
 
-**SQL Injection Prevention:** All cleanup strategies use parameterized queries to safely handle table names and prevent SQL injection attacks.
-
-**Dialect Detection:** Improved dialect detection with fallback strategies:
-1. Check `db.getExecutor()?.adapter?.dialect` (Kysely 0.27+)
-2. Check `db.config.dialect.constructor.name`
-3. Return 'postgres' as safe fallback
+Supply a dialect in the options when known. Otherwise the cleanup helper uses the SQL-based detection in `@kysera/core`.
 
 **Parameters:**
 

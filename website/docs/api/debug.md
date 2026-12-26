@@ -77,6 +77,12 @@ interface DebugOptions {
 }
 ```
 
+:::caution Query data
+`logParams: false` suppresses parameter logging. The in-memory metrics buffer still includes bound values. Avoid exporting raw metrics to shared logs. Set `logQuery: false` to silence ordinary SQL logs and supply a safe `onSlowQuery` callback if slow-query SQL also needs protection.
+:::
+
+With `logParams: true`, bigint values are logged as decimal strings. Cycles and throwing `toJSON` hooks produce `<unserializable>`. A diagnostic logger or slow-query callback that throws or rejects does not turn a completed database operation into a failed one.
+
 ### DebugDatabase Methods
 
 ```typescript

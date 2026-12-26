@@ -1,6 +1,6 @@
 # @kysera/dialects
 
-> Dialect-specific utilities for Kysely - PostgreSQL, MySQL, and SQLite support with unified adapter interface.
+> Dialect-specific utilities for Kysely - PostgreSQL, MySQL, SQLite, and MSSQL support with unified adapter interface.
 
 [Private registry and installation](https://github.com/kysera-dev/kysera#private-packages)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -8,9 +8,9 @@
 
 ## 🎯 Features
 
-- ✅ **Zero Runtime Dependencies** - Only peer dependency on Kysely
+- ✅ **Dependencies** - Uses `@kysera/core` and the application’s Kysely peer
 - ✅ **Unified Adapter Interface** - Consistent API across all dialects
-- ✅ **Multi-Database Support** - PostgreSQL, MySQL, and SQLite with dialect-specific adapters
+- ✅ **Multi-Database Support** - PostgreSQL, MySQL, SQLite, and MSSQL with dialect-specific adapters
 - ✅ **Error Detection** - Detect unique, foreign key, and not-null constraint violations
 - ✅ **Connection Utilities** - Parse and build connection URLs
 - ✅ **Schema Introspection** - Table existence checks, column enumeration, database size
@@ -30,15 +30,19 @@
 
 ```bash
 # npm
-npm install @kysera/dialects kysely
+npm install @kysera/dialects kysely@^0.29.10
 
 # pnpm
-pnpm add @kysera/dialects kysely
+pnpm add @kysera/dialects kysely@^0.29.10
 
 # bun
-bun add @kysera/dialects kysely
+bun add @kysera/dialects kysely@^0.29.10
 
-# deno
+```
+
+For Deno, configure the same registry and import through its npm compatibility layer.
+
+```typescript
 import * as dialects from "npm:@kysera/dialects"
 ```
 
@@ -52,11 +56,9 @@ import { Pool } from 'pg'
 import { getAdapter } from '@kysera/dialects'
 
 // Create database connection
-const db = new Kysely({
+const db = new Kysely<{ users: { id: number } }>({
   dialect: new PostgresDialect({
-    pool: new Pool({
-      /* config */
-    })
+    pool: new Pool({ connectionString: process.env.DATABASE_URL })
   })
 })
 
@@ -641,7 +643,7 @@ Get singleton adapter for specified dialect.
 
 **Parameters:**
 
-- `dialect` - `'postgres' | 'mysql' | 'sqlite'`
+- `dialect` - `'postgres' | 'mysql' | 'sqlite' | 'mssql'`
 
 **Returns:** Dialect adapter instance
 
@@ -655,7 +657,7 @@ Create new adapter instance.
 
 **Parameters:**
 
-- `dialect` - `'postgres' | 'mysql' | 'sqlite'`
+- `dialect` - `'postgres' | 'mysql' | 'sqlite' | 'mssql'`
 
 **Returns:** New dialect adapter instance
 

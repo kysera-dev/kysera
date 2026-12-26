@@ -35,9 +35,8 @@ flowchart TB
 **Key Concepts:**
 
 - **@kysera/executor** wraps Kysely instances with plugin interception capabilities
-- **Plugins** work with BOTH Repository and DAL patterns through the executor
-- **Query interceptors** (e.g., soft-delete filters, RLS policies) apply automatically to all queries
-- **Repository extensions** (e.g., `repo.softDelete()`, `repo.restore()`) work only with Repository pattern
+- **Query interceptors** (e.g., soft-delete filters, RLS policies) apply to supported builder calls through the executor in both Repository and DAL code. See [interception limits](/docs/api/executor#limitations).
+- **Repository extensions** provide methods such as `repo.softDelete()` and `repo.restore()` and wrap repository writes for timestamps and audit logging.
 
 ## Package Index
 
@@ -510,22 +509,22 @@ const result = await paginateCursor(db.selectFrom('posts').selectAll(), {
 
 ### Transactions with Plugins
 
-Plugins automatically propagate through transactions:
+Use the transaction handle for every write and the callback context for every DAL read.
 
-{/* doc-snippet: skip */}
 ```typescript
 import { createExecutor } from '@kysera/executor'
 import { softDeletePlugin } from '@kysera/soft-delete'
 import { createORM } from '@kysera/repository'
-import { withTransaction, createQuery } from '@kysera/dal'
+import { withTransaction, createQuery, type DbContext } from '@kysera/dal'
 
 // Create executor with plugins
 const executor = await createExecutor(db, [softDeletePlugin()])
 
 // Repository pattern - plugins in transactions
-const orm = await createORM(executor, [])
+const orm = await createORM<Database>(executor)
 await orm.transaction(async ctx => {
   const userRepo = orm.createRepository(createUserRepository)
+    .withTransaction(ctx.db as import('kysely').Transaction<Database>)
   const user = await userRepo.create({ email: 'new@example.com', name: 'New User' })
   // Soft-delete filter applied within transaction
   const activeUsers = await userRepo.findAll()
@@ -537,13 +536,16 @@ const getUsers = createQuery((ctx: DbContext<Database>) => ctx.db.selectFrom('us
 await withTransaction(executor, async ctx => {
   // Soft-delete filter automatically applied
   const users = await getUsers(ctx)
-  // Both operations commit or roll back together
 })
 
 // Repository factory pattern
 import { createRepositoriesFactory } from '@kysera/repository'
 
-const createRepos = createRepositoriesFactory({
+type Repositories = {
+  users: ReturnType<typeof createUserRepository>
+  posts: ReturnType<typeof createPostRepository>
+}
+const createRepos = createRepositoriesFactory<Database, Repositories>({
   users: executor => createUserRepository(executor),
   posts: executor => createPostRepository(executor)
 })
@@ -551,21 +553,24 @@ const createRepos = createRepositoriesFactory({
 await executor.transaction().execute(async trx => {
   const repos = createRepos(trx)
   // All queries inherit plugins from executor
-  const user = await repos.users.create({ email: 'new@example.com', name: 'New User' })
-  await repos.posts.create({ title: 'First Post', userId: user.id })
+  const user = await repos.users.create({ email: 'another@example.com', name: 'Another User' })
+  await repos.posts.create({ title: 'First Post', user_id: user.id })
 })
 ```
 
 ## Version Compatibility
 
-| Kysera 0.10.3 | Kysely | Node.js | Bun |
+| Package | Kysely | Node.js | Bun |
 | --- | --- | --- | --- |
 | All 13 libraries | `>=0.29.0` peer | `>=22` | `>=1.0` |
-| `@kysera/cli` | `^0.29.10` runtime dependency | `>=22.18.0` | `>=1.0` |
+| Published `@kysera/cli` 0.10.3 | `^0.29.8` runtime dependency | `>=22.18.0` | `>=1.0` |
+| `@kysera/cli` on `main` | `^0.29.10` runtime dependency | `>=22.18.0` | `>=1.0` |
 
-The workspace uses Kysely 0.29.10. See [Node.js, Bun, and Deno](/docs/guides/runtimes) for the driver and runtime test matrix.
+The workspace uses Kysely 0.29.10. Zod `^4.3.6` is required by `@kysera/migrations` and optional for `@kysera/repository`. See [Node.js, Bun, and Deno](/docs/guides/runtimes) for the driver and runtime test matrix.
 
 ## Database Support
+
+The table summarizes database features. Individual helper support varies. In particular, the [repository upsert helpers](/docs/api/repository#upsert-helpers) require an explicit `ON CONFLICT` target, and the repository does not translate `RETURNING` to SQL Server `OUTPUT`.
 
 | Feature            | PostgreSQL   | MySQL     | SQLite    | MSSQL        |
 | ------------------ | ------------ | --------- | --------- | ------------ |

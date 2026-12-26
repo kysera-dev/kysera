@@ -8,14 +8,12 @@ Kysera supports multiple database systems through Kysely's dialect system. This 
 
 ## Overview
 
-Kysera is database-agnostic and works seamlessly with:
+Choose the dialect, driver and table types together. Query builders share an API across dialects. Each database still determines which SQL clauses it accepts and how its driver represents values.
 
-- **PostgreSQL** - Full support for all features
-- **MySQL** - Full support for all features
-- **SQLite** - Full support with minor behavioral differences
-- **MSSQL** - Full support with specific constraints
-
-All Kysera packages (Repository, DAL, plugins) work identically across databases, with automatic handling of dialect-specific behaviors.
+- **PostgreSQL** supports `RETURNING`, identity columns and targeted `ON CONFLICT`.
+- **MySQL** repository writes can re-fetch a record by primary key. The [upsert helpers](/docs/api/repository#upsert-helpers) require a conflict target that MySQL cannot express.
+- **SQLite** commonly stores flags as integers and timestamps as text. Check your SQLite version for `RETURNING` support.
+- **SQL Server** supports `OUTPUT` and requires ordering for `OFFSET/FETCH`. Use the Kysely query builder for writes that need `OUTPUT`. The repository does not generate this clause.
 
 ## Database Connection Setup
 
@@ -38,7 +36,7 @@ interface Database {
 const db = new Kysely<Database>({
   dialect: new PostgresDialect({
     pool: new Pool({
-      connectionString: 'postgresql://user:password@localhost:5432/mydb',
+      connectionString: process.env.DATABASE_URL,
       max: 10
     })
   })
@@ -60,7 +58,7 @@ const pool = new Pool({
   port: 5432,
   database: 'mydb',
   user: 'postgres',
-  password: 'secret',
+  password: process.env.DB_PASSWORD,
   max: 10, // Connection pool size
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 2000
@@ -76,7 +74,7 @@ import { createPool } from 'mysql2'
 const db = new Kysely<Database>({
   dialect: new MysqlDialect({
     pool: createPool({
-      uri: 'mysql://user:password@localhost:3306/mydb',
+      uri: process.env.DATABASE_URL,
       connectionLimit: 10
     })
   })
@@ -97,7 +95,7 @@ const pool = createPool({
   port: 3306,
   database: 'mydb',
   user: 'root',
-  password: 'secret',
+  password: process.env.DB_PASSWORD,
   connectionLimit: 10,
   waitForConnections: true,
   queueLimit: 0
@@ -198,30 +196,14 @@ pnpm add kysely@^0.29.10 tedious@^20.6.0 tarn@^3.1.2
 
 ### Boolean Handling
 
-Different databases handle boolean values differently:
+Kysely's table definitions describe what the driver returns. A TypeScript annotation alone cannot convert an integer to a boolean. For example, PostgreSQL generally returns booleans while SQLite and MySQL `TINYINT(1)` columns commonly return numbers. Reject unexpected values at the mapping boundary.
 
-{/* doc-snippet: skip */}
 ```typescript
-// PostgreSQL & MySQL: Native boolean support
-await db.insertInto('users').values({ is_active: true }).execute()
-
-// SQLite: Uses integers (0/1)
-await db.insertInto('users').values({ is_active: 1 }).execute()
-
-// Type-safe cross-database approach
-interface User {
-  id: number
-  is_active: boolean // TypeScript type is always boolean
+function readFlag(value: unknown): boolean {
+  if (value === true || value === 1) return true
+  if (value === false || value === 0) return false
+  throw new TypeError('Expected a boolean or a 0/1 flag')
 }
-
-// Kysely handles conversion automatically
-const user = await db
-  .selectFrom('users')
-  .selectAll()
-  .where('id', '=', 1)
-  .executeTakeFirst()
-
-console.log(user.is_active) // Always boolean in TypeScript
 ```
 
 ### Auto-Increment Columns
@@ -277,31 +259,22 @@ MSSQL requires `ORDER BY` for `OFFSET`/`FETCH` pagination:
 ```typescript
 import { paginate } from '@kysera/core'
 
-// Works on all databases (on MSSQL, also pass dialect: 'mssql')
+// SQL Server needs OFFSET/FETCH.
 const { data, pagination } = await paginate(
   db.selectFrom('users').selectAll().orderBy('id', 'asc'), // ORDER BY required for MSSQL
-  { page: 1, limit: 10 }
+  { page: 1, limit: 10, dialect: 'mssql' }
 )
 ```
 
-**MSSQL-specific limitation:**
+With the SQL Server dialect, use `offset()` and `fetch()` directly when you do not need a total. An `ORDER BY` on a unique key keeps pages deterministic.
 
 ```typescript
-// ❌ ERROR on MSSQL: ORDER BY is required
-await db
-  .selectFrom('users')
-  .selectAll()
-  .limit(10)
-  .offset(20)
-  .execute()
-
-// ✅ CORRECT: Always include ORDER BY
-await db
+const rows = await db
   .selectFrom('users')
   .selectAll()
   .orderBy('id', 'asc')
-  .limit(10)
   .offset(20)
+  .fetch(10)
   .execute()
 ```
 
@@ -331,51 +304,30 @@ CREATE TABLE orders (
 
 ### JSON Support
 
-{/* doc-snippet: skip */}
-```typescript
-// PostgreSQL: Native JSON/JSONB support
-await db
-  .selectFrom('users')
-  .select(eb => eb.fn('json_extract', ['metadata', '$.age']).as('age'))
-  .execute()
+Choose the expression for your database. These examples assume a `metadata` column with a JSON object. In Kysely's expression builder, pass JSON paths as values, since a plain string in the function argument list denotes a column reference.
 
-// MySQL: JSON functions
-await db
-  .selectFrom('users')
-  .select(eb => eb.fn('JSON_EXTRACT', ['metadata', '$.age']).as('age'))
-  .execute()
+```sql
+-- PostgreSQL
+SELECT metadata ->> 'age' AS age FROM users;
 
-// SQLite: JSON functions (if compiled with JSON1)
-await db
-  .selectFrom('users')
-  .select(eb => eb.fn('json_extract', ['metadata', '$.age']).as('age'))
-  .execute()
+-- MySQL
+SELECT JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.age')) AS age FROM users;
 
-// MSSQL: JSON functions (SQL Server 2016+)
-await db
-  .selectFrom('users')
-  .select(eb => eb.fn('JSON_VALUE', ['metadata', '$.age']).as('age'))
-  .execute()
+-- SQLite with JSON support
+SELECT json_extract(metadata, '$.age') AS age FROM users;
+
+-- SQL Server
+SELECT JSON_VALUE(metadata, '$.age') AS age FROM users;
 ```
 
 ### Date/Time Handling
 
-{/* doc-snippet: skip */}
+Choose a representation that matches your driver. For example, a PostgreSQL driver may return a JavaScript `Date`, while `better-sqlite3` expects supported SQLite binding types such as text or numbers. When storing UTC timestamps as text, write a consistent ISO format and parse it explicitly on read. SQL Server's `timestamp` is a row version. Use `datetime2` or `datetimeoffset` for time values.
+
 ```typescript
-// All databases support Date objects
-await db.insertInto('users').values({
-  name: 'Alice',
-  created_at: new Date()
-}).execute()
-
-// Kysely handles conversion automatically
-const user = await db
-  .selectFrom('users')
-  .selectAll()
-  .where('id', '=', 1)
-  .executeTakeFirst()
-
-console.log(user.created_at instanceof Date) // true
+const timestamp = new Date().toISOString()
+const parsed = new Date(timestamp)
+if (Number.isNaN(parsed.getTime())) throw new Error('Invalid timestamp')
 ```
 
 ## Dialect Utilities (@kysera/dialects)
@@ -487,20 +439,21 @@ Create a flexible database configuration that switches based on environment:
 
 ```typescript
 // db.ts
-import { Kysely, PostgresDialect, MysqlDialect, SqliteDialect, MssqlDialect } from 'kysely'
+import { Kysely, PostgresDialect, MysqlDialect, SqliteDialect, MssqlDialect, type Generated } from 'kysely'
 import { Pool } from 'pg'
 import { createPool } from 'mysql2'
 import SQLite from 'better-sqlite3'
 import * as Tedious from 'tedious'
 import * as Tarn from 'tarn'
 
-interface Database {
+export interface Database {
   users: {
-    id: number
+    id: Generated<number>
     name: string
     email: string
-    is_active: boolean
-    created_at: Date
+    is_active: Generated<boolean | 0 | 1>
+    created_at: Generated<Date | string>
+    deleted_at: Date | string | null
   }
 }
 
@@ -552,10 +505,12 @@ function createDialect() {
         }
       })
 
-    default: // SQLite
+    case 'sqlite':
       return new SqliteDialect({
         database: new SQLite(process.env.DATABASE_URL || 'mydb.sqlite')
       })
+    default:
+      throw new Error('Unknown DATABASE_TYPE: ' + dbType)
   }
 }
 
@@ -564,7 +519,7 @@ export const db = new Kysely<Database>({
 })
 ```
 
-**.env configuration:**
+Choose one of the following groups for your environment. Supply credentials locally.
 
 ```bash
 # PostgreSQL
@@ -586,288 +541,78 @@ DATABASE_TYPE=mssql
 DB_HOST=localhost
 DB_PORT=1433
 DB_USER=sa
-DB_PASSWORD=YourPassword123
+DB_PASSWORD=
 DB_NAME=mydb
 DB_POOL_MAX=10
 ```
 
 ## Cross-Database Repository Example
 
-Create repositories that work across all databases:
+This example uses the table from the migration below. It relies on database defaults for inserts and normalizes the driver's flag when reading a record. PostgreSQL uses a boolean parameter. MySQL and SQLite use `1` for the integer flag. For SQL Server, use the query builder directly when the operation needs `OUTPUT`.
 
 ```typescript
+import { detectDialect } from '@kysera/core'
 import { createORM, createRepositoryFactory, zodAdapter } from '@kysera/repository'
 import { softDeletePlugin } from '@kysera/soft-delete'
-import { timestampsPlugin } from '@kysera/timestamps'
 import { z } from 'zod'
 import { db } from './db'
 
-const CreateUserSchema = z.object({
-  name: z.string(),
-  email: z.string(),
-  is_active: z.boolean().default(true)
-})
-
-// Works identically on PostgreSQL, MySQL, SQLite, MSSQL
-const orm = await createORM(db, [
-  softDeletePlugin(),
-  timestampsPlugin()
-])
-
+const storedFlag = z.union([z.boolean(), z.literal(0), z.literal(1)]).transform(Boolean)
+const orm = await createORM(db, [softDeletePlugin({ tables: ['users'] })])
 const userRepo = orm.createRepository(executor => {
   const factory = createRepositoryFactory(executor)
-  const base = factory.create({
+  return factory.create({
     tableName: 'users',
-    mapRow: row => row,
+    mapRow: row => ({ ...row, is_active: storedFlag.parse(row.is_active) }),
     schemas: {
-      create: zodAdapter(CreateUserSchema)
+      create: zodAdapter(z.object({ name: z.string(), email: z.email() }))
     }
   })
-
-  return {
-    ...base,
-
-    async findActive() {
-      return executor
-        .selectFrom('users')
-        .selectAll()
-        .where('is_active', '=', true) // Kysely handles boolean conversion
-        .orderBy('id', 'asc') // Required for MSSQL pagination
-        .execute()
-    },
-
-    async searchByEmail(email: string) {
-      return executor
-        .selectFrom('users')
-        .selectAll()
-        .where('email', 'like', `%${email}%`)
-        .execute()
-    }
-  }
 })
 
-// Use the repository - works on any database
-const users = await userRepo.findActive()
-const matches = await userRepo.searchByEmail('example.com')
+const active = detectDialect(db) === 'postgres' ? true : 1
+const users = await userRepo.find({ where: { is_active: active }, orderBy: 'id' })
 ```
 
 ## Testing Across Databases
 
 ### Test Configuration
 
-{/* doc-snippet: skip */}
-```typescript
-// test/helpers/db.ts
-import { Kysely } from 'kysely'
-import { describe, test, beforeEach, afterEach } from 'vitest'
-
-export async function setupTestDatabase(dbType: string) {
-  // Create database connection based on type
-  const db = createTestDb(dbType)
-
-  // Run migrations
-  await migrateToLatest(db)
-
-  return db
-}
-
-export function describeMultiDb(name: string, tests: (db: Kysely<Database>) => void) {
-  const databases = []
-
-  if (process.env.TEST_POSTGRES) databases.push('postgres')
-  if (process.env.TEST_MYSQL) databases.push('mysql')
-  if (process.env.TEST_MSSQL) databases.push('mssql')
-  if (databases.length === 0) databases.push('sqlite') // Default
-
-  for (const dbType of databases) {
-    describe(`${name} [${dbType}]`, () => {
-      let db: Kysely<Database>
-
-      beforeEach(async () => {
-        db = await setupTestDatabase(dbType)
-      })
-
-      afterEach(async () => {
-        await db.destroy()
-      })
-
-      tests(db)
-    })
-  }
-}
-```
+Use a separate test database per dialect. Apply the migrations before opening a test transaction. In Vitest, access the database inside a test or after `beforeEach` completes. Reading a variable during suite registration captures its value before setup.
 
 ### Test Example
 
-{/* doc-snippet: skip */}
+Use [`testInTransaction`](/docs/api/testing) for isolated DML. This example assumes the test database has the `users` table from the migration below. The helper rolls back the test transaction.
+
 ```typescript
-// test/repository.test.ts
-import { describeMultiDb } from './helpers/db'
-import { createORM } from '@kysera/repository'
+import { testInTransaction } from '@kysera/testing'
+import { expect, test } from 'vitest'
 
-describeMultiDb('User Repository', db => {
-  test('creates user with auto-increment ID', async ({ expect }) => {
-    const orm = await createORM(db, [])
-    const userRepo = orm.createRepository(createUserRepository)
-
-    const user = await userRepo.create({
-      name: 'Alice',
-      email: 'alice@example.com',
-      is_active: true
-    })
-
-    expect(user.id).toBeGreaterThan(0)
-    expect(user.name).toBe('Alice')
-  })
-
-  test('soft delete works across databases', async ({ expect }) => {
-    const orm = await createORM(db, [softDeletePlugin()])
-    const userRepo = orm.createRepository(createUserRepository)
-
-    const user = await userRepo.create({ name: 'Bob', email: 'bob@example.com' })
-    await userRepo.softDelete(user.id)
-
-    const found = await userRepo.findById(user.id)
-    expect(found).toBeNull()
+test('inserts and reads a user', async () => {
+  await testInTransaction(db, async trx => {
+    const email = 'alice@example.com'
+    await trx.insertInto('users').values({ email, name: 'Alice' }).execute()
+    const row = await trx.selectFrom('users')
+      .select(['id', 'name']).where('email', '=', email).executeTakeFirstOrThrow()
+    expect(row.id).toBeGreaterThan(0)
+    expect(row.name).toBe('Alice')
   })
 })
 ```
 
 ### Docker Setup
 
-**docker-compose.yml:**
-
-```yaml
-version: '3.8'
-
-services:
-  postgres:
-    image: postgres:16
-    environment:
-      POSTGRES_USER: test
-      POSTGRES_PASSWORD: test
-      POSTGRES_DB: kysera_test
-    ports:
-      - '5432:5432'
-    healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U test']
-      interval: 5s
-      timeout: 5s
-      retries: 5
-
-  mysql:
-    image: mysql:8
-    environment:
-      MYSQL_ROOT_PASSWORD: test
-      MYSQL_DATABASE: kysera_test
-    ports:
-      - '3306:3306'
-    healthcheck:
-      test: ['CMD', 'mysqladmin', 'ping', '-h', 'localhost']
-      interval: 5s
-      timeout: 5s
-      retries: 5
-
-  mssql:
-    image: mcr.microsoft.com/mssql/server:2022-latest
-    environment:
-      ACCEPT_EULA: Y
-      SA_PASSWORD: YourPassword123
-    ports:
-      - '1433:1433'
-    healthcheck:
-      test: /opt/mssql-tools/bin/sqlcmd -S localhost -U sa -P YourPassword123 -Q "SELECT 1"
-      interval: 5s
-      timeout: 5s
-      retries: 5
-```
-
-**Test commands:**
+Kysera's repository contains `docker-compose.test.yml` and `scripts/test-with-docker.ts`. Run the helper only on a test host with the required ports available and no unrelated databases listening there.
 
 ```bash
-# Start all databases
-docker-compose up -d
-
-# Wait for health checks
-docker-compose ps
-
-# Run tests
-TEST_POSTGRES=1 TEST_MYSQL=1 TEST_MSSQL=1 pnpm test
-
-# Cleanup
-docker-compose down -v
+pnpm test:docker
 ```
+
+The helper uses `/usr/local/bin/docker` and the Compose project `kysera-test`. It checks PostgreSQL on port 5432 and MySQL on port 3306 before running `pnpm test:multi-db`. If Docker is unavailable, it invokes `pnpm test`. Verify the output to see which databases actually ran.
 
 ### CI/CD Matrix Testing
 
-**.github/workflows/test.yml:**
-
-```yaml
-name: Test Multi-Database
-
-on: [push, pull_request]
-
-jobs:
-  test:
-    runs-on: ubuntu-latest
-
-    strategy:
-      matrix:
-        database: [postgres, mysql, mssql, sqlite]
-
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: test
-          POSTGRES_PASSWORD: test
-          POSTGRES_DB: kysera_test
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-        ports:
-          - 5432:5432
-
-      mysql:
-        image: mysql:8
-        env:
-          MYSQL_ROOT_PASSWORD: test
-          MYSQL_DATABASE: kysera_test
-        options: >-
-          --health-cmd "mysqladmin ping"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-        ports:
-          - 3306:3306
-
-      mssql:
-        image: mcr.microsoft.com/mssql/server:2022-latest
-        env:
-          ACCEPT_EULA: Y
-          SA_PASSWORD: YourPassword123
-        ports:
-          - 1433:1433
-
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      - run: corepack enable
-      - run: pnpm install
-      - run: pnpm build
-
-      - name: Test ${{ matrix.database }}
-        env:
-          TEST_POSTGRES: ${{ matrix.database == 'postgres' && '1' || '' }}
-          TEST_MYSQL: ${{ matrix.database == 'mysql' && '1' || '' }}
-          TEST_MSSQL: ${{ matrix.database == 'mssql' && '1' || '' }}
-        run: pnpm test
-```
+The repository's `.github/workflows/ci.yml` provisions disposable services, applies `scripts/postgres-init.sql` and `scripts/mysql-init.sql`, and runs multi-database suites serially. SQL Server has a separate experimental step. For an application workflow, keep the fixtures isolated and set `TEST_POSTGRES=true` or `TEST_MYSQL=true` only when its service is ready. Configure private registry access before the frozen install.
 
 ## Migration Considerations
 
@@ -890,7 +635,7 @@ export async function up(db: Kysely<any>): Promise<void> {
       } else if (dialect === 'mysql') {
         return col.autoIncrement().primaryKey()
       } else if (dialect === 'mssql') {
-        return col.primaryKey()
+        return col.identity().primaryKey()
       } else {
         // SQLite
         return col.autoIncrement().primaryKey()
@@ -898,10 +643,13 @@ export async function up(db: Kysely<any>): Promise<void> {
     })
     .addColumn('name', 'varchar(255)', col => col.notNull())
     .addColumn('email', 'varchar(255)', col => col.notNull().unique())
-    .addColumn('is_active', 'boolean', col => col.notNull().defaultTo(true))
-    .addColumn('created_at', 'timestamp', col =>
+    .addColumn('is_active', dialect === 'postgres' ? 'boolean' : 'integer', col =>
+      col.notNull().defaultTo(dialect === 'postgres' ? true : 1)
+    )
+    .addColumn('created_at', dialect === 'mssql' ? sql`datetime2` : 'timestamp', col =>
       col.notNull().defaultTo(sql`CURRENT_TIMESTAMP`)
     )
+    .addColumn('deleted_at', dialect === 'mssql' ? sql`datetime2` : 'timestamp')
     .execute()
 }
 
@@ -916,10 +664,9 @@ export async function down(db: Kysely<any>): Promise<void> {
 
 2. **Test on target database** - While Kysera abstracts differences, always test on your production database type
 
-3. **Use database-agnostic types** - Stick to common column types when possible:
-   - `integer`, `varchar`, `text`, `boolean`, `timestamp`, `date`, `decimal`
+3. **Check column semantics** against the target driver and dialect, especially generated IDs and temporal fields.
 
-4. **Handle boolean carefully** - Let Kysely handle conversion, always use TypeScript boolean type
+4. **Map flags explicitly** when drivers expose integer values.
 
 5. **Avoid database-specific features in core logic** - Keep dialect-specific code in migrations
 
@@ -935,9 +682,9 @@ export async function down(db: Kysely<any>): Promise<void> {
 
 ## Next Steps
 
-- [Migrations Guide](./migrations) - Database schema versioning
-- [Repository Pattern](../api/repository) - Type-safe repositories
-- [DAL Pattern](../api/dal) - Functional data access
+- [Migrations Guide](/docs/guides/migrations) - Database schema versioning
+- [Repository Pattern](/docs/api/repository) - Type-safe repositories
+- [DAL Pattern](/docs/api/dal) - Functional data access
 - [Plugins](/docs/plugins/overview) - Cross-database features
 
 ## Resources

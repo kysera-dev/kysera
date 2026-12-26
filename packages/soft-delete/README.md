@@ -12,31 +12,23 @@ Soft delete plugin for Kysera. Implements soft delete functionality through @kys
 - Full transaction support with ACID compliance
 - Configurable deleted column name, primary key, and table filtering
 - Cross-runtime compatible (Node.js, Bun, Deno)
-- Zero runtime dependencies
+- Uses `@kysera/core` and the application’s executor and Kysely peers
 
 ## Installation
 
 ```bash
-npm install @kysera/soft-delete
+npm install @kysera/soft-delete @kysera/executor @kysera/repository kysely@^0.29.10
 # or
-pnpm add @kysera/soft-delete
+pnpm add @kysera/soft-delete @kysera/executor @kysera/repository kysely@^0.29.10
 # or
-yarn add @kysera/soft-delete
+yarn add @kysera/soft-delete @kysera/executor @kysera/repository kysely@^0.29.10
 # or
-bun add @kysera/soft-delete
+bun add @kysera/soft-delete @kysera/executor @kysera/repository kysely@^0.29.10
 ```
 
 ### Peer Dependencies
 
-```json
-{
-  "@kysera/executor": ">=0.7.0",
-  "kysely": ">=0.29.0",
-  "zod": "^4.3.6"
-}
-```
-
-Note: `zod` is optional (used for configuration schema validation in `kysera-cli`)
+Install `@kysera/executor` from the same release and Kysely 0.29.0 or newer. The repository examples also use `@kysera/repository`. The optional `/schema` export requires Zod 4 (`^4.3.6`).
 
 ### Optional Zod Schema Validation
 
@@ -64,45 +56,32 @@ if (result.success) {
 
 ### With Repository Pattern
 
+The `users` table needs a nullable `deleted_at` column. The plugin scopes ordinary SELECT, UPDATE and DELETE builders to active rows. Use `softDelete` to set the marker. Calling `delete` still performs a physical delete.
+
 ```typescript
-import { createORM } from '@kysera/repository'
-import { softDeletePlugin } from '@kysera/soft-delete'
-import { createExecutor } from '@kysera/executor'
+import { createORM, createRepositoryFactory, nativeAdapter } from '@kysera/repository'
+import { softDeletePlugin, type SoftDeleteMethods } from '@kysera/soft-delete'
+import type { Kysely, Generated, Selectable } from 'kysely'
 
-// Step 1: Create executor with soft-delete plugin
-const executor = await createExecutor(db, [
-  softDeletePlugin({
-    deletedAtColumn: 'deleted_at',
-    includeDeleted: false,
-    tables: ['users', 'posts'] // Only these tables support soft delete
+type Input = { name: string; email: string }
+type Database = { users: Input & { id: Generated<number>; deleted_at: Date | null } }
+type User = Selectable<Database['users']>
+declare const db: Kysely<Database>
+
+const orm = await createORM(db, [softDeletePlugin()])
+const base = orm.createRepository(executor =>
+  createRepositoryFactory(executor).create({
+    tableName: 'users',
+    mapRow: row => row,
+    schemas: { create: nativeAdapter<Input>() }
   })
-])
-
-// Step 2: Create ORM with plugin-enabled executor
-const orm = await createORM(executor, [])
-
-// Step 3: Create repository
-const userRepo = orm.createRepository(createUserRepository)
-
-// Soft delete a user (sets deleted_at timestamp)
-await userRepo.softDelete(1)
-
-// Find all users (excludes soft-deleted automatically)
-const users = await userRepo.findAll()
-
-// Find including deleted records
-const allUsers = await userRepo.findAllWithDeleted()
-
-// Restore a soft-deleted user
-await userRepo.restore(1)
-
-// Permanently delete (real DELETE)
-await userRepo.hardDelete(1)
-
-// Batch operations (optimized single-query fetching)
-await userRepo.softDeleteMany([1, 2, 3])
-await userRepo.restoreMany([1, 2, 3])
-await userRepo.hardDeleteMany([1, 2, 3])
+)
+const userRepo = base as typeof base & SoftDeleteMethods<User>
+const user = await userRepo.create({ name: 'Alice', email: 'alice@example.com' })
+await userRepo.softDelete(user.id)
+const active = await userRepo.findAll()
+const includingDeleted = await userRepo.findAllWithDeleted()
+await userRepo.restore(user.id)
 ```
 
 ### With DAL Pattern
@@ -193,28 +172,11 @@ interface Plugin {
 Narrows SELECT, UPDATE and DELETE query builders so soft-deleted records stay invisible:
 
 ```typescript
-interceptQuery<QB>(qb: QB, context: QueryBuilderContext): QB {
-  // Check if table supports soft delete
-  const supportsSoftDelete = shouldApplyToTable(context.table, { tables, excludeTables });
+import { withPluginMetadata } from '@kysera/executor'
 
-  if (!supportsSoftDelete || context.metadata['includeDeleted'] === true || includeDeleted) {
-    return qb;
-  }
-
-  // Soft-deleted rows are invisible to reads AND generic mutations:
-  // SELECT, UPDATE and DELETE are all narrowed with deleted_at IS NULL
-  if (
-    context.operation === 'select' ||
-    context.operation === 'update' ||
-    context.operation === 'delete'
-  ) {
-    // Qualify with the alias when the table is aliased ('users as u' -> 'u')
-    const reference = context.alias ?? context.table;
-    return qb.where(`${reference}.${deletedAtColumn}`, 'is', null);
-  }
-
-  return qb;
-}
+// This derived executor can read deleted users. The parent keeps its default scope.
+const includingDeleted = withPluginMetadata(executor, { includeDeleted: true })
+const users = await includingDeleted.selectFrom('users').selectAll().execute()
 ```
 
 #### extendRepository
@@ -222,10 +184,8 @@ interceptQuery<QB>(qb: QB, context: QueryBuilderContext): QB {
 Adds soft delete methods to repositories (Repository pattern only):
 
 ```typescript
-extendRepository<T extends object>(repo: T): T {
-  // Adds: softDelete, restore, hardDelete, findWithDeleted,
-  // findAllWithDeleted, findDeleted, softDeleteMany, restoreMany, hardDeleteMany
-}
+const deleted = await userRepo.findDeleted()
+const all = await userRepo.findAllWithDeleted()
 ```
 
 ### Using withPluginMetadata
@@ -608,13 +568,13 @@ await db.transaction().execute(async trx => {
   const userId = 123
 
   // Step 1: Find related records
-  const userPosts = await repos.posts.findBy({ user_id: userId })
+  const userPosts = await repos.posts.find({ where: { user_id: userId } })
   const postIds = userPosts.map(p => p.id)
 
   // Step 2: Soft delete children first
   if (postIds.length > 0) {
-    const postComments = await repos.comments.findBy({
-      post_id: { in: postIds }
+    const postComments = await repos.comments.find({
+      where: { post_id: { $in: postIds } }
     })
     const commentIds = postComments.map(c => c.id)
 

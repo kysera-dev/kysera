@@ -506,8 +506,8 @@ const getDashboardStats = createQuery((ctx: DbContext<Database>, userId: string)
 
 // Use together in transaction (same plugins!)
 await orm.transaction(async ctx => {
-  // Repository write
-  const user = await userRepo.create({ name: 'Alice' })
+  const txUsers = userRepo.withTransaction(ctx.db as import('kysely').Transaction<Database>)
+  const user = await txUsers.create({ email: 'alice@example.com', name: 'Alice' })
 
   // DAL read - both respect soft-delete plugin
   const stats = await getDashboardStats(ctx, user.id)
@@ -632,7 +632,7 @@ await db.transaction().execute(async trx => {
   const userId = 123
 
   // First, soft delete child records
-  const userPosts = await repos.posts.findBy({ user_id: userId })
+  const userPosts = await repos.posts.find({ where: { user_id: userId } })
   await repos.posts.softDeleteMany(userPosts.map(p => p.id))
 
   // Then, soft delete parent
@@ -925,8 +925,8 @@ const getDashboardStats = createQuery((ctx: DbContext<Database>, userId: string)
 )
 
 await orm.transaction(async ctx => {
-  // Repository for writes
   const userRepo = orm.createRepository(createUserRepository)
+    .withTransaction(ctx.db as import('kysely').Transaction<Database>)
   const user = await userRepo.create({ name: 'Alice' })
 
   // DAL for complex reads (same transaction, same plugins)

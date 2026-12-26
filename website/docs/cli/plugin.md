@@ -19,7 +19,7 @@ Plugin management and configuration tools for discovering, enabling, and configu
 
 ## list
 
-List available and installed plugins.
+The default list inspects installed packages under `node_modules/@kysera` and local `plugins/` entries. `--available` shows a built-in catalog whose example versions do not reflect the registry. If both flags are set, `--installed` takes precedence.
 
 ```bash
 kysera plugin list [options]
@@ -30,7 +30,7 @@ kysera plugin list [options]
 | Option                  | Description                           |
 | ----------------------- | ------------------------------------- |
 | `--installed`           | Show only installed plugins           |
-| `--available`           | Show available plugins from registry  |
+| `--available`           | Show the built-in catalog  |
 | `--enabled`             | Show only enabled plugins             |
 | `--disabled`            | Show only disabled plugins            |
 | `-c, --category <type>` | Filter by category                    |
@@ -53,13 +53,13 @@ kysera plugin list [options]
 ### Examples
 
 ```bash
-# List all plugins
+# List local plugins
 kysera plugin list
 
 # List installed plugins only
 kysera plugin list --installed
 
-# List available plugins from registry
+# Show the built-in catalog
 kysera plugin list --available
 
 # Filter by category
@@ -77,61 +77,16 @@ kysera plugin list --enabled
 
 ### Output
 
-**Default view:**
-
-```
-Kysera Plugins
-────────────────────────────────────────────────────────────────────────────────
-
-Installed Plugins:
-
-  @kysera/soft-delete v1.0.0
-    Status: ● Enabled
-    Category: schema
-    Soft delete support with automatic filtering
-
-  @kysera/timestamps v1.0.0
-    Status: ● Enabled
-    Category: schema
-    Automatic created_at and updated_at timestamps
-
-Available Plugins:
-
-  @kysera/audit v1.0.0
-    Category: audit
-    Comprehensive audit logging for all database operations
-
-  @kysera/cache v1.0.0
-    Category: cache
-    Query result caching with Redis/memory backends
-
-────────────────────────────────────────────────────────────────────────────────
-Summary:
-  Installed: 2
-  Enabled: 2
-  Disabled: 0
-  Available: 7
-```
-
-**Detailed view (with `--show-details`):**
-
-Shows additional information:
-
-- Author
-- Homepage URL
-- Hooks used (e.g., beforeInsert, afterUpdate)
-- Providers exported
-- Commands added
-- Version compatibility
+The local list derives names and versions from package manifests. Use `--show-details` to see additional metadata where available. The indicated enabled state reflects the loaded configuration. Check the application's executor setup to verify runtime behavior.
 
 ### Plugin Status
 
 | Status    | Indicator | Description                         |
 | --------- | --------- | ----------------------------------- |
-| Enabled   | ●         | Plugin is active and running        |
+| Enabled   | ●         | Enabled in configuration        |
 | Disabled  | ●         | Plugin is installed but not active  |
 | Installed | ●         | Plugin is installed, status unknown |
-| Available | ◯         | Plugin can be installed             |
+| Available | ◯         | Listed in the built-in catalog             |
 
 ## enable
 
@@ -154,7 +109,7 @@ kysera plugin enable [name] [options]
 | `--all`           | Enable all installed plugins       |
 | `-f, --force`     | Force enable without checks        |
 | `--configure`     | Configure plugin after enabling    |
-| `--restart`       | Restart application after enabling |
+| `--restart`       | Show a restart reminder |
 | `--json`          | Output as JSON                     |
 | `--config <path>` | Path to configuration file         |
 
@@ -173,11 +128,7 @@ kysera plugin enable --all
 
 ### Effect
 
-Enabling a plugin:
-
-1. Updates `kysera.config.ts` to include the plugin
-2. Validates plugin compatibility
-3. Runs any plugin initialization hooks
+The CLI validates the plugin and saves its enabled state in the selected configuration. `--restart` prints a reminder. Apply the new configuration in your application and restart it separately when needed.
 
 ## disable
 
@@ -200,7 +151,7 @@ kysera plugin disable [name] [options]
 | `--all`           | Disable all enabled plugins             |
 | `-f, --force`     | Force disable without dependency checks |
 | `--keep-config`   | Keep plugin configuration               |
-| `--restart`       | Restart application after disabling     |
+| `--restart`       | Show a restart reminder     |
 | `--json`          | Output as JSON                          |
 | `--config <path>` | Path to configuration file              |
 
@@ -219,11 +170,7 @@ kysera plugin disable --all
 
 ### Effect
 
-Disabling a plugin:
-
-1. Updates `kysera.config.ts` to set `enabled: false`
-2. Plugin hooks are no longer called
-3. Plugin remains installed for quick re-enabling
+The CLI saves `enabled: false` and leaves the package installed. Use `--keep-config` to retain settings. A running application continues using its existing plugins until it reloads the configuration.
 
 ## config
 

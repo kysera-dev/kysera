@@ -1,6 +1,6 @@
 # @kysera/audit
 
-> Comprehensive audit logging plugin for Kysera with automatic change tracking through @kysera/executor's Unified Execution Layer, user attribution, and transaction support.
+> Comprehensive audit logging plugin for Kysera with change tracking for repositories created with `createORM`, user attribution, and transaction support.
 
 [Private registry and installation](https://github.com/kysera-dev/kysera#private-packages)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
@@ -10,7 +10,7 @@
 
 ### Core Audit Logging
 
-- ✅ **Automatic tracking** - Logs all INSERT, UPDATE, DELETE operations
+- ✅ **Automatic tracking** - Logs supported repository mutations. Direct Kysely and DAL calls bypass repository hooks.
 - ✅ **Old/New values** - Captures state before and after changes
 - ✅ **User attribution** - Tracks who made each change
 - ✅ **Timestamp tracking** - Records when changes occurred
@@ -39,16 +39,16 @@
 
 ```bash
 # pnpm (recommended)
-pnpm add @kysera/audit
+pnpm add @kysera/audit @kysera/executor @kysera/repository kysely@^0.29.10
 
 # npm
-npm install @kysera/audit
+npm install @kysera/audit @kysera/executor @kysera/repository kysely@^0.29.10
 
 # yarn
-yarn add @kysera/audit
+yarn add @kysera/audit @kysera/executor @kysera/repository kysely@^0.29.10
 
 # bun
-bun add @kysera/audit
+bun add @kysera/audit @kysera/executor @kysera/repository kysely@^0.29.10
 ```
 
 ## 🚀 Quick Start
@@ -56,37 +56,38 @@ bun add @kysera/audit
 ### Basic Usage
 
 ```typescript
-import { Kysely } from 'kysely'
+import type { Kysely, Generated, Selectable } from 'kysely'
 import { createExecutor } from '@kysera/executor'
-import { auditPlugin } from '@kysera/audit'
-import { createORM, createRepositoryFactory } from '@kysera/repository'
+import { auditPlugin, type AuditRepositoryExtensions } from '@kysera/audit'
+import { createORM, createRepositoryFactory, nativeAdapter } from '@kysera/repository'
 
-// Step 1: Create audit plugin with user tracking
+type Input = { email: string; name: string }
+type Database = { users: Input & { id: Generated<number> } }
+type User = Selectable<Database['users']>
+declare const db: Kysely<Database>
+declare function currentUserId(): string | null // Read from the current request
+
 const audit = auditPlugin({
-  getUserId: () => currentUser?.id || null,
-  metadata: () => ({ ip: request.ip, userAgent: request.headers['user-agent'] }),
-  primaryKeyColumn: 'id' // Default, use 'uuid' for UUID primary keys
+  getUserId: currentUserId,
+  metadata: () => ({ source: 'web' }),
+  primaryKeyColumn: 'id'
 })
 
-// Step 2: Register plugin with Unified Execution Layer
 const executor = await createExecutor(db, [audit])
-
-// Step 3: Initialize ORM with plugin-enabled executor
-const orm = await createORM(executor, [])
-
-// Step 4: Create repository - audit logging is automatic!
-const userRepo = orm.createRepository(executor =>
+const orm = await createORM<Database>(executor, [])
+const base = orm.createRepository(executor =>
   createRepositoryFactory(executor).create({
     tableName: 'users',
-    mapRow: row => row as User,
+    mapRow: row => row,
     schemas: {
-      create: CreateUserSchema,
-      update: UpdateUserSchema
+      create: nativeAdapter<Input>(),
+      update: nativeAdapter<Partial<Input>>()
     }
   })
 )
+const userRepo = base as typeof base & AuditRepositoryExtensions<User>
 
-// All CRUD operations are automatically audited
+// The audit extension wraps these repository mutations.
 const user = await userRepo.create({
   email: 'john@example.com',
   name: 'John Doe'
@@ -523,8 +524,7 @@ export interface ParsedAuditLogEntry {
 ### Example Audit Log Records
 
 ```typescript
-// INSERT operation
-{
+const insertRecord = {
   id: 1,
   table_name: 'users',
   entity_id: '123',
@@ -544,8 +544,7 @@ export interface ParsedAuditLogEntry {
   }
 }
 
-// UPDATE operation
-{
+const updateRecord = {
   id: 2,
   table_name: 'users',
   entity_id: '123',
@@ -568,8 +567,7 @@ export interface ParsedAuditLogEntry {
   }
 }
 
-// DELETE operation
-{
+const deleteRecord = {
   id: 3,
   table_name: 'users',
   entity_id: '123',
@@ -822,167 +820,40 @@ if (badUpdate) {
 
 ### Transaction-Aware Logging
 
-**CRITICAL**: Audit logs respect ACID properties and are transaction-aware:
-
-```typescript
-// ✅ CORRECT: Audit logs are part of transaction
-await db.transaction().execute(async trx => {
-  const repos = createRepositories(trx) // Use transaction executor
-
-  await repos.users.create({ email: 'test@example.com' })
-  await repos.posts.create({ user_id: 1, title: 'First Post' })
-
-  // If transaction rolls back, both operations AND their audit logs roll back
-  throw new Error('Rollback everything')
-})
-// Result: No user, no post, no audit logs ✅
-
-// ❌ INCORRECT: Using db instead of trx
-await db.transaction().execute(async trx => {
-  const repos = createRepositories(db) // Wrong! Using db, not trx
-
-  await repos.users.create({ email: 'test@example.com' })
-
-  throw new Error('Rollback')
-})
-// Result: User rolled back, but audit log persists ❌
-```
+Initialize the plugin on the main connection before starting a transaction. Inside the callback, use `withTransaction(trx)` so the mutation and its audit log share the same transaction. Calls through the original repository may persist independently even if the callback throws.
 
 ### Complete Transaction Example
 
+Continue with the `userRepo` from the quick start.
+
 ```typescript
-import { Kysely } from 'kysely'
-import { auditPlugin } from '@kysera/audit'
-import { createORM, createRepositoryFactory } from '@kysera/repository'
-
-// Setup
-const db = new Kysely<Database>({
-  /* ... */
+const created = await userRepo.transaction(async trx => {
+  const writer = userRepo.withTransaction(trx)
+  const account = await writer.create({ email: 'alice@example.com', name: 'Alice' })
+  return writer.update(account.id, { name: 'Alice Smith' })
 })
-const audit = auditPlugin({ getUserId: () => currentUserId })
 
-// Transaction with audit logging
-async function transferFunds(fromId: number, toId: number, amount: number) {
-  return await db.transaction().execute(async trx => {
-    // IMPORTANT: Create a new plugin container with the transaction executor
-    // This ensures all plugins (including audit) use the transaction
-    const trxOrm = await createORM(trx as unknown as Kysely<Database>, [audit])
-
-    // Create repositories using transaction-bound plugin container
-    const accountRepo = trxOrm.createRepository(executor =>
-      createRepositoryFactory(executor).create({
-        tableName: 'accounts',
-        mapRow: row => row as Account,
-        schemas: { update: UpdateAccountSchema }
-      })
-    )
-
-    // Deduct from source account
-    const fromAccount = await accountRepo.findById(fromId)
-    if (!fromAccount || fromAccount.balance < amount) {
-      throw new Error('Insufficient funds')
-    }
-    await accountRepo.update(fromId, {
-      balance: fromAccount.balance - amount
-    })
-    // Audit log: UPDATE with old/new balance (part of transaction)
-
-    // Add to destination account
-    const toAccount = await accountRepo.findById(toId)
-    if (!toAccount) {
-      throw new Error('Destination account not found')
-    }
-    await accountRepo.update(toId, {
-      balance: toAccount.balance + amount
-    })
-    // Audit log: UPDATE with old/new balance (part of transaction)
-
-    // If anything throws, both updates AND audit logs roll back
-    return { success: true }
-  })
-}
-
-// Successful transaction
-await transferFunds(1, 2, 100)
-// ✅ Both accounts updated
-// ✅ Both audit logs committed
-
-// Failed transaction
-try {
-  await transferFunds(1, 2, 999999) // Insufficient funds
-} catch (error) {
-  // ✅ No accounts updated
-  // ✅ No audit logs created
-}
+const changes = await userRepo.getAuditHistory(created.id)
 ```
 
 ### Rollback Behavior
 
+Use a dedicated test database. The explicit error below rolls back the change and its audit record. Check history for the specific user to account for existing records.
+
 ```typescript
-// Example: Rollback with audit logs
-async function createUserWithPosts() {
-  try {
-    await db.transaction().execute(async trx => {
-      // Create transaction-bound plugin container for proper audit logging
-      const trxOrm = await createORM(trx as unknown as Kysely<Database>, [audit])
-
-      const userRepo = trxOrm.createRepository(executor =>
-        createRepositoryFactory(executor).create({
-          tableName: 'users',
-          mapRow: row => row as User,
-          schemas: { create: CreateUserSchema }
-        })
-      )
-
-      const postRepo = trxOrm.createRepository(executor =>
-        createRepositoryFactory(executor).create({
-          tableName: 'posts',
-          mapRow: row => row as Post,
-          schemas: { create: CreatePostSchema }
-        })
-      )
-
-      // Create user
-      const user = await userRepo.create({
-        email: 'test@example.com',
-        name: 'Test User'
-      })
-      // Audit log created (in transaction)
-
-      // Create posts
-      for (let i = 0; i < 5; i++) {
-        await postRepo.create({
-          user_id: user.id,
-          title: `Post ${i}`,
-          content: 'Test content'
-        })
-        // Audit logs created (in transaction)
-      }
-
-      // Simulate error
-      if (Math.random() > 0.5) {
-        throw new Error('Random failure')
-      }
-
-      return user
-    })
-  } catch (error) {
-    console.log('Transaction rolled back')
-    // All operations rolled back:
-    // - User not created
-    // - Posts not created
-    // - Audit logs not created
-  }
+const before = await userRepo.getAuditHistory(created.id)
+const rollback = new Error('Rollback test')
+try {
+  await userRepo.transaction(async trx => {
+    await userRepo.withTransaction(trx).update(created.id, { name: 'Temporary' })
+    throw rollback
+  })
+} catch (error) {
+  if (error !== rollback) throw error
 }
 
-// Verify rollback
-const auditLogs = await db
-  .selectFrom('audit_logs')
-  .selectAll()
-  .where('changed_by', '=', currentUserId)
-  .execute()
-
-console.log(auditLogs.length) // 0 if rolled back, 6 if committed
+const after = await userRepo.getAuditHistory(created.id)
+if (after.length !== before.length) throw new Error('Audit history changed')
 ```
 
 ## 🚀 Bulk Operations
@@ -1517,12 +1388,12 @@ const audit = auditPlugin({
 
 ```typescript
 // 1. Use table filtering to audit only what you need
-const audit = auditPlugin({
+const criticalTables = auditPlugin({
   tables: ['users', 'orders', 'payments']  // Critical tables only
 })
 
 // 2. Disable value capture for high-volume tables
-const audit = auditPlugin({
+const activityOnly = auditPlugin({
   tables: ['activity_logs'],
   captureOldValues: false,
   captureNewValues: false  // Only log that operation happened
@@ -1533,30 +1404,7 @@ const audit = auditPlugin({
 // - operation + changed_at (for filtering)
 // - changed_by (for user tracking)
 
-// 4. Archive old audit logs periodically
-async function archiveOldAuditLogs() {
-  const threeMonthsAgo = new Date()
-  threeMonthsAgo.setMonth(threeMonthsAgo.getMonth() - 3)
-
-  // Move to archive table
-  await db.transaction().execute(async (trx) => {
-    await trx
-      .insertInto('audit_logs_archive')
-      .columns([...])
-      .from(
-        trx
-          .selectFrom('audit_logs')
-          .selectAll()
-          .where('changed_at', '<', threeMonthsAgo.toISOString())
-      )
-      .execute()
-
-    await trx
-      .deleteFrom('audit_logs')
-      .where('changed_at', '<', threeMonthsAgo.toISOString())
-      .execute()
-  })
-}
+// 4. Apply your retention policy. Verify the archived rows before deleting any entries.
 
 // 5. Use connection pooling for high-volume scenarios
 const pool = new Pool({
@@ -1629,32 +1477,13 @@ history.forEach(entry => {
 
 ```typescript
 import type { Repository } from '@kysera/repository'
+import type { AuditRepositoryExtensions } from '@kysera/audit'
 
-// Audit methods are automatically added to repositories
-interface AuditRepository<T> extends Repository<T> {
-  // Audit query methods
-  getAuditHistory(entityId: number | string): Promise<ParsedAuditLogEntry[]>
-  getAuditLog(auditId: number): Promise<AuditLogEntry | null>
-  getTableAuditLogs(filters?: {
-    operation?: string
-    userId?: string
-    startDate?: Date | string
-    endDate?: Date | string
-  }): Promise<ParsedAuditLogEntry[]>
-  getUserChanges(userId: string): Promise<ParsedAuditLogEntry[]>
+type AuditRepository<T, DB> = Repository<T, DB> & AuditRepositoryExtensions<T>
 
-  // Restoration method
-  restoreFromAudit(auditId: number): Promise<T>
-
-  // Alias
-  getAuditLogs(entityId: number | string): Promise<ParsedAuditLogEntry[]>
-}
-
-// Usage with full type safety
-const userRepo: AuditRepository<User> = orm.createRepository(...)
-
-const history: ParsedAuditLogEntry[] = await userRepo.getAuditHistory(123)
-const restored: User = await userRepo.restoreFromAudit(42)
+// Use only for a repository created with the audit plugin.
+const auditedUsers = base as AuditRepository<User, Database>
+const history = await auditedUsers.getAuditHistory(123)
 ```
 
 ---
@@ -1667,7 +1496,7 @@ The audit plugin provides optional Zod schemas for configuration validation. The
 
 ```bash
 # Zod is optional - only needed if you use schema validation
-npm install zod
+npm install zod@^4.6.7
 ```
 
 ### Usage
@@ -1833,49 +1662,25 @@ The following types are exported for TypeScript users:
 All repositories extended with audit plugin gain these methods. The `AuditRepositoryExtensions` interface is exported for type annotations:
 
 ```typescript
-export interface AuditRepositoryExtensions<T = unknown> {
-  /** Get audit history for a specific entity */
-  getAuditHistory(entityId: number | string): Promise<ParsedAuditLogEntry[]>
-  /** Alias for getAuditHistory (backwards compatibility) */
-  getAuditLogs(entityId: number | string): Promise<ParsedAuditLogEntry[]>
-  /** Get a specific audit log entry by its ID */
-  getAuditLog(auditId: number): Promise<AuditLogEntry | null>
-  /** Get audit logs for entire table with optional filters */
-  getTableAuditLogs(filters?: AuditFilters): Promise<ParsedAuditLogEntry[]>
-  /** Get all changes made by a specific user */
-  getUserChanges(userId: string): Promise<ParsedAuditLogEntry[]>
-  /** Restore entity from audit log (DELETE → re-create, UPDATE → revert) */
-  restoreFromAudit(auditId: number): Promise<T>
-}
+// Use the typed repository from the quick start.
+const history = await userRepo.getAuditHistory(user.id)
+const edits = await userRepo.getUserChanges('editor')
+const entries = await userRepo.getTableAuditLogs({ operation: 'UPDATE' })
 
-// Usage with type safety
-import type { AuditRepositoryExtensions } from '@kysera/audit'
-
-const userRepo = orm.createRepository(...) as Repository<User, DB> & AuditRepositoryExtensions<User>
+// Use the ID of a log entry, not the ID of a user.
+const entry = await userRepo.getAuditLog(42)
 ```
 
 ## ✅ Best Practices
 
 ### 1. Always Use Transaction Executor
 
-For proper audit logging within transactions, create a transaction-bound plugin container:
+Bind the repository to the active transaction to include its audit records.
 
 ```typescript
-// ✅ CORRECT: Create plugin container with transaction executor
-await db.transaction().execute(async (trx) => {
-  const trxOrm = await createORM(trx as unknown as Kysely<Database>, [audit])
-  const userRepo = trxOrm.createRepository((executor) =>
-    createRepositoryFactory(executor).create({...})
-  )
-  await userRepo.create(...)  // Both data and audit log in same transaction
-})
-
-// ❌ INCORRECT: Using original plugin container (audit logs may not rollback properly)
-await db.transaction().execute(async (trx) => {
-  const userRepo = orm.createRepository((executor) =>
-    createRepositoryFactory(trx).create({...})  // Mixed executors!
-  )
-  await userRepo.create(...)
+await db.transaction().execute(async trx => {
+  const writer = userRepo.withTransaction(trx)
+  await writer.create({ email: 'new@example.com', name: 'New User' })
 })
 ```
 
@@ -2010,26 +1815,13 @@ async function checkAuditLogSize() {
 **Solutions**:
 
 ```typescript
-// 1. Check table filtering
-const audit = auditPlugin({
-  tables: ['users']  // Make sure your table is included
-})
+// Check the table list and the skip flag in the options used at startup.
+const audit = auditPlugin({ tables: ['users'], skipSystemOperations: false })
 
-// 2. Check if skipSystemOperations is blocking
-const audit = auditPlugin({
-  skipSystemOperations: false  // Don't skip unless needed
-})
-
-// 3. Verify audit_logs table exists
-const tableExists = await db.schema
-  .hasTable('audit_logs')
-  .execute()
-console.log('Audit table exists:', tableExists)
-
-// 4. Check repository is using audit plugin
-// Make sure you're using orm.createRepository(), not plain factory
-const userRepo = orm.createRepository(...)  // ✅ Has audit
-const userRepo = factory.create(...)         // ❌ No audit
+// Check table visibility and the extension on the live repository.
+const tables = await db.introspection.getTables()
+console.log(tables.some(table => table.name === 'audit_logs'))
+console.log(typeof userRepo.getAuditHistory === 'function')
 ```
 
 ### Transaction Rollback Issues
@@ -2039,16 +1831,8 @@ const userRepo = factory.create(...)         // ❌ No audit
 **Solution**:
 
 ```typescript
-// ❌ WRONG: Using db instead of trx
-await db.transaction().execute(async (trx) => {
-  const repos = createRepositories(db)  // Wrong!
-  await repos.users.create(...)
-})
-
-// ✅ CORRECT: Use transaction executor
-await db.transaction().execute(async (trx) => {
-  const repos = createRepositories(trx)  // Correct!
-  await repos.users.create(...)
+await userRepo.transaction(async trx => {
+  await userRepo.withTransaction(trx).create({ email: 'new@example.com', name: 'New User' })
 })
 ```
 
@@ -2081,18 +1865,20 @@ await userRepo.update(123, { name: 'New Name' })
 
 **Solutions**:
 
-```typescript
-// 1. Create indexes
+```sql
 CREATE INDEX idx_audit_logs_table_name ON audit_logs(table_name);
 CREATE INDEX idx_audit_logs_entity_id ON audit_logs(entity_id);
+```
+
+```typescript
 
 // 2. Audit only critical tables
-const audit = auditPlugin({
+const criticalTables = auditPlugin({
   tables: ['users', 'orders']  // Limit scope
 })
 
 // 3. Disable value capture for high-volume tables
-const audit = auditPlugin({
+const activityOnly = auditPlugin({
   tables: ['activity_logs'],
   captureOldValues: false,
   captureNewValues: false
@@ -2161,9 +1947,9 @@ MIT © [Omnitron Dev](https://github.com/omnitron-dev)
 
 ## 🔗 Links
 
-- [Documentation](https://kysera.dev/docs/audit)
-- [GitHub Repository](https://github.com/omnitron-dev/kysera)
-- [Issue Tracker](https://github.com/omnitron-dev/kysera/issues)
+- [Documentation](https://kysera.dev/docs/plugins/audit)
+- [GitHub Repository](https://github.com/kysera-dev/kysera)
+- [Issue Tracker](https://github.com/kysera-dev/kysera/issues)
 - [Changelog](./CHANGELOG.md)
 
 ---

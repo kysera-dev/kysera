@@ -4,15 +4,17 @@ Infrastructure utilities for Kysera - production-ready health monitoring, resili
 
 ## Installation
 
+[Private registry and installation](https://github.com/kysera-dev/kysera#private-packages)
+
 ```bash
 # npm
-npm install @kysera/infra kysely
+npm install @kysera/infra kysely@^0.29.10
 
 # pnpm
-pnpm add @kysera/infra kysely
+pnpm add @kysera/infra kysely@^0.29.10
 
 # bun
-bun add @kysera/infra kysely
+bun add @kysera/infra kysely@^0.29.10
 ```
 
 ## Features
@@ -23,7 +25,7 @@ bun add @kysera/infra kysely
 - **Graceful Shutdown** - Clean database connection termination
 - **Pool Metrics** - Connection pool monitoring for PostgreSQL, MySQL, and SQLite
 - **TypeScript First** - Full type safety with strict TypeScript
-- **Zero Dependencies** - Only peer dependency is Kysely
+- **Dependencies** - Uses `@kysera/core` and the application’s Kysely peer
 - **Cross-Runtime** - Works in Node.js, Bun, and Deno
 
 ## Quick Start
@@ -47,7 +49,7 @@ const pgPool = new pg.Pool({
   max: 10
 })
 
-const db = new Kysely({
+const db = new Kysely<{ users: { id: number } }>({
   dialect: new PostgresDialect({ pool: pgPool })
 })
 
@@ -226,7 +228,9 @@ console.log(metrics.recommendations)
 // ]
 ```
 
-**Important:** `getMetrics` requires the database to be wrapped with `withDebug()` from `@kysera/debug` to track query execution metrics. Without this, it will throw an error.
+`period` labels the sample. It does not filter the query history. `connections.max` reports the observed pool total, which can differ from the configured connection limit.
+
+`getMetrics` requires the database to be wrapped with `withDebug()` from `@kysera/debug` to track query execution metrics. Without this, it will throw an error.
 
 ## Resilience Patterns
 
@@ -264,6 +268,20 @@ The `isTransientError` function recognizes these error codes:
 - **MySQL:** `ER_LOCK_DEADLOCK`, `ER_LOCK_WAIT_TIMEOUT`, `ER_CON_COUNT_ERROR`
 - **SQLite:** `SQLITE_BUSY`, `SQLITE_LOCKED`
 - **MSSQL:** `-1` (connection error), `-2` (timeout), `233` (connection closed), `1205` (deadlock), `1222` (lock timeout), `10053`, `10054`
+
+### Retrying a transaction
+
+Use `withTransactionRetry` for a retryable transaction. It creates a new transaction on each attempt. The default predicate checks for serialization failures and deadlocks. Keep external side effects out of the callback.
+
+```typescript
+import { withTransactionRetry } from '@kysera/infra'
+
+const rows = await withTransactionRetry(db, async trx => {
+  return trx.selectFrom('users').selectAll().execute()
+}, { maxAttempts: 3 })
+```
+
+A failure after commit may mean the writes are already durable. The retry guard checks nested causes and aggregate errors for a committed transaction and refuses unsafe retries even with a custom predicate. Reconcile the database state before resubmitting work with an unknown outcome.
 
 ### Reusable Retry Wrapper
 

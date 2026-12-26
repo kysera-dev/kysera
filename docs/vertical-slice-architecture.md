@@ -61,9 +61,11 @@ The `api/` folder contains the public interface of a module:
 
 ```typescript
 // src/modules/users/api/index.ts
+export { getUserById } from '../internal/use-cases/get-user-by-id.js'
 export { registerUser } from '../internal/use-cases/register-user.js'
 export { updateProfile } from '../internal/use-cases/update-profile.js'
-export type { RegisterUserInput, UserProfile } from './types.js'
+export type { RegisterUserInput } from '../internal/use-cases/register-user.js'
+export type { UserProfile } from './types.js'
 ```
 
 ### Internal Implementation (`internal/`)
@@ -73,8 +75,9 @@ The `internal/` folder contains private implementation details:
 ```typescript
 // src/modules/users/internal/queries/find-user.ts
 import { createQuery, type DbContext } from '@kysera/dal'
+import type { Database } from '@/shared/db/types.js'
 
-export const findUserById = createQuery((ctx: DbContext, id: number) =>
+export const findUserById = createQuery((ctx: DbContext<Database>, id: number) =>
   ctx.db
     .selectFrom('users')
     .select(['id', 'email', 'name', 'created_at'])
@@ -82,22 +85,23 @@ export const findUserById = createQuery((ctx: DbContext, id: number) =>
     .executeTakeFirst()
 )
 
-export const findUserByEmail = createQuery((ctx: DbContext, email: string) =>
+export const findUserByEmail = createQuery((ctx: DbContext<Database>, email: string) =>
   ctx.db.selectFrom('users').selectAll().where('email', '=', email).executeTakeFirst()
 )
 ```
 
 ### Use Cases
 
-Use cases orchestrate queries and business logic:
+Use cases orchestrate queries and business logic. Let callers pass the current context. The application starts a new transaction at its boundary. A test or an existing transaction can supply its own context.
 
 ```typescript
 // src/modules/users/internal/use-cases/register-user.ts
-import { withTransaction, type DbContext } from '@kysera/dal'
+import type { DbContext } from '@kysera/dal'
+import type { Database } from '@/shared/db/types.js'
+import { hashPassword } from '@/shared/lib/password.js'
 import { findUserByEmail } from '../queries/find-user.js'
 import { insertUser } from '../queries/create-user.js'
 import { RegisterUserSchema } from '../domain/user.schema.js'
-import { db } from '@/shared/db/client.js'
 
 export interface RegisterUserInput {
   email: string
@@ -105,28 +109,34 @@ export interface RegisterUserInput {
   password: string
 }
 
-export const registerUser = async (input: RegisterUserInput) => {
-  // 1. Validate input
+export const registerUser = async (ctx: DbContext<Database>, input: RegisterUserInput) => {
   const validated = RegisterUserSchema.parse(input)
+  const existing = await findUserByEmail(ctx, validated.email)
+  if (existing) throw new Error('Email already registered')
 
-  // 2. Execute in transaction
-  return withTransaction(db, async ctx => {
-    // 3. Check for existing user
-    const existing = await findUserByEmail(ctx, validated.email)
-    if (existing) {
-      throw new Error('Email already registered')
-    }
-
-    // 4. Create user
-    const user = await insertUser(ctx, {
-      email: validated.email,
-      name: validated.name,
-      password_hash: await hashPassword(validated.password)
-    })
-
-    return { id: user.id, email: user.email }
+  const user = await insertUser(ctx, {
+    email: validated.email,
+    name: validated.name,
+    password_hash: await hashPassword(validated.password)
   })
+  return { id: user.id, email: user.email }
 }
+```
+
+```typescript
+// src/modules/users/internal/use-cases/get-user-by-id.ts
+import { findUserById } from '../queries/find-user.js'
+export const getUserById = findUserById
+```
+
+Use your application's password hashing service and enforce uniqueness with a database constraint. The pre-check alone cannot prevent concurrent registrations.
+
+```typescript
+import { withTransaction } from '@kysera/dal'
+import { registerUser } from '@/modules/users'
+import { db } from '@/shared/db/client.js'
+
+const user = await withTransaction(db, ctx => registerUser(ctx, input))
 ```
 
 ## ESLint Boundaries Configuration
@@ -281,13 +291,15 @@ Each module can be tested in isolation:
 // src/modules/users/internal/use-cases/__tests__/register-user.test.ts
 import { describe, it, expect } from 'vitest'
 import { testInTransaction } from '@kysera/testing'
+import { createContext } from '@kysera/dal'
 import { registerUser } from '../register-user.js'
 import { db } from '@/shared/db/client.js'
 
 describe('registerUser', () => {
   it('should create a new user', async () => {
-    await testInTransaction(db, async () => {
-      const result = await registerUser({
+    await testInTransaction(db, async trx => {
+      const ctx = createContext(trx)
+      const result = await registerUser(ctx, {
         email: 'test@example.com',
         name: 'Test User',
         password: 'password123'
@@ -298,15 +310,16 @@ describe('registerUser', () => {
   })
 
   it('should reject duplicate email', async () => {
-    await testInTransaction(db, async () => {
-      await registerUser({
+    await testInTransaction(db, async trx => {
+      const ctx = createContext(trx)
+      await registerUser(ctx, {
         email: 'test@example.com',
         name: 'User 1',
         password: 'password123'
       })
 
       await expect(
-        registerUser({
+        registerUser(ctx, {
           email: 'test@example.com',
           name: 'User 2',
           password: 'password456'

@@ -25,14 +25,14 @@ The Repository package provides a repository pattern interface for Kysely with f
 ## Installation
 
 ```bash
-pnpm add @kysera/repository kysely
+pnpm add @kysera/repository kysely@^0.29.10
 ```
 
 Optional validation libraries:
 
 ```bash
 # For Zod validation
-pnpm add zod
+pnpm add zod@^4.6.7
 
 # For Valibot validation
 pnpm add valibot
@@ -47,10 +47,10 @@ pnpm add @sinclair/typebox
 
 ```typescript
 import { createRepositoryFactory, nativeAdapter } from '@kysera/repository';
-import { Kysely } from 'kysely';
+import type { Kysely, Generated } from 'kysely';
 
 interface User {
-  id: number;
+  id: Generated<number>;
   name: string;
   email: string;
 }
@@ -59,7 +59,7 @@ interface Database {
   users: User;
 }
 
-const db: Kysely<Database> = /* ... */;
+declare const db: Kysely<Database>;
 const factory = createRepositoryFactory(db);
 
 const userRepo = factory.create({
@@ -67,6 +67,7 @@ const userRepo = factory.create({
   mapRow: (row) => row,
   schemas: {
     create: nativeAdapter<{ name: string; email: string }>(),
+    update: nativeAdapter<{ name?: string; email?: string }>(),
   },
 });
 
@@ -147,7 +148,7 @@ interface PluginOrm<DB> {
 Create a factory for building type-safe repositories.
 
 ```typescript
-import { createRepositoryFactory } from '@kysera/repository'
+import { createRepositoryFactory, nativeAdapter } from '@kysera/repository'
 
 const factory = createRepositoryFactory(db)
 
@@ -169,28 +170,30 @@ Plugins work by intercepting queries and extending repository interfaces. The pl
 
 ### Using Plugins
 
+Use a table that has a nullable `deleted_at` column. Plugin methods are added to the repository at runtime. Type the extension only when the matching plugin is installed.
+
 ```typescript
-import { createORM } from '@kysera/repository'
-import { softDeletePlugin } from '@kysera/soft-delete'
+import { createORM, createRepositoryFactory, nativeAdapter } from '@kysera/repository'
+import { softDeletePlugin, type SoftDeleteMethods } from '@kysera/soft-delete'
+import type { Kysely, Generated, Selectable } from 'kysely'
+
+type Input = { name: string; email: string }
+type Database = { users: Input & { id: Generated<number>; deleted_at: Date | null } }
+type User = Selectable<Database['users']>
+declare const db: Kysely<Database>
 
 const orm = await createORM(db, [softDeletePlugin()])
-
-// Create repository with plugin extensions
-const userRepo = orm.createRepository((executor, applyPlugins) => {
-  const factory = createRepositoryFactory(executor)
-  return factory.create({
+const base = orm.createRepository(executor =>
+  createRepositoryFactory(executor).create({
     tableName: 'users',
     mapRow: row => row,
-    schemas: {
-      create: nativeAdapter<CreateUserInput>()
-    }
+    schemas: { create: nativeAdapter<Input>() }
   })
-})
-
-// Plugin methods are automatically available
-await userRepo.create({ name: 'Alice', email: 'alice@example.com' })
-await userRepo.softDelete(1) // Added by soft-delete plugin
-await userRepo.restore(1) // Added by soft-delete plugin
+)
+const userRepo = base as typeof base & SoftDeleteMethods<User>
+const user = await userRepo.create({ name: 'Alice', email: 'alice@example.com' })
+await userRepo.softDelete(user.id)
+await userRepo.restore(user.id)
 ```
 
 ### Plugin Lifecycle
@@ -206,8 +209,8 @@ await userRepo.restore(1) // Added by soft-delete plugin
 ```typescript
 const orm = await createORM(db, [softDeletePlugin()])
 
-// Manually apply plugins to custom queries
-let query = orm.executor.selectFrom('users').selectAll()
+// Build on the raw connection to avoid invoking interceptors twice.
+let query = db.selectFrom('users').selectAll()
 
 query = orm.applyPlugins(query, 'select', 'users', {
   customMetadata: 'value'
@@ -218,57 +221,23 @@ const users = await query.execute()
 
 ## CQRS-lite Pattern
 
-Combine Repository writes with DAL reads in the same transaction with shared plugins.
+Use the same transaction for a repository write and a DAL query. This example continues the plugin setup above. Bind the repository to `trx` before writing. A call through the original repository can use a separate connection.
 
 ```typescript
-import { createORM } from '@kysera/repository'
-import { createQuery } from '@kysera/dal'
-import { softDeletePlugin } from '@kysera/soft-delete'
+import { createQuery, type DbContext } from '@kysera/dal'
 
-const orm = await createORM(db, [softDeletePlugin()])
-
-// Define DAL query for complex reads
-const getUserStats = createQuery((ctx, userId: number) =>
-  ctx.db
-    .selectFrom('users')
-    .leftJoin('posts', 'posts.user_id', 'users.id')
-    .select(['users.id', 'users.name', eb => eb.fn.count('posts.id').as('postCount')])
-    .where('users.id', '=', userId)
-    .groupBy(['users.id', 'users.name'])
-    .executeTakeFirst()
+const findUser = createQuery((ctx: DbContext<Database>, id: number) =>
+  ctx.db.selectFrom('users').select(['id', 'name']).where('id', '=', id).executeTakeFirstOrThrow()
 )
 
-// Use in transaction with Repository
-const result = await orm.transaction(async ctx => {
-  // Create repository for writes
-  const userRepo = orm.createRepository(executor => {
-    const factory = createRepositoryFactory(executor)
-    return factory.create({
-      tableName: 'users',
-      mapRow: row => row,
-      schemas: { create: nativeAdapter<CreateUserInput>() }
-    })
-  })
-
-  // Write: Create user via Repository
-  const user = await userRepo.create({
-    name: 'Alice',
-    email: 'alice@example.com'
-  })
-
-  // Read: Get stats via DAL (plugins automatically applied)
-  const stats = await getUserStats(ctx, user.id)
-
-  return { user, stats }
+const result = await userRepo.transaction(async trx => {
+  const writer = userRepo.withTransaction(trx)
+  const created = await writer.create({ name: 'Bob', email: 'bob@example.com' })
+  return findUser(trx, created.id)
 })
 ```
 
-**Benefits:**
-
-- Separation of concerns (Repository for writes, DAL for complex reads)
-- Shared transaction context
-- Plugins apply to both patterns
-- Full type safety
+Interceptors apply to both paths. Repository hooks run only on the write through `writer`.
 
 ## Repository API
 
@@ -724,7 +693,7 @@ await db.transaction().execute(async trx => {
 
 ## Architecture
 
-The repository package architecture in v0.7.0:
+The repository package uses the following modules.
 
 ```
 @kysera/repository

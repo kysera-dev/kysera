@@ -1,24 +1,40 @@
 ---
 title: Releasing Kysera
-description: Reproducible npm publication and safe GitHub release recovery
+description: Prepare, verify and resume a restricted Kysera release in the Omnitron registry
 ---
 
-Run releases from the repository root, with the package manager declared in
-`package.json`, npm publication access and a working `origin` Git credential.
-GitHub Release creation additionally requires an authenticated `gh` CLI.
+## Private registry release
+
+Use the package manager pinned in `package.json` and a clean checkout of the release branch. Kysera publishes restricted packages to `https://registry.omnitron.dev/`. Configure a read-only account for preparation and a separate npm user configuration for the publisher. Keep both credentials out of the checkout.
+
+Set `VERSION` to the exact target semver without the `v` prefix. The following steps use a local tag. They check `origin` for a conflicting tag and leave remote Git refs unchanged.
 
 ```bash
-# Read-only plan: no version writes, build, tests, commit, push or publish.
-bun run ./scripts/release.ts --version 0.10.2 --dry-run
+# Preview the plan with the reader account.
+pnpm release --version "$VERSION" --registry-only --dry-run
 
-# Interactive release, including the GitHub Release page.
-bun run ./scripts/release.ts --version 0.10.2 --github-release
+# Prepare a local release commit, sealed archives and a tag.
+pnpm release --version "$VERSION" --registry-only --skip-publish
+
+# Check the tagged checkout and review archive digests and registry state.
+pnpm release --version "$VERSION" --registry-only --resume-from . --dry-run
+
+# Use the separate publisher configuration for this step only.
+pnpm release --version "$VERSION" --registry-only --resume-from .
 ```
 
-The version above is an example; choose the next unreleased canonical semver.
-With no `--version`, the script prompts. `--yes` requires an explicit version and
-accepts release/push prompts. `pnpm release:ci --version <version>` uses that mode;
-it skips tests only because the CI job is expected to have passed them already.
+`--registry-only` requires an explicit version. It rejects `--force`, `--skip-build`, `--skip-tests`, `--list-packages`, `--github-only` and `--github-release`. The preparation step still runs the dependency audit when `--skip-publish` is set. The resume step uses the exact archives and cannot be combined with `--skip-publish`.
+
+## Release with remote Git changes
+
+Use this path only when branch and tag publication are intended. It also requires write access to `origin`. Creating the GitHub Release page requires an authenticated `gh` CLI.
+
+```bash
+pnpm release --version "$VERSION" --dry-run
+pnpm release --version "$VERSION" --github-release
+```
+
+In this mode, omitting `--version` prompts for a version. `--yes` requires an explicit version and accepts release and push prompts. `pnpm release:ci --version "$VERSION"` also selects `--github-release` and skips tests, so first verify the CI test results for the candidate.
 
 ## Release boundaries
 
@@ -40,7 +56,7 @@ it skips tests only because the CI job is expected to have passed them already.
    for marker-only plugins, interceptor stacks, construction and SQL operations. An existing tag must
    point at the exact current commit; a resume must not publish changed source
    under an old version.
-4. Before creating the tag, pack every public package, including runs with
+4. Before creating the tag, pack every publishable package, including runs with
    `--skip-publish`. Save exact archives into `.release-artifacts/<version>/<commit>/`, without
    rerunning lifecycle scripts after validation. Validate exported entry points
    and reject remaining local dependency references. An isolated consumer loads
@@ -48,7 +64,7 @@ it skips tests only because the CI job is expected to have passed them already.
    a seed against its exported declarations. The check resolves third-party
    dependencies from the frozen workspace install. Verify all existing npm
    archives by SHA-512 before publishing any package.
-5. Tag the validated commit, then atomically push its branch and **that one release tag**. Historical
+5. Tag the validated commit locally. In the remote Git workflow, atomically push its branch and **that one release tag**. Historical
    tags and other branches are excluded, including when `push.followTags` is set.
    A failed push stops before npm publication. Declining the push leaves a local
    prepared release; it does not publish packages.
@@ -57,8 +73,7 @@ it skips tests only because the CI job is expected to have passed them already.
    tarball download with the sealed SHA-512. Its distribution tag can also point
    to a newer release. Only a registry `E404` means absent; authentication, network and
    server failures abort rather than being treated as permission to publish.
-   Prereleases use npm's `next` tag. Provenance is explicit (`--provenance`) or
-   automatic when GitHub Actions OIDC credentials are available.
+   Prereleases use `next` and stable releases use `latest`. The publisher rejects an upload that would move its tag backwards.
 7. With `--github-release`, create the missing GitHub Release using notes from
    the immutable tagged changelog. An existing release is preserved.
 
@@ -81,14 +96,16 @@ overwriting npm: recover the original archive or release a new version. Even a
 change to JSON key order changes the archive checksum; the script does not infer
 that different archives are equivalent.
 
-Once the release tag is on the remote, point the publisher at a clean checkout
+For a registry-only release, repeat the `--registry-only --resume-from` steps above with the original version and sealed archives. The local tag must match the checkout. A missing remote tag is allowed in this mode, but any remote tag for that version must match the local tag.
+
+For the remote Git workflow, once the tag is on the remote, point the publisher at a clean checkout
 of that exact commit. The publisher may run from a newer checkout. The release
 checkout supplies its manifests, saved archives and upload receipts. Preview the
 whole batch first, then confirm publication in the terminal.
 
 ```bash
-bun run ./scripts/release.ts --version 0.10.2 --resume-from /path/to/tagged-checkout --dry-run
-bun run ./scripts/release.ts --version 0.10.2 --resume-from /path/to/tagged-checkout --github-release
+pnpm release --version "$VERSION" --resume-from /path/to/tagged-checkout --dry-run
+pnpm release --version "$VERSION" --resume-from /path/to/tagged-checkout --github-release
 ```
 
 Use `--resume-from .` when the current checkout contains both the publisher
@@ -97,24 +114,19 @@ version, each sealed archive and its SHA-512 before the first upload. Restore
 any missing release records from the original backup. A missing remote tag
 requires completing the original Git push first.
 
-A successful upload or an HTTP 409 for a reserved version can precede public
-availability. The release saves a receipt next to its archive and checks the
+A successful upload or an HTTP 409 for a reserved version can precede availability to registry readers. The release saves a receipt next to its archive and checks the
 registry every 15 seconds for up to 30 minutes per package. Progress identifies
 the outstanding check. Version metadata may be visible before npm can resolve
 the exact version for installation. An `ETARGET` from this download waits for
 the npm version index. The publisher then compares the downloaded bytes and
 checks the distribution tag. Rerun the recovery command after a timeout. A matching receipt resumes the
-checks without submitting the archive again. npm prompts for two-factor
-authentication in the terminal when required. With npm 11.15 or later, use
-`npm stage list @kysera/<package> --json` to inspect any manual approval that
-your npm account can see.
-[Publish-time scanning](https://github.blog/changelog/2026-07-28-npm-publish-time-malware-scanning-and-dual-use-metadata/)
+checks without submitting the archive again. Treat a checksum mismatch as a terminal error for this batch.
 
 If npm and the tag already succeeded and only the GitHub page is missing:
 
 ```bash
-bun run ./scripts/release.ts --version 0.10.1 --github-only --dry-run
-bun run ./scripts/release.ts --version 0.10.1 --github-only
+pnpm release --version "$VERSION" --github-only --dry-run
+pnpm release --version "$VERSION" --github-only
 ```
 
 This mode can run from a later tools-fix commit. It verifies that local and remote

@@ -10,10 +10,12 @@ Command-line interface for Kysera - database management, migrations, code genera
 
 ## Installation
 
+[Sign in to the Omnitron registry](/docs/getting-started#prerequisites) with a reader account and configure the `@kysera` and `@xec-sh` scopes for `https://registry.omnitron.dev/` in your user `.npmrc` so global installs and new projects both resolve those packages.
+
 ```bash
 npm install -g @kysera/cli
 # or
-npx @kysera/cli <command>
+npx @kysera/cli --help
 ```
 
 Requires Node.js >= 22.18 (or Bun >= 1.0). Verify the install and your environment in one step:
@@ -27,6 +29,9 @@ kysera doctor
 ```bash
 # Initialize new project
 kysera init my-app -d postgres
+cd my-app
+cp .env.example .env
+# Set credentials and DB_NAME in .env for an existing PostgreSQL database.
 
 # Sanity-check environment, config, driver, database
 kysera doctor
@@ -34,7 +39,7 @@ kysera doctor
 # Create a migration
 kysera migrate create add_users_table
 
-# Run migrations
+# Implement up and down in the generated migration to create and drop users.
 kysera migrate up
 
 # Generate Kysely types for the whole database
@@ -74,17 +79,17 @@ These hold across every command — build scripts against them with confidence:
 - **Exit codes.** `0` on success, `1` on any failure. `--help` and `--version` exit `0`. `kysera doctor` exits `0` when no check fails (warnings allowed).
 - **Confirmation is explicit.** Guarded schema creation/cloning, purges, audit restoration, bulk plugin changes, configuration resets and automatic fixes require a positive confirmation. Without both TTY streams, or in JSON mode, they fail with `CONFIRMATION_REQUIRED` unless `--force` is passed. Decline and prompt cancellation never become consent.
 - **Dry-run support is declared.** The selected command must list `--dry-run` in its help; otherwise `DRY_RUN_UNSUPPORTED` stops execution before its action. Migrations and the audit/RLS generators implement previews without writes.
-- **Fast startup.** The command tree is registered eagerly but heavy dependencies load lazily, so `kysera --help` responds in well under a second (typically 100–200 ms).
+- **Startup.** The command tree is registered eagerly and heavy dependencies load lazily.
 - **Version from the package.** `kysera --version` reports the `@kysera/cli` package version.
 
 ## Command Groups
 
 ### [init](/docs/cli/init)
 
-Initialize new Kysera projects with interactive setup.
+Omit the name to start interactive setup, or pass a name and options for a scripted run.
 
 ```bash
-kysera init my-app
+kysera init
 kysera init my-app -d postgres -t api
 ```
 

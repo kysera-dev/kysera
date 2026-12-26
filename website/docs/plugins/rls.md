@@ -1419,8 +1419,9 @@ await rlsContext.runAsync(
   },
   async () => {
     await orm.transaction(async ctx => {
-      // Repository for writes
+      // Keep the write in the same transaction as the DAL read.
       const postRepo = orm.createRepository(createPostRepository)
+        .withTransaction(ctx.db as import('kysely').Transaction<Database>)
       const post = await postRepo.create({
         title: 'New Post',
         user_id: 1,

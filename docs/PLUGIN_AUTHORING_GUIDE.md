@@ -1,487 +1,120 @@
 # Kysera Plugin Authoring Guide
 
-This guide explains how to create plugins for Kysera using the plugin system.
-
-## Table of Contents
-
-1. [Plugin Architecture](#plugin-architecture)
-2. [Plugin Interface](#plugin-interface)
-3. [Plugin Patterns](#plugin-patterns)
-4. [Creating a Plugin](#creating-a-plugin)
-5. [Testing Plugins](#testing-plugins)
-6. [Best Practices](#best-practices)
-7. [Examples](#examples)
+Use the shared executor for query-builder interception and the repository layer for operations that need a row or a completed write. Start with the [public plugin types](../packages/executor/src/types.ts). The examples assume a Kysely connection named `db` with a `users` table.
 
 ## Plugin Architecture
 
-Kysera uses a **Method Override pattern** for plugins, not full query interception. This design choice provides:
+`createExecutor` validates names, dependencies and conflicts, then calls `onInit` in the resolved order. Dependencies come first. Among available plugins the higher priority runs first, with ties broken by name. `createExecutorSync` skips initialization.
 
-- **Simplicity**: Easier to understand and maintain
-- **Explicitness**: Developers know exactly what methods they're calling
-- **Type Safety**: Full TypeScript support with proper types
-- **Predictability**: No hidden query transformations
-
-### What Plugins CAN Do
-
-✅ **Extend Repositories** - Add new methods to repositories
-✅ **Override Methods** - Replace existing repository methods
-✅ **Filter SELECT Queries** - Automatically modify SELECT queries
-✅ **Lifecycle Hooks** - Run code on initialization
-✅ **Result Transformation** - Transform query results
-
-### What Plugins CANNOT Do
-
-❌ **Intercept DELETE/UPDATE/INSERT at query level** - Use method override instead
-❌ **Modify table operations directly** - Work through repository layer
-❌ **Access raw SQL before execution** - Kysely handles compilation
+`createORM(executor)` reuses an executor's registered plugins. Its `createRepository` method applies repository extensions, including on transaction rebinding. Build the repository from the executor supplied to the factory. Closing over a separate database would bypass the active transaction or query filters.
 
 ## Plugin Interface
 
 ```typescript
-interface Plugin {
-  name: string
-  version: string
-
-  // Lifecycle hooks
-  onInit?<DB>(executor: Kysely<DB>): Promise<void> | void
-
-  // Query builder interceptors (limited scope)
-  interceptQuery?<QB extends AnyQueryBuilder>(qb: QB, context: QueryBuilderContext): QB
-
-  // Result interceptors
-  afterQuery?(context: QueryContext, result: unknown): Promise<unknown> | unknown
-  onError?(context: QueryContext, error: unknown): Promise<void> | void
-
-  // Repository extensions (primary extension mechanism)
-  extendRepository?<T extends object>(repo: T): T
-}
+import type { Plugin, QueryBuilderContext } from '@kysera/executor'
 ```
 
-### QueryBuilderContext
+| Member | Contract |
+| --- | --- |
+| `name`, `version` | Required strings. Give each registered plugin a unique name. |
+| `dependencies`, `conflictsWith`, `priority` | Optional ordering and validation constraints. |
+| `onInit(db)` | May perform asynchronous initialization before the executor is returned. |
+| `interceptQuery(qb, context)` | Synchronous. Return the current builder or a builder of the same type. |
+| `extendRepository(repo)` | Return a repository preserving the original interface. |
+| `onDestroy()` | Release plugin resources. `destroyExecutor` calls these hooks in reverse order. |
 
-```typescript
-interface QueryBuilderContext {
-  operation: 'select' | 'insert' | 'update' | 'delete'
-  table: string
-  metadata: Record<string, unknown>
-}
-```
+`QueryBuilderContext` supplies `operation`, `table`, optional `schema`, `alias` and `tableExpression`, and a metadata object. For `public.users as u`, use `users` for table selection and `u` to qualify columns in predicates.
 
 ## Plugin Patterns
 
-### 1. Method Override Pattern (Recommended)
+### Query filtering
 
-Add new methods to repositories and override existing ones.
+The executor intercepts supported string table references passed to `selectFrom`, `insertInto`, `updateTable`, `deleteFrom`, `replaceInto` and `mergeInto`. The corresponding operations are `select`, `insert`, `update`, `delete`, `replace` and `merge`. Only use builder methods available for that operation. Raw SQL, joined relations and expression-based table references need separate review.
 
-**Use Cases:**
+The [soft-delete implementation](../packages/soft-delete/src/index.ts) narrows reads, updates and deletes to live rows. A delete builder still issues a physical delete. A repository's `softDelete` method performs the timestamp update.
 
-- Soft delete
-- Audit logging
-- Custom validation
-- Business logic
+### Repository methods
 
-**Example:**
+Use `extendRepository` for writes that need input validation, access to previous values or query results. The [audit implementation](../packages/audit/src/index.ts) records mutations in the transaction that owns the write. Calling a raw query builder directly does not invoke repository methods.
 
-```typescript
-export const softDeletePlugin = (): Plugin => ({
-  name: 'soft-delete',
-  version: '1.0.0',
+### Result processing and diagnostics
 
-  extendRepository<T extends object>(repo: T): T {
-    const baseRepo = repo as BaseRepository
-
-    return {
-      ...baseRepo,
-
-      // Add new method
-      async softDelete(id: number) {
-        return await baseRepo.update(id, {
-          deleted_at: new Date().toISOString()
-        })
-      },
-
-      // Override existing method
-      async findAll() {
-        return await baseRepo.executor
-          .selectFrom(baseRepo.tableName)
-          .selectAll()
-          .where('deleted_at', 'is', null)
-          .execute()
-      }
-    }
-  }
-})
-```
-
-### 2. SELECT Query Filtering Pattern
-
-Automatically filter SELECT queries using `interceptQuery`.
-
-**Use Cases:**
-
-- Soft delete filtering
-- Multi-tenancy
-- Row-level security
-
-**Example:**
-
-```typescript
-export const tenantPlugin = (tenantId: string): Plugin => ({
-  name: 'tenant',
-  version: '1.0.0',
-
-  interceptQuery<QB>(qb: QB, context): QB {
-    if (context.operation === 'select' && !context.metadata['skipTenant']) {
-      return (qb as any).where(`${context.table}.tenant_id`, '=', tenantId)
-    }
-    return qb
-  }
-})
-```
-
-### 3. Result Transformation Pattern
-
-Transform query results after execution.
-
-**Use Cases:**
-
-- Data masking
-- Field formatting
-- Computed properties
-
-**Example:**
-
-```typescript
-export const maskingPlugin = (): Plugin => ({
-  name: 'masking',
-  version: '1.0.0',
-
-  afterQuery(context, result) {
-    if (context.operation === 'select' && Array.isArray(result)) {
-      return result.map(row => ({
-        ...row,
-        email: row.email ? maskEmail(row.email) : null
-      }))
-    }
-    return result
-  }
-})
-```
-
-### 4. Audit Logging Pattern
-
-Log all database operations.
-
-**Use Cases:**
-
-- Compliance
-- Debugging
-- Analytics
-
-**Example:**
-
-```typescript
-export const auditPlugin = (): Plugin => ({
-  name: 'audit',
-  version: '1.0.0',
-
-  afterQuery(context, result) {
-    console.log(`[AUDIT] ${context.operation} on ${context.table}`)
-    console.log(`[AUDIT] SQL: ${context.sql}`)
-    return result
-  },
-
-  onError(context, error) {
-    console.error(`[AUDIT] Error in ${context.operation} on ${context.table}`)
-    console.error(`[AUDIT] Error:`, error)
-  }
-})
-```
+Use `mapRow` on a repository for application-level mapping. For execution timings, [wrap Kysely with the debug plugin](../packages/debug/README.md). The Kysera `Plugin` interface has no `afterQuery` or `onError` callback. An interceptor observes builder creation, which may never lead to execution.
 
 ## Creating a Plugin
 
-### Step 1: Define Plugin Options
+The following example counts how often a builder is created for a named table. It also adds a read-only method to the corresponding repository.
 
 ```typescript
-export interface MyPluginOptions {
-  enabled?: boolean
-  customField?: string
-}
-```
+// src/plugin.ts
+import { isRepositoryLike, type Plugin, type QueryBuilderContext } from '@kysera/executor'
 
-### Step 2: Create Plugin Factory
-
-```typescript
-export const myPlugin = (options: MyPluginOptions = {}): Plugin => {
-  const { enabled = true, customField = 'default' } = options
-
+export function observeTable(table: string): Plugin {
+  let builds = 0
   return {
-    name: '@company/my-plugin',
-    version: '1.0.0'
-
-    // Implementation...
-  }
-}
-```
-
-### Step 3: Implement Plugin Methods
-
-```typescript
-export const myPlugin = (options: MyPluginOptions = {}): Plugin => {
-  return {
-    name: '@company/my-plugin',
+    name: 'example/observe-table',
     version: '1.0.0',
-
-    // Initialize plugin
-    async onInit<DB>(executor: Kysely<DB>) {
-      // Setup code (e.g., create audit tables)
-      console.log('MyPlugin initialized')
+    interceptQuery<QB>(qb: QB, context: QueryBuilderContext): QB {
+      if (context.table === table) builds++
+      return qb
     },
-
-    // Extend repositories
     extendRepository<T extends object>(repo: T): T {
-      const baseRepo = repo as BaseRepository
-
-      return {
-        ...baseRepo,
-
-        async customMethod() {
-          // Your custom logic
-          return 'result'
-        }
-      }
+      if (!isRepositoryLike(repo) || repo.tableName !== table) return repo
+      return { ...repo, builderCount: () => builds }
     }
   }
 }
 ```
 
-### Step 4: Export Plugin
-
-```typescript
-// src/index.ts
-export { myPlugin } from './plugin'
-export type { MyPluginOptions } from './plugin'
-```
+The count belongs to one plugin instance. The caller controls its lifetime. Keep request identities and permission decisions out of shared counters and mutable globals.
 
 ## Testing Plugins
 
-### Unit Tests
+Use a real Kysely instance in the test fixture. Compiling a query exercises the proxy without sending a statement to the database. This example uses the `users` schema from the [getting started guide](./GETTING_STARTED.md).
 
 ```typescript
-import { describe, it, expect } from 'vitest'
-import { myPlugin } from '../src'
+import { expect, it } from 'vitest'
+import { createExecutor, destroyExecutor } from '@kysera/executor'
+import { createORM, createRepositoryFactory, nativeAdapter } from '@kysera/repository'
+import { observeTable } from '../src/plugin.js'
 
-describe('MyPlugin', () => {
-  it('should create plugin with default options', () => {
-    const plugin = myPlugin()
-
-    expect(plugin.name).toBe('@company/my-plugin')
-    expect(plugin.version).toBe('1.0.0')
-  })
-
-  it('should extend repository with custom method', () => {
-    const plugin = myPlugin()
-
-    const repo = {
-      tableName: 'users',
-      executor: {} as any,
-      findAll: async () => []
+it('counts aliased builders and exposes the repository extension', async () => {
+  const executor = await createExecutor(db, [observeTable('users')])
+  try {
+    const orm = await createORM<Database>(executor)
+    const repo = orm.createRepository(exec =>
+      createRepositoryFactory(exec).create({
+        tableName: 'users',
+        mapRow: row => row,
+        schemas: { create: nativeAdapter<{ name: string; email: string }>() }
+      })
+    )
+    if (!('builderCount' in repo) || typeof repo.builderCount !== 'function') {
+      throw new Error('Expected the users repository extension')
     }
-
-    const extended = plugin.extendRepository!(repo)
-
-    expect(extended).toHaveProperty('customMethod')
-  })
+    const before = repo.builderCount()
+    executor.selectFrom('users as u').select('u.id').compile()
+    expect(repo.builderCount()).toBe(before + 1)
+  } finally {
+    await destroyExecutor(executor)
+  }
 })
 ```
 
-### Integration Tests
-
-```typescript
-import { createORM } from '@kysera/repository'
-import { myPlugin } from '../src'
-
-describe('MyPlugin Integration', () => {
-  it('should work with Kysera', async () => {
-    const orm = await createORM(db, [myPlugin()])
-
-    const repo = orm.createRepository(createUserRepository)
-
-    // Test that custom method exists and works
-    await repo.customMethod()
-  })
-})
-```
+The fixture owns `db` and closes it separately with `await db.destroy()`. Add integration tests for actual affected rows, error propagation and rollback when a plugin changes writes.
 
 ## Best Practices
 
-### 1. ✅ DO: Use Method Override
-
-```typescript
-// GOOD: Explicit method
-extendRepository(repo) {
-  return {
-    ...repo,
-    async softDelete(id: number) {
-      return await repo.update(id, { deleted_at: new Date() })
-    }
-  }
-}
-```
-
-### 2. ❌ DON'T: Try to Intercept DELETE
-
-```typescript
-// BAD: This won't work as expected
-interceptQuery(qb, context) {
-  if (context.operation === 'delete') {
-    // This metadata is never read!
-    context.metadata['convertToUpdate'] = true
-  }
-  return qb
-}
-```
-
-### 3. ✅ DO: Document Limitations
-
-```typescript
-/**
- * MyPlugin
- *
- * NOTE: This plugin does not intercept DELETE operations.
- * Use the softDelete() method instead of delete().
- */
-```
-
-### 4. ✅ DO: Provide TypeScript Types
-
-```typescript
-interface ExtendedRepository extends BaseRepository {
-  softDelete(id: number): Promise<void>
-  restore(id: number): Promise<void>
-}
-```
-
-### 5. ✅ DO: Handle Errors Gracefully
-
-```typescript
-extendRepository(repo) {
-  // Check if repo has required properties
-  if (!('tableName' in repo)) {
-    return repo // Return unchanged
-  }
-
-  // ... extend repo
-}
-```
-
-### 6. ✅ DO: Use Versioning
-
-```typescript
-export const myPlugin = (): Plugin => ({
-  name: '@company/my-plugin',
-  version: '1.0.0' // Follow semver
-  // ...
-})
-```
-
-### 7. ✅ DO: Add Comprehensive JSDoc
-
-````typescript
-/**
- * MyPlugin - Brief description
- *
- * ## Usage
- * ```typescript
- * const plugin = myPlugin({ option: 'value' })
- * ```
- *
- * ## Methods Added
- * - customMethod(): Does something useful
- *
- * ## Architecture
- * Uses Method Override pattern.
- *
- * @param options - Configuration options
- * @returns Plugin instance
- */
-export const myPlugin = (options: MyPluginOptions = {}): Plugin => {
-  // ...
-}
-````
+- Use the exported `Plugin` type. Declare dependencies explicitly and cover missing, duplicate and conflicting registrations.
+- Test schema-qualified tables, aliases, nested transactions and disabled interception.
+- Treat metadata as caller-controlled. Never use a metadata flag as proof of authorization.
+- Verify that extension methods use the current transaction after rebinding. Check bulk and single-row writes separately.
+- Avoid logging raw query parameters, tokens or entire rows. Keep diagnostic failures separate from the outcome of a write.
 
 ## Examples
 
-### Complete Soft Delete Plugin
-
-See [`packages/soft-delete/src/index.ts`](packages/soft-delete/src/index.ts) for a complete, production-ready example.
-
-Key features:
-
-- Configurable deleted_at column
-- Table-specific soft delete support
-- Multiple find methods (with/without deleted)
-- Hard delete option
-- Restore functionality
-
-### Minimal Timestamp Plugin
-
-```typescript
-export const timestampPlugin = (): Plugin => ({
-  name: '@kysera/timestamps',
-  version: '1.0.0',
-
-  extendRepository<T extends object>(repo: T): T {
-    const baseRepo = repo as BaseRepository
-
-    return {
-      ...baseRepo,
-
-      async create(data: any) {
-        return await baseRepo.create({
-          ...data,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString()
-        })
-      },
-
-      async update(id: number, data: any) {
-        return await baseRepo.update(id, {
-          ...data,
-          updated_at: new Date().toISOString()
-        })
-      }
-    }
-  }
-})
-```
-
-### Debug Plugin
-
-```typescript
-export const debugPlugin = (): Plugin => ({
-  name: '@kysera/debug',
-  version: '1.0.0',
-
-  afterQuery(context, result) {
-    console.log(`[DEBUG] ${context.operation} ${context.table}`)
-    console.log(`[DEBUG] SQL: ${context.sql}`)
-    console.log(`[DEBUG] Result:`, result)
-    return result
-  },
-
-  onError(context, error) {
-    console.error(`[ERROR] ${context.operation} ${context.table}`)
-    console.error(`[ERROR]`, error)
-  }
-})
-```
-
-## Conclusion
-
-Kysera's plugin system is designed for simplicity and explicitness. Focus on extending repositories with new methods rather than trying to intercept queries at a low level.
-
----
-
-**Last Updated**: 2025-10-01
-**Kysera Version**: 0.1.0
+- [Executor and lifecycle](../packages/executor/README.md)
+- [Soft deletion and restore](../packages/soft-delete/README.md)
+- [Timestamps](../packages/timestamps/README.md)
+- [Audit history](../packages/audit/README.md)
+- [Row-level security](../packages/rls/README.md)

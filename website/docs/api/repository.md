@@ -23,7 +23,7 @@ npm install zod           # Popular schema validation
 ## Overview
 
 **Dependencies:** @kysera/executor, @kysera/dal, @kysera/core
-**Peer Dependencies:** kysely >=0.29.0, zod ^4.x (optional)
+**Peer Dependencies:** kysely >=0.29.0, zod ^4.3.6 (optional)
 
 :::tip Unified Execution Layer
 `@kysera/repository` uses `@kysera/executor` under the hood for plugin management. Plugins work through query interception (`interceptQuery`) and repository extensions (`extendRepository`). Query interceptors apply to both Repository and DAL patterns. Repository extensions work only with Repository pattern.
@@ -782,8 +782,9 @@ const getUserStats = createQuery((ctx: DbContext<Database>, userId: number) =>
 
 // Use both patterns in transaction
 await orm.transaction(async ctx => {
-  // Repository for writes (with validation and extension methods)
+  // Bind the write to the same transaction as the DAL read.
   const userRepo = orm.createRepository(createUserRepository)
+    .withTransaction(ctx.db as import('kysely').Transaction<Database>)
   const user = await userRepo.create({ email: 'test@example.com', name: 'Test' })
 
   // DAL for complex reads (same transaction, same plugins)
@@ -1074,115 +1075,81 @@ await db.transaction().execute(async trx => {
 
 ## Upsert Helpers
 
-Functions for INSERT ... ON CONFLICT DO UPDATE operations.
+`upsert` and `upsertMany` issue `INSERT ... ON CONFLICT (...) DO UPDATE` on PostgreSQL and SQLite. Use a primary key or unique constraint as the conflict target. The optional `returning: true` requires a database version that supports `RETURNING`.
+
+MySQL's `ON DUPLICATE KEY UPDATE` can match any unique index. It cannot express the explicit conflict target these helpers require. Do not use either helper with MySQL or SQL Server. If your MySQL application deliberately accepts any matching unique key, use Kysely's `onDuplicateKeyUpdate()` directly.
 
 ### upsert
 
-Insert a single record, updating on conflict.
+Pass a Kysely instance or transaction, the table name, a row and a set of options. Input columns use Kysely's `Insertable` type. The result uses `Selectable`, so generated columns have their database read types.
 
-{/* doc-snippet: skip */}
 ```typescript
-async function upsert<DB, Table, Row>(
-  db: Kysely<DB>,
-  table: Table,
-  data: Insertable<Row>,
-  options: UpsertOptions<Insertable<Row>>
-): Promise<Selectable<Row> | void>
+import type { Insertable, Selectable } from 'kysely'
+import type { Executor, UpsertOptions } from '@kysera/repository'
 
-interface UpsertOptions<T> {
-  /** Columns that define the conflict constraint */
-  conflictColumns: (keyof T)[]
-  /** Columns to update on conflict (default: all except conflictColumns) */
-  updateColumns?: (keyof T)[]
-  /** Whether to return the upserted record */
-  returning?: boolean
-}
+declare function upsert<DB, Table extends keyof DB & string>(
+  db: Executor<DB>,
+  table: Table,
+  data: Insertable<DB[Table]>,
+  options: UpsertOptions<Insertable<DB[Table]>>
+): Promise<Selectable<DB[Table]> | undefined>
 ```
+
+| Option | Behavior |
+| --- | --- |
+| `conflictColumns` | Required array of column names, in a composite key if needed. |
+| `updateColumns` | Supply a nonempty list to limit updates. By default, all supplied columns except the conflict columns are updated. |
+| `returning` | Defaults to `false`, which resolves to `undefined`. Pass `true` to request the inserted or updated row. |
 
 ### upsertMany
 
-Batch upsert multiple records.
+Pass an array of rows with the same shape. By default the first row determines which columns are updated, excluding the conflict target. Each update reads its values from the corresponding `excluded` row. Use `updateColumns` to specify a shared list explicitly.
 
-{/* doc-snippet: skip */}
-```typescript
-async function upsertMany<DB, Table, Row>(
-  db: Kysely<DB>,
-  table: Table,
-  data: Insertable<Row>[],
-  options: UpsertOptions<Insertable<Row>>
-): Promise<Selectable<Row>[] | void>
-```
+| Options | Return type | Empty input |
+| --- | --- | --- |
+| `returning` omitted or `false` | `Promise<void>` | `undefined` |
+| `returning: true` | `Promise<Selectable<DB[Table]>[]>` | `[]` |
 
 ### Upsert Examples
 
-{/* doc-snippet: skip */}
+This example assumes a unique constraint on `users.email`.
+
 ```typescript
 import { upsert, upsertMany } from '@kysera/repository'
 
-// Single record upsert
-const wallet = await upsert(
-  db,
-  'wallets',
-  {
-    name: 'Main Wallet',
-    balance: 1000
-  },
-  {
-    conflictColumns: ['name'],
-    returning: true
-  }
-)
-
-// Upsert with specific update columns
-await upsert(
+const alice = await upsert(
   db,
   'users',
-  {
-    email: 'alice@example.com',
-    name: 'Alice Updated',
-    role: 'admin'
-  },
-  {
-    conflictColumns: ['email'],
-    updateColumns: ['name'], // Only update name, not role
-    returning: true
-  }
+  { email: 'alice@example.com', name: 'Alice' },
+  { conflictColumns: ['email'], updateColumns: ['name'], returning: true }
 )
+console.log(alice?.id)
 
-// Batch upsert
-const prices = await upsertMany(
-  db,
-  'price_history',
-  [
-    { pair: 'BTC/USD', timestamp: now, price: 50000 },
-    { pair: 'ETH/USD', timestamp: now, price: 3000 }
-  ],
-  {
-    conflictColumns: ['pair', 'timestamp'],
-    updateColumns: ['price'],
-    returning: true
-  }
+const rows = await db.transaction().execute(trx =>
+  upsertMany(
+    trx,
+    'users',
+    [
+      { email: 'alice@example.com', name: 'Alice Smith' },
+      { email: 'bob@example.com', name: 'Bob Jones' }
+    ],
+    { conflictColumns: ['email'], updateColumns: ['name'], returning: true }
+  )
 )
-
-// Upsert in transaction
-await db.transaction().execute(async trx => {
-  await upsertMany(trx, 'inventory', items, {
-    conflictColumns: ['sku'],
-    updateColumns: ['quantity', 'updated_at']
-  })
-})
+console.log(rows.map(row => row.id))
 ```
 
 ### atomicStatusTransition
 
-Race-safe status transition: updates a record's status only if it currently has
-the expected status, using a single atomic `UPDATE ... WHERE status = ?`.
-Returns the updated record, or `null` when the status didn't match — meaning
-another process already performed the transition.
+Use a unique key in `where` and supply the required current and target statuses. The conditional `UPDATE` applies only to rows in the expected state. A broad `where` can change multiple rows even though the helper returns only one.
 
-{/* doc-snippet: skip */}
+By default the helper uses `UPDATE ... RETURNING`. A `null` result means no row was returned. The key may be missing or its status may already have changed. On `main`, `returning: false` checks the affected-row count first. If the update changed no rows, the helper returns `null` without a read. Otherwise it reads the row by the same key and target status. The target status takes precedence over a conflicting `additionalUpdates` field. Another change can occur between these statements. Use a transaction when the returned state and subsequent operations must be consistent.
+
 ```typescript
-async function atomicStatusTransition<DB, Table extends keyof DB & string, S>(
+import type { Selectable } from 'kysely'
+import type { Executor } from '@kysera/repository'
+
+declare function atomicStatusTransition<DB, Table extends keyof DB & string, S>(
   db: Executor<DB>,
   table: Table,
   where: Partial<Selectable<DB[Table]>>,
@@ -1198,36 +1165,35 @@ interface StatusTransitionOptions<T, S> {
   toStatus: S
   /** Additional data to update along with the status */
   additionalUpdates?: Partial<T>
-  /** Whether to return the updated entity (default: true) */
+  /** Use UPDATE RETURNING. Set false for a separate read after a successful write. */
   returning?: boolean
 }
 ```
 
-{/* doc-snippet: skip */}
+The table below uses a primary key on `id`. Retrying the same claim against a row already in `processing` cannot win the conditional update.
+
 ```typescript
+import type { Kysely } from 'kysely'
 import { atomicStatusTransition } from '@kysera/repository'
 
-// Prevent double-processing: only one worker wins the pending → processing race
-const payment = await atomicStatusTransition(
-  db,
-  'payments',
-  { id: paymentId },
-  {
+interface PaymentDatabase {
+  payments: {
+    id: number
+    status: 'pending' | 'processing' | 'completed'
+    started_at: Date | null
+  }
+}
+
+async function claimPayment(db: Kysely<PaymentDatabase>, paymentId: number) {
+  return atomicStatusTransition(db, 'payments', { id: paymentId }, {
     fromStatus: 'pending',
     toStatus: 'processing',
     additionalUpdates: { started_at: new Date() }
-  }
-)
-
-if (!payment) {
-  // Another worker already claimed this payment — safe to skip
-  return
+  })
 }
 ```
 
-Typical uses: payment pipelines (`pending → processing → completed`), order
-state machines, and any transition that must not be applied twice under
-concurrency.
+This guards a database state transition. For an external operation such as sending a payment, also use an idempotency key or a transactional outbox.
 
 ## TableOperations
 
@@ -1470,12 +1436,13 @@ const orm = await createORM(db, [
 ])
 
 await orm.transaction(async (ctx) => {
-  // ctx.db has all plugins applied
+  // Keep the transaction and its active interceptors.
   const userRepo = orm.createRepository(createUserRepository)
+    .withTransaction(ctx.db as import('kysely').Transaction<Database>)
 
   // All queries inherit plugins from executor
   const users = await userRepo.findAll()  // RLS + soft-delete applied
-  await userRepo.create({ ... })           // RLS validation applied
+  await userRepo.create({ email: 'new@example.com', name: 'New User' })
 })
 ```
 
@@ -1636,8 +1603,9 @@ const getDashboardStats = createQuery((ctx: DbContext<Database>, userId: number)
 
 // Mix patterns in transaction
 const result = await orm.transaction(async ctx => {
-  // Repository for writes (with validation and extension methods)
+  // Bind the write to the same transaction as the DAL read.
   const userRepo = orm.createRepository(createUserRepository)
+    .withTransaction(ctx.db as import('kysely').Transaction<Database>)
   const user = await userRepo.create({
     email: 'test@example.com',
     name: 'Test User'
@@ -1706,7 +1674,7 @@ console.log(shouldValidate()) // single boolean derived from the mode
 
 **Notes:**
 
-- MySQL is the only dialect with special handling: it lacks `RETURNING`, so Kysera re-fetches created/updated records by primary key (using `insertId` for auto-increment keys). Every other dialect gets standard `RETURNING`-based queries via `returningAll()`.
+- For ordinary MySQL repository inserts and updates, Kysera re-fetches records by primary key (using `insertId` for auto-increment keys). This behavior does not apply to the [upsert helpers](#upsert-helpers) or to `atomicStatusTransition`.
 - MySQL bulk inserts run row-by-row inside an automatic transaction and are rolled back as a whole on failure — see [`bulkCreate` behavior](#batch-operations).
 - `'mssql'` is accepted as a `DialectConfig` value, but repository operations contain no MSSQL-specific code paths (in particular, no OUTPUT-clause handling).
 - `paginate()` and `paginateCursor()` always emit `ORDER BY`, defaulting `orderBy` to the first primary-key column when not given. `find({ limit, offset })` adds no default ordering — pass `orderBy` or `sort` for deterministic pages.

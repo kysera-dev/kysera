@@ -1294,8 +1294,9 @@ await rlsContext.runAsync(
   },
   async () => {
     await orm.transaction(async ctx => {
-      // Repository for writes (with RLS validation)
+      // RLS and the database transaction both apply to this write.
       const userRepo = orm.createRepository(createUserRepository)
+        .withTransaction(ctx.db as import('kysely').Transaction<Database>)
       const user = await userRepo.create({ name: 'Alice' })
 
       // DAL for complex reads (with RLS filtering)

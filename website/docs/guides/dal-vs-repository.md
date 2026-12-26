@@ -278,7 +278,7 @@ interface Plugin {
 | **@kysera/audit**       | Auto-logs all changes + extension methods             | N/A (uses `extendRepository`)     | Must log manually                 |
 | **@kysera/rls**         | Auto-filters by tenant, validates access              | Auto-filters by tenant            | Context available, manual filters |
 
-**Key Insight:** Plugins that only use `interceptQuery` (like soft-delete filtering and RLS filtering) work with DAL when using `KyseraExecutor`. Plugins that rely on `extendRepository` (like audit's `restore()` method or timestamps' automatic setting) only work with Repository.
+**Key Insight:** Plugins that only use `interceptQuery` (like soft-delete filtering and RLS filtering) work with DAL when using `KyseraExecutor`. Plugins that rely on `extendRepository` (like audit's `restoreFromAudit()` method or timestamps' automatic setting) only work with Repository.
 
 ### Example: Soft Delete
 
@@ -556,7 +556,7 @@ Repositories created with `orm.createRepository()` stay bound to the base execut
 
 ### Use Repository When:
 
-- You need **repository extension methods** (audit.restore(), timestamps auto-setting)
+- You need **repository extension methods** (`restoreFromAudit()`, automatic repository timestamps)
 - You need **automatic validation** (Zod, Valibot, etc.) on all operations
 - Your team prefers **OOP patterns**
 - You want a **consistent API** across all tables
