@@ -102,6 +102,7 @@ minimumReleaseAgeExclude:
   - "vitest@5.1.2"
 
 overrides:
+  'vite@>=8.0.0 <8.4.6': 8.4.6
   'minimatch@10': 11.0.27
   'minimatch@11': 11.0.27
   'cross-spawn@7': 7.1.2

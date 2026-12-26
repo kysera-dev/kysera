@@ -46,12 +46,9 @@ const DatabaseConfigSchema = z
     ssl: z.union([z.boolean(), z.record(z.string(), z.unknown())]).optional()
   })
   .refine(
-    data => {
-      // Either connection or database field must be present
-      return !!data.connection || !!data.database || !!(data.host && data.database)
-    },
+    data => Boolean(data.connection) || Boolean(data.database),
     {
-      message:
+      error:
         'Database configuration must include either connection string, database path (for SQLite), or host/database fields'
     }
   )

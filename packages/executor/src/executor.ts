@@ -680,7 +680,7 @@ function createSpecialWrapper<DB>(
            * Transaction methods and only adds marker properties, so the
            * round-trip Transaction -> proxy -> Transaction is safe.
            */
-          callback(rewrap(trx as unknown as Kysely<DB>) as unknown as Transaction<DB>)
+          callback(rewrap(trx) as unknown as Transaction<DB>)
         )
     })
     return (): WrappedTransactionBuilder<DB> => wrapBuilder(target.transaction())
