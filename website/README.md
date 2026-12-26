@@ -72,6 +72,12 @@ tag including the leading `v`.
 - Enable `include_docs` to build the current `main` after its `ci.yml`
   push run succeeds. Both `apps/` and `packages/` must match the tag exactly.
 
+Before uploading to Pages, **build** opens the generated home page in
+offline Chromium with JavaScript disabled. It checks the visible version
+and exact GitHub release link using the same rules as the live check.
+If a tagged page fails this check, review the fix on `main` and rerun with
+`include_docs` after the required push CI succeeds.
+
 The **verify** job checks the public home page in Chrome with JavaScript
 disabled. It waits up to 12 minutes for the release number and its GitHub
 link, then checks them again on a second navigation. A successful package

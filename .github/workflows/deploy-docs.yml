@@ -32,7 +32,7 @@ jobs:
       contents: read
       actions: write
     steps:
-      - uses: xec-sh/xec/.github/actions/docs-release@48fd21a37307c47342ef4af8773e51c01a788c22
+      - uses: xec-sh/xec/.github/actions/docs-release@64600ce8d0f86029049fb7497af99cedbb71198a
         with:
           dispatch: 'true'
           workflow: deploy-docs.yml
@@ -43,7 +43,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
-      proof: ${{ steps.release.outputs.proof }}
+      proof: ${{ steps.preflight.outputs.artifact && steps.preflight.outputs.proof }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,7 +53,7 @@ jobs:
       - name: Select published documentation
         id: release
         if: github.event_name == 'workflow_dispatch'
-        uses: xec-sh/xec/.github/actions/docs-release@48fd21a37307c47342ef4af8773e51c01a788c22
+        uses: xec-sh/xec/.github/actions/docs-release@64600ce8d0f86029049fb7497af99cedbb71198a
         with:
           workflow: ci.yml
 
@@ -87,11 +87,22 @@ jobs:
           PNPM_CONFIG_HOME: ${{ runner.temp }}/website-check
         run: pnpm exec xec verify --level website
 
-      - name: Upload verified Pages artifact
+      - name: Check the built release before upload
+        id: preflight
         if: steps.release.outputs.proof != ''
+        uses: xec-sh/xec/.github/actions/docs-release@64600ce8d0f86029049fb7497af99cedbb71198a
+        with:
+          workflow: ci.yml
+          expected: ${{ steps.release.outputs.proof }}
+          product: Kysera
+          site: https://kysera.dev/
+          artifact: website/dist
+
+      - name: Upload verified Pages artifact
+        if: steps.preflight.outputs.artifact != ''
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
-          path: website/dist
+          path: ${{ steps.preflight.outputs.artifact }}
 
   deploy:
     needs: build
@@ -116,7 +127,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Recheck the release after waiting for Pages
-        uses: xec-sh/xec/.github/actions/docs-release@48fd21a37307c47342ef4af8773e51c01a788c22
+        uses: xec-sh/xec/.github/actions/docs-release@64600ce8d0f86029049fb7497af99cedbb71198a
         with:
           workflow: ci.yml
           expected: ${{ needs.build.outputs.proof }}
@@ -146,7 +157,7 @@ jobs:
       - name: Install the locked Xec and browser clients
         run: pnpm --filter . --filter ./website install --frozen-lockfile --ignore-scripts
       - name: Verify the published version on the public site
-        uses: xec-sh/xec/.github/actions/docs-release@48fd21a37307c47342ef4af8773e51c01a788c22
+        uses: xec-sh/xec/.github/actions/docs-release@64600ce8d0f86029049fb7497af99cedbb71198a
         with:
           workflow: ci.yml
           expected: ${{ needs.build.outputs.proof }}
