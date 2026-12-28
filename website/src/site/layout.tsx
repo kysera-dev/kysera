@@ -26,17 +26,6 @@ import {
   type SiteLocale,
 } from './i18n.ts';
 
-// Resolve the same local files as the client stylesheet, only in the SSR layout.
-const inter = (subset: string) =>
-  new URL(import.meta.resolve(`@fontsource-variable/inter/files/inter-${subset}-wght-normal.woff2`));
-const latin = inter('latin');
-const mono = new URL(import.meta.resolve('@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2'));
-const cyrillic = inter('cyrillic');
-const extended = inter('latin-ext');
-const additional: Partial<Record<SiteLocale, URL>> = {
-  ru: cyrillic, uk: cyrillic, pl: extended, tr: extended, vi: inter('vietnamese'),
-};
-
 type ManualProps = { items: DocSidebarItem[]; activeId: string; title: string; locale: SiteLocale; links: number };
 
 function ManualIndex({ items, activeId, title, locale, links }: ManualProps) {
@@ -69,11 +58,9 @@ function ManualIndex({ items, activeId, title, locale, links }: ManualProps) {
   );
 }
 
-export function SiteLayout({ children, document: doc, documents, config, clientAssetUrl }: LumenPageLayoutProps) {
+export function SiteLayout({ children, document: doc, documents, config }: LumenPageLayoutProps) {
   if (!doc.routePath) throw new Error(`Page document has no public route: ${doc.id}`);
   const locale = resolveLocale(doc.locale ?? localeFromRoute(doc.routePath));
-  const extra = additional[locale];
-  const fonts = new Set([clientAssetUrl?.(latin), extra && clientAssetUrl?.(extra), clientAssetUrl?.(mono)]);
   const strings = SITE_STRINGS[locale];
   const docStrings = DOCUMENT_STRINGS[locale];
   const { byId, byRoute } = corpusIndex(documents);
@@ -139,9 +126,6 @@ export function SiteLayout({ children, document: doc, documents, config, clientA
 
   return (
     <PrismProvider modeStorageKey="kysera-theme" themeOverrides={kyseraTheme}>
-      {[...fonts].map((href) => href && (
-        <link key={href} rel="preload" as="font" type="font/woff2" href={href} crossOrigin="anonymous" />
-      ))}
       <link rel="icon" href="/img/favicon.svg" type="image/svg+xml" />
       {isNotFound && <meta name="robots" content="noindex" />}
       {SUPPORTED_LOCALES.map((loc: SiteLocale) => (

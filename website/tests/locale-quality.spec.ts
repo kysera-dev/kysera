@@ -27,9 +27,9 @@ const intro = (code: string) => prefix(code) + '/docs/introduction';
 // Each sample selects one distinct range in the CSS served by this build.
 const extraGlyph: Record<string, string> = { ru: 'Ж', uk: 'ї', pl: 'Ł', tr: 'Ş', vi: 'ệ' };
 
-async function expectTypefacePreloads(page: import('@playwright/test').Page, code: string) {
+async function expectEmbeddedTypefaces(page: import('@playwright/test').Page, code: string) {
   await page.waitForLoadState('domcontentloaded');
-  const { hints, faces } = await page.evaluate(async (glyphs) => {
+  const faces = await page.evaluate(async (glyphs) => {
     await document.fonts.ready;
     const facesInSheets = Array.from(document.styleSheets).flatMap(sheet => Array.from(sheet.cssRules))
       .filter((rule): rule is CSSFontFaceRule => rule instanceof CSSFontFaceRule);
@@ -38,8 +38,8 @@ async function expectTypefacePreloads(page: import('@playwright/test').Page, cod
     const faces = samples.map(({ family, weight, glyph }) => {
       const rules = facesInSheets.filter(rule => rule.style.fontFamily.replace(/["']/g, '') === family &&
         rule.style.fontWeight === weight && rule.style.fontStyle === 'normal');
-      if (rules.some(rule => rule.style.getPropertyValue('font-display') !== 'optional')) {
-        throw new Error('Late font swaps enabled for ' + family);
+      if (rules.some(rule => rule.style.getPropertyValue('font-display') !== 'fallback')) {
+        throw new Error('Unexpected decoding policy for ' + family);
       }
       const point = glyph.codePointAt(0)!;
       const matches = rules.filter(rule =>
@@ -52,20 +52,26 @@ async function expectTypefacePreloads(page: import('@playwright/test').Page, cod
         throw new Error(`Expected one loaded ${family} face for ${glyph}, found ${matches.length}`);
       }
       const rule = matches[0]!;
-      const source = /^url\(["']?([^"')]+)["']?\)/.exec(rule.style.getPropertyValue('src'))?.[1];
-      if (!source) throw new Error('Missing font source for ' + glyph);
-      const url = new URL(source, rule.parentStyleSheet?.href ?? location.href);
+      if (!rule.style.getPropertyValue('src').includes('data:font/woff2;base64,')) {
+        throw new Error('Missing embedded font for ' + glyph);
+      }
+      const fallback = facesInSheets.find(candidate =>
+        candidate.style.fontFamily.replace(/["']/g, '') === family + ' Local' &&
+        candidate.style.fontWeight === weight && candidate.style.fontStyle === 'normal' &&
+        candidate.style.getPropertyValue('unicode-range') === rule.style.getPropertyValue('unicode-range'));
+      if (!fallback || fallback.style.getPropertyValue('font-display') !== 'optional') {
+        throw new Error('Missing optional local font for ' + glyph);
+      }
+      const source = /^url\(["']?([^"')]+)["']?\)/.exec(fallback.style.getPropertyValue('src'))?.[1];
+      if (!source) throw new Error('Missing local font URL for ' + glyph);
+      const url = new URL(source, fallback.parentStyleSheet?.href ?? location.href);
       if (url.origin !== location.origin || !url.pathname.endsWith('.woff2')) throw new Error('Unexpected font URL');
       return url.href;
     });
-    const hints = Array.from(document.querySelectorAll<HTMLLinkElement>('head link[rel="preload"][as="font"]'), link => {
-      if (link.type !== 'font/woff2' || link.crossOrigin !== 'anonymous') throw new Error('Invalid font hint');
-      return link.href;
-    });
-    return { hints, faces };
+    return faces;
   }, ['K', ...(extraGlyph[code] ?? '')]);
-  expect(hints.sort(), code).toEqual(faces.sort());
-  expect(new Set(hints).size, code).toBe(hints.length);
+  expect(new Set(faces).size, code).toBe(faces.length);
+  await expect(page.locator('head link[rel="preload"][as="font"]')).toHaveCount(0);
 }
 
 async function expectTranslation(page: import('@playwright/test').Page, code: string) {
@@ -98,7 +104,7 @@ test('keyboard locale switching preserves the live section and query across all 
     await expect(target).toHaveAttribute('hreflang', next);
     await page.keyboard.press('Enter');
     await expectTranslation(page, next);
-    await expectTypefacePreloads(page, next);
+    await expectEmbeddedTypefaces(page, next);
   }
 });
 
@@ -137,31 +143,14 @@ for (const [i, [code, , , open, browseDocs, close, gettingStarted, themeName]] o
 test.describe('language navigation without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
 
-  test('home requests both Inter subsets and JetBrains Mono once before render-blocking CSS arrives', async ({ page }) => {
+  test('home embeds both Inter subsets and JetBrains Mono without a second request', async ({ page }) => {
     const requests: string[] = [];
-    page.on('request', request => requests.push(request.url()));
-    const counts = (urls: string[]) => urls.map(url => requests.filter(request => request === url).length);
-    let release!: () => void;
-    const styles = new Promise<void>(resolve => { release = resolve; });
-    let blocked = false;
-    await page.route(/\.css(?:\?.*)?$/, async route => {
-      blocked = true;
-      await styles;
-      await route.continue();
+    page.on('request', request => {
+      if (/\/(?:inter|jetbrains-mono)-.*\.woff2$/.test(request.url())) requests.push(request.url());
     });
-    const links = page.locator('head link[rel="preload"][as="font"]');
-    let urls: string[];
-    try {
-      await page.goto('/ru/', { waitUntil: 'commit' });
-      await expect(links).toHaveCount(3);
-      urls = await links.evaluateAll(nodes => nodes.map(node => (node as HTMLLinkElement).href));
-      await expect.poll(() => blocked && counts(urls)).toEqual([1, 1, 1]);
-    } finally {
-      release();
-    }
-    await page.waitForLoadState('load');
-    await expectTypefacePreloads(page, 'ru');
-    expect(counts(urls)).toEqual([1, 1, 1]);
+    await page.goto('/ru/');
+    await expectEmbeddedTypefaces(page, 'ru');
+    expect(requests).toEqual([]);
   });
 
   for (const width of [320, 1440]) {

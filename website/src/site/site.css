@@ -7,8 +7,8 @@
   --kysera-border: var(--prism-palette-divider);
   --kysera-accent: var(--prism-palette-primary-main);
   --kysera-mint: var(--prism-palette-secondary-main);
-  --kysera-font: "Inter Variable", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --kysera-mono: "JetBrains Mono Variable", ui-monospace, 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace;
+  --kysera-font: "Inter Variable", "Inter Variable Local", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --kysera-mono: "JetBrains Mono Variable", "JetBrains Mono Variable Local", ui-monospace, 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace;
   --kysera-ui-font: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   scroll-behavior: auto;
   scrollbar-gutter: stable;

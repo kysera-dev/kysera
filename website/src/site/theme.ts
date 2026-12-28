@@ -22,7 +22,7 @@ export const kyseraTheme: PrismThemeOverrides = ({ mode }) => ({
   },
   shape: { borderRadius: 10 },
   typography: {
-    fontFamily: '"Inter Variable", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+    fontFamily: '"Inter Variable", "Inter Variable Local", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
     button: { textTransform: 'none', fontWeight: 600 },
   },
 });

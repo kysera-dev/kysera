@@ -1,6 +1,6 @@
-// Keep Fontsource's glyph coverage, variable weights and content-hashed
-// assets. A face that misses first paint can be used on the next page,
-// without replacing visible text on this one.
+// Fontsource supplies the exact ranges and weights. Ship the scripts used by
+// the translations with the render-blocking, cacheable CSS. Separate, optional
+// local files support hosts that disallow data: fonts via CSP.
 const families = new Set(['Inter Variable', 'JetBrains Mono Variable']);
 
 export default {
@@ -8,15 +8,26 @@ export default {
     postcssPlugin: 'kysera-stable-fonts',
     Once(root) {
       root.walkAtRules('font-face', face => {
-        const family = face.nodes.find(node => node.prop === 'font-family');
-        if (!family || !families.has(family.value.replace(/["']/g, ''))) return;
-        face.walkDecls('font-display', display => { display.value = 'optional'; });
-        // Both Latin faces cover space and NBSP in larger ranges.
-        // Repeated singletons otherwise make Chromium try unrelated writing
-        // systems for every space when the Latin face misses first paint.
+        const family = face.nodes.find(node => node.prop === 'font-family')?.value.replace(/["']/g, '');
+        if (!families.has(family)) return;
+        const source = face.nodes.find(node => node.prop === 'src');
+        // Leave uncommon symbols to the platform. A single arrow would
+        // otherwise download the 106 kB supplement on every first visit.
+        if (source.value.includes('-extra-wght-normal.woff2')) {
+          face.remove();
+          return;
+        }
+        // Space and NBSP are already part of both Latin ranges.
         face.walkDecls('unicode-range', range => {
           range.value = range.value.split(',').filter(token => !/^U\+(20|A0)$/i.test(token.trim())).join(',');
         });
+        if (/-(latin(-ext)?|cyrillic|vietnamese)-wght-normal\.woff2/.test(source.value)) {
+          const inline = face.cloneBefore();
+          inline.walkDecls('src', src => { src.value = src.value.replace('.woff2', '.woff2?inline'); });
+          inline.walkDecls('font-display', display => { display.value = 'fallback'; });
+        }
+        face.walkDecls('font-family', name => { name.value = '"' + family + ' Local"'; });
+        face.walkDecls('font-display', display => { display.value = 'optional'; });
       });
     },
   }],

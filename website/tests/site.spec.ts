@@ -140,10 +140,66 @@ test('the manual is positioned before the client loads and keeps focus, scroll a
   await expect(active).toBeInViewport({ ratio: 1 });
 });
 
+// Emulate a host that disallows data: only for fonts. The CSS must still
+// reach the optional local copies, even if those requests arrive very late.
+async function restrictFontSources(page: import('@playwright/test').Page) {
+  await page.route('**/docs/**/overview/', async route => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      headers: { ...response.headers(), 'content-security-policy': "font-src 'self'" },
+    });
+  });
+}
+
+for (const lang of ['en', 'ru', 'pl', 'ja']) {
+  test('first visit, next section and back render the same faces from CSS in ' + lang, async ({ page, context }) => {
+    const prefix = lang === 'en' ? '' : '/' + lang;
+    const external: string[] = [];
+    page.on('request', request => {
+      if (/\/(?:inter|jetbrains-mono)-.*\.woff2$/.test(request.url())) external.push(request.url());
+    });
+    const session = await context.newCDPSession(page);
+    try {
+      await session.send('DOM.enable');
+      await session.send('CSS.enable');
+      async function checkArticle(code: boolean) {
+        await page.waitForLoadState('load');
+        await page.evaluate(() => document.fonts.ready);
+        const { root } = await session.send('DOM.getDocument');
+        async function fontsFor(selector: string) {
+          const { nodeId } = await session.send('DOM.querySelector', { nodeId: root.nodeId, selector });
+          const { fonts } = await session.send('CSS.getPlatformFontsForNode', { nodeId });
+          return fonts.map(font => font.familyName);
+        }
+        for (const selector of ['.lumen-doc h1', '.lumen-doc p']) {
+          const names = await fontsFor(selector);
+          // CJK glyphs can be drawn by an installed system font alongside Inter.
+          expect(names, selector).toContain('Inter');
+          if (lang !== 'ja') expect(names, selector).toEqual(['Inter']);
+        }
+        if (code) expect(await fontsFor('.lumen-doc pre code')).toContain('JetBrains Mono');
+      }
+      await page.goto(prefix + '/docs/cli/overview/');
+      await checkArticle(false);
+      await page.locator('.site-header a[href="' + prefix + '/docs/api/overview/"]').click();
+      await expect(page).toHaveURL(prefix + '/docs/api/overview/');
+      await checkArticle(true);
+      await page.goBack();
+      await expect(page).toHaveURL(prefix + '/docs/cli/overview/');
+      await checkArticle(false);
+      expect(external).toEqual([]);
+    } finally {
+      await session.detach();
+    }
+  });
+}
+
 test('late article fonts leave the navigation and Japanese active row in place', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
   let resume!: () => void;
   const gate = new Promise<void>(resolve => { resume = resolve; });
+  await restrictFontSources(page);
   let held = 0;
   await page.route('**/*.woff2', async route => { held++; await gate; await route.continue(); });
   const row = page.locator('.manual-index [aria-current="page"]');
@@ -173,6 +229,7 @@ test('late article fonts leave the navigation and Japanese active row in place',
 for (const lang of ['en', 'ru', 'pl', 'ja']) {
   test('text keeps its metrics across hydration and late fonts in ' + lang, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 880 });
+    await restrictFontSources(page);
     let allowScripts!: () => void, allowFonts!: () => void;
     const scripts = new Promise<void>(resolve => { allowScripts = resolve; });
     const fonts = new Promise<void>(resolve => { allowFonts = resolve; });
