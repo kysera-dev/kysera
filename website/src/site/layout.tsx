@@ -26,6 +26,12 @@ import {
   type SiteLocale,
 } from './i18n.ts';
 
+// One glyph per script starts decoding the variable faces from the CSS
+// before article layout. Only fixed samples can reach the inline initializer.
+const samples: Partial<Record<SiteLocale, string>> = {
+  ru: 'AЯ', uk: 'Aї', pl: 'AŁ', tr: 'AŞ', vi: 'Aệ',
+};
+
 type ManualProps = { items: DocSidebarItem[]; activeId: string; title: string; locale: SiteLocale; links: number };
 
 function ManualIndex({ items, activeId, title, locale, links }: ManualProps) {
@@ -61,6 +67,7 @@ function ManualIndex({ items, activeId, title, locale, links }: ManualProps) {
 export function SiteLayout({ children, document: doc, documents, config }: LumenPageLayoutProps) {
   if (!doc.routePath) throw new Error(`Page document has no public route: ${doc.id}`);
   const locale = resolveLocale(doc.locale ?? localeFromRoute(doc.routePath));
+  const glyphs = samples[locale] ?? 'A';
   const strings = SITE_STRINGS[locale];
   const docStrings = DOCUMENT_STRINGS[locale];
   const { byId, byRoute } = corpusIndex(documents);
@@ -126,6 +133,9 @@ export function SiteLayout({ children, document: doc, documents, config }: Lumen
 
   return (
     <PrismProvider modeStorageKey="kysera-theme" themeOverrides={kyseraTheme}>
+      {/* The skip target is present in both Home and the document layout.
+          Keep the previous page until the parser reaches it, even without JS. */}
+      <link rel="expect" href="#main-content" blocking="render" />
       <link rel="icon" href="/img/favicon.svg" type="image/svg+xml" />
       {isNotFound && <meta name="robots" content="noindex" />}
       {SUPPORTED_LOCALES.map((loc: SiteLocale) => (
@@ -133,13 +143,20 @@ export function SiteLayout({ children, document: doc, documents, config }: Lumen
       ))}
       <link rel="alternate" hrefLang="x-default" href={siteUrl + hrefs.en} />
       <PrismThemeScript modeStorageKey="kysera-theme" />
+      <script dangerouslySetInnerHTML={{ __html:
+        `document.fonts?.load?.('600 16px "Inter Variable"','${glyphs}').catch(()=>{});` +
+        `document.fonts?.load?.('400 16px "JetBrains Mono Variable"','${glyphs}').catch(()=>{});` }} />
       <div className="kysera-site" data-locale={locale}>
         <a className="skip-link" href="#main-content">
           {docStrings.skipToContent}
         </a>
         <header className="site-header">
           <a className="brand" {...siteLinkProps(homeHref, activeHref)} aria-label={docStrings.homeAria}>
-            <img src="/img/favicon.svg" width="32" height="32" alt="" /> Kysera
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 40 40" width="32" height="32">
+              <rect width="40" height="40" rx="11" fill="#086549" />
+              <path d="M9 9h5v22H9zm7 10 9-10h6L21 20l10 11h-6l-9-10z" fill="#a5f6d4" />
+            </svg>
+            Kysera
           </a>
           <MainNavigation currentPath={doc.routePath} locale={locale} />
           <div className="header-actions">

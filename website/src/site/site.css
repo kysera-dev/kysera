@@ -21,6 +21,7 @@
 * {
   box-sizing: border-box;
 }
+html,
 body {
   margin: 0;
   background: var(--kysera-bg);
@@ -573,7 +574,7 @@ summary {
   .header-actions { gap: 2px; }
   .search-trigger kbd { display: none; }
   .kysera-site .brand { gap: 6px; font-size: 20px; }
-  .brand img { width: 26px; height: 26px; }
+  .brand svg { width: 26px; height: 26px; }
   .hero { padding: 40px 0; }
   .hero-actions { gap: 8px; margin-top: 22px; }
   .hero-actions a { font-size: 14px; padding-inline: 14px; }

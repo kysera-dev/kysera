@@ -140,6 +140,41 @@ test('the manual is positioned before the client loads and keeps focus, scroll a
   await expect(active).toBeInViewport({ ratio: 1 });
 });
 
+for (const [scheme, width, color] of [
+  ['light', 1366, 'rgb(248, 250, 247)'],
+  ['dark', 360, 'rgb(16, 27, 27)'],
+] as const) {
+  test('font decoding starts on the themed canvas before main in ' + scheme, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.addInitScript(() => {
+      const load = document.fonts.load.bind(document.fonts);
+      document.fonts.load = (font, text) => {
+        if (font.includes('Variable') && !document.getElementById('main-content')) {
+          performance.mark('before-article', { detail: {
+            font,
+            text,
+            root: getComputedStyle(document.documentElement).backgroundColor,
+            body: getComputedStyle(document.body).backgroundColor,
+          } });
+        }
+        return load(font, text);
+      };
+    });
+    await page.goto('/ru/docs/cli/overview/');
+    expect(await page.evaluate(() => performance.getEntriesByName('before-article')
+      .map(entry => (entry as PerformanceMark).detail))).toEqual([
+      { font: '600 16px "Inter Variable"', text: 'AЯ', root: color, body: color },
+      { font: '400 16px "JetBrains Mono Variable"', text: 'AЯ', root: color, body: color },
+    ]);
+    await expect(page.locator('head link[rel="expect"][blocking="render"]')).toHaveAttribute('href', '#main-content');
+    await expect(page.locator('#main-content')).toHaveCount(1);
+    const mark = page.locator('.site-header .brand svg[aria-hidden="true"]');
+    await expect(mark).toBeVisible();
+    await expect(mark).toHaveCSS('width', width < 400 ? '26px' : '32px');
+  });
+}
+
 // Emulate a host that disallows data: only for fonts. The CSS must still
 // reach the optional local copies, even if those requests arrive very late.
 async function restrictFontSources(page: import('@playwright/test').Page) {

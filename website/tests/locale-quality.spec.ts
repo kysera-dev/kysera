@@ -149,6 +149,8 @@ test.describe('language navigation without JavaScript', () => {
       if (/\/(?:inter|jetbrains-mono)-.*\.woff2$/.test(request.url())) requests.push(request.url());
     });
     await page.goto('/ru/');
+    await expect(page.locator('head link[rel="expect"][blocking="render"]')).toHaveAttribute('href', '#main-content');
+    await expect(page.locator('#main-content')).toBeVisible();
     await expectEmbeddedTypefaces(page, 'ru');
     expect(requests).toEqual([]);
   });
