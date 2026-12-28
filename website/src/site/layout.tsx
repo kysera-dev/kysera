@@ -4,15 +4,15 @@ import React from 'react';
 import { Link, Button } from '@omnitron-dev/prism/ui';
 import { PortalIslandHost } from '@omnitron-dev/lumen-ui/runtime';
 import { PrismProvider, PrismThemeScript } from '@omnitron-dev/prism/core';
-import { DocSidebar } from '@omnitron-dev/prism/components/doc-layout';
-import { DocLayout, LumenFooter, DocPagination, DocSectionNav } from '@omnitron-dev/lumen-ui';
+import { useDocSidebarPrepaint, type DocSidebarItem } from '@omnitron-dev/prism/components/doc-layout';
+import { DocLayout, LumenFooter, DocPagination, DocSectionNav, staticPageLinkProps } from '@omnitron-dev/lumen-ui/layout';
 
 import { Home } from './home.tsx';
 import { kyseraTheme } from './theme.ts';
 import { SearchTrigger, ThemeSelector } from './controls.tsx';
 import { LocaleSelector } from './locale-selector.tsx';
 import { alternateRoutes, corpusIndex } from './translations.ts';
-import { MainNavigation, MobileNavigation, StaticLocaleNavigation, manualFor, siteLinkProps } from './navigation.tsx';
+import { MainNavigation, MobileNavigation, StaticLocaleNavigation, siteLinkProps } from './navigation.tsx';
 import {
   DOCUMENT_STRINGS,
   LOCALE_INFO,
@@ -36,6 +36,38 @@ const additional: Partial<Record<SiteLocale, URL>> = {
   ru: cyrillic, uk: cyrillic, pl: extended, tr: extended, vi: inter('vietnamese'),
 };
 
+type ManualProps = { items: DocSidebarItem[]; activeId: string; title: string; locale: SiteLocale; links: number };
+
+function ManualIndex({ items, activeId, title, locale, links }: ManualProps) {
+  const prepaint = useDocSidebarPrepaint({ title, firstItem: items[0]?.id });
+  function rows(entries: DocSidebarItem[]): React.ReactNode {
+    return entries.map(({ id, label, children, href }) => {
+      if (children) {
+        return (
+          <details key={id} open>
+            <summary>{label}</summary>
+            {rows(children)}
+          </details>
+        );
+      }
+      if (!href) throw new Error('Missing documentation URL for ' + id);
+      return (
+        <a key={id} {...staticPageLinkProps(href, href === activeId ? 'page' : undefined, { trailingSlash: 'ignore' })}>
+          {label}
+        </a>
+      );
+    });
+  }
+  return (
+    <>
+      <strong className="manual-title">{title}</strong>
+      <nav className="manual-index" aria-label={SITE_STRINGS[locale].docSectionsAria} data-links={links} {...prepaint}>
+        {rows(items)}
+      </nav>
+    </>
+  );
+}
+
 export function SiteLayout({ children, document: doc, documents, config, clientAssetUrl }: LumenPageLayoutProps) {
   if (!doc.routePath) throw new Error(`Page document has no public route: ${doc.id}`);
   const locale = resolveLocale(doc.locale ?? localeFromRoute(doc.routePath));
@@ -55,15 +87,30 @@ export function SiteLayout({ children, document: doc, documents, config, clientA
 
   const sidebarKey = locale === 'en' ? 'docs' : `${locale}-docs`;
   const items = config.sidebars[sidebarKey] ?? [];
-  const flatten = (entries: LumenSidebarItem[]): string[] =>
-    entries.flatMap((item) =>
-      item.type === 'doc'
-        ? [item.id]
-        : item.type === 'category'
-          ? [...(item.href && byRoute.get(item.href) ? [byRoute.get(item.href)!.id] : []), ...flatten(item.items)]
-          : [],
-    );
-  const ordered = [...new Set(flatten(items))].map((id) => byId.get(id));
+  // Build the native rail and the pagination in one pass. A category may
+  // already list its own overview as the first document.
+  const ordered: (typeof doc)[] = [];
+  const routes = new Set<string>();
+  function entry(item: typeof doc | undefined, label?: string): DocSidebarItem {
+    if (!item?.routePath) throw new Error('Unknown manual entry: ' + label);
+    const href = pageHref(item.routePath);
+    if (routes.has(href)) throw new Error('Duplicate manual entry: ' + href);
+    ordered.push(item);
+    routes.add(href);
+    return { id: href, href, label: label ?? item.title };
+  }
+  function tree(entries: LumenSidebarItem[], parent = 'root'): DocSidebarItem[] {
+    return entries.map((item, n) => {
+      if (item.type === 'doc') return entry(byId.get(item.id), item.label);
+      if (item.type === 'link') return entry(byRoute.get(item.href), item.label);
+      const id = parent + '/' + n;
+      const landing = item.href && byRoute.get(item.href);
+      const overview = landing && !item.items.some(child => child.type === 'doc' && child.id === landing.id)
+        ? [entry(landing, strings.overviewLabel)] : [];
+      return { id, label: item.label, children: [...overview, ...tree(item.items, id)] };
+    });
+  }
+  const manual = tree(items);
   const index = ordered.findIndex((item) => item?.id === doc.id);
   if (index >= 0) {
     const docSlug = locale === 'en' ? doc.id : doc.id.slice(locale.length + 1);
@@ -85,7 +132,6 @@ export function SiteLayout({ children, document: doc, documents, config, clientA
   const home = doc.frontmatter?.layout === 'home';
   const page = doc.id.startsWith('page:');
   const isNotFound = baseRoute === '/404.html';
-  const manual = manualFor(locale);
   const siteUrl = config.url?.replace(/\/$/, '') ?? 'https://kysera.dev';
   const homeHref = pageHref(localizeRoute('/', locale));
   const link = (route: string) => pageHref(localizeRoute(route, locale));
@@ -208,20 +254,7 @@ export function SiteLayout({ children, document: doc, documents, config, clientA
               </div>
             )}
             <DocLayout
-              sidebar={
-                !page && (
-                  <nav aria-label={strings.docSectionsAria}>
-                    <PortalIslandHost
-                      islandId="documentation-navigation"
-                      component="ManualSidebar"
-                      hydrate="load"
-                      props={sidebarProps}
-                    >
-                      <DocSidebar {...sidebarProps} items={manual} />
-                    </PortalIslandHost>
-                  </nav>
-                )
-              }
+              sidebar={!page && <ManualIndex {...sidebarProps} items={manual} links={routes.size} />}
               sectionNav={
                 headings.length > 0 && (
                   <>

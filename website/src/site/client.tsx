@@ -7,23 +7,21 @@ import { createRoot } from 'react-dom/client';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { LumenShell } from '@omnitron-dev/lumen-ui/runtime';
 import { LumenSearchDialog } from '@omnitron-dev/lumen-ui/search';
-import { DocSectionNav } from '@omnitron-dev/lumen-ui';
+import { DocSectionNav } from '@omnitron-dev/lumen-ui/layout';
 import { PrismProvider, usePrismContext } from '@omnitron-dev/prism/core';
 
 import { kyseraTheme } from './theme.ts';
-import { MermaidDiagram } from './mermaid-diagram.tsx';
 import { LocaleSelector } from './locale-selector.tsx';
-import { MobileManual, ManualSidebar, MobileNavigation } from './navigation.tsx';
+import { MobileManual, MobileNavigation } from './navigation.tsx';
 import { SearchControls, SearchPage, SearchTrigger, ThemeSelector } from './controls.tsx';
 import { resolveLocale, stripLocalePrefix } from './i18n.ts';
 import { SEARCH_MESSAGE_OVERRIDES } from './search-locales.ts';
 
 const islands = {
-  ManualSidebar,
   MobileManual,
   MobileNavigation,
   DocSectionNav,
-  MermaidDiagram,
+  MermaidDiagram: React.lazy(() => import('./mermaid-diagram.tsx').then(m => ({ default: m.MermaidDiagram }))),
   LocaleSelector,
   SearchTrigger,
   SearchPage,

@@ -9,7 +9,9 @@
   --kysera-mint: var(--prism-palette-secondary-main);
   --kysera-font: "Inter Variable", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --kysera-mono: "JetBrains Mono Variable", ui-monospace, 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace;
+  --kysera-ui-font: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   scroll-behavior: auto;
+  scrollbar-gutter: stable;
 }
 /* Clear the sticky header for content targets without moving the viewport
    when a control in the header itself receives focus. */
@@ -94,6 +96,22 @@ summary {
 .skip-link:focus {
   top: 10px;
 }
+/* The rail is positioned before the article fonts download. Keep navigation
+   metrics independent of late font swaps and subsequent changes in wrapping. */
+.site-header,
+.site-header .main-navigation a,
+.site-header .search-trigger,
+.site-header .source-link,
+.mobile-document-nav button,
+.document-context,
+.document-context a,
+.manual-index {
+  font-family: var(--kysera-ui-font);
+}
+.site-header,
+.lumen-doc-sidebar {
+  --kysera-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+}
 .site-header {
   height: 72px;
   max-width: 1600px;
@@ -159,7 +177,8 @@ summary {
 .mobile-nav,
 .mobile-document-nav {
   display: none;
-}.document-context {
+}
+.document-context {
   max-width: 1600px;
   margin: auto;
   padding: 15px 48px;
@@ -192,10 +211,47 @@ summary {
   border-right: 1px solid var(--kysera-border);
   font-size: 12px;
   scrollbar-width: thin;
+  scrollbar-gutter: stable;
   scrollbar-color: transparent transparent;
 }
 .lumen-doc-sidebar:focus-within, .lumen-doc-sidebar:hover {
   scrollbar-color: var(--kysera-border) transparent;
+}
+.manual-title,
+.manual-index :is(a, summary) {
+  display: block;
+  padding: 6px 9px;
+  border-radius: 7px;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+.manual-title {
+  margin-bottom: 8px;
+  color: var(--kysera-muted);
+  font: 600 12px/1.5 var(--kysera-mono);
+}
+.manual-index summary {
+  display: list-item;
+  font-weight: 600;
+  margin-block-start: 4px;
+}
+.manual-index summary::marker,
+.manual-index a {
+  color: var(--kysera-muted);
+}
+.manual-index details > :not(summary) {
+  margin-inline-start: 14px;
+}
+.manual-index :is(a, summary):hover {
+  color: var(--kysera-text);
+  background: var(--kysera-surface);
+}
+.manual-index a[aria-current='page'] {
+  color: var(--kysera-accent);
+  background: var(--kysera-raised);
+  box-shadow: inset 3px 0 var(--kysera-accent);
 }
 .sidebar-label {
   font: 11px var(--kysera-mono);
@@ -487,6 +543,14 @@ summary {
 @media (max-width: 960px) {
   .site-header .main-navigation, .lumen-doc-sidebar { display: none; }
   .mobile-nav, .mobile-document-nav { display: block; }
+  .mobile-document-nav:has([data-manual-fallback]) { display: none; }
+  .kysera-site:has([data-manual-fallback]) .lumen-doc-sidebar {
+    display: block;
+    position: static;
+    max-height: 40vh;
+    padding: 12px 20px;
+    border-right: 0;
+  }
   .mobile-document-nav, .document-context { padding: 12px 24px; }
   .mobile-document-nav { border-bottom: 1px solid var(--kysera-border); }
   .lumen-doc-layout { display: block; }

@@ -1,10 +1,9 @@
-import React, { useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { staticPageLinkProps } from '@omnitron-dev/lumen-ui/layout';
 import { Drawer } from '@omnitron-dev/prism/components';
 import { Button, IconButton, List, ListItemButton, ListItemText, Divider } from '@omnitron-dev/prism/ui';
 import { MenuIcon, CloseIcon } from '@omnitron-dev/prism/icons';
-import sidebars from '../data/sidebars.json' with { type: 'json' };
-import { DocSidebar, type DocSidebarItem } from '@omnitron-dev/prism/components/doc-layout';
+import { DocSidebar, useDocSidebarScroll, type DocSidebarItem } from '@omnitron-dev/prism/components/doc-layout';
 import {
   LOCALE_INFO,
   SITE_STRINGS,
@@ -183,59 +182,43 @@ export function MobileNavigation({
   );
 }
 
-type ManualEntry = {
-  type: string;
-  label: string;
-  id?: string;
-  href?: string;
-  items?: ManualEntry[];
-};
-
-const manualCache = new Map<SiteLocale, DocSidebarItem[]>();
-
-function buildSidebar(entries: ManualEntry[], locale: SiteLocale, parent = 'root'): DocSidebarItem[] {
-  const overviewLabel = SITE_STRINGS[locale].overviewLabel;
-  return entries.map((entry, index) => {
-    const id = `${parent}/${index}`;
-    const { label, href } = entry;
-    if (entry.type === 'category' && entry.items) {
-      const normalizedHref = href ? pageHref(href) : undefined;
-      return {
-        id,
-        label,
-        children: [
-          ...(normalizedHref ? [{ id: normalizedHref, label: overviewLabel, href: normalizedHref }] : []),
-          ...buildSidebar(entry.items, locale, id),
-        ],
-      };
+// Use the same server-rendered tree on large and small screens. The drawer
+// reads just this locale's links and never takes ownership of the desktop DOM.
+function drawerItems(index: HTMLElement, locale: SiteLocale, activeId: string) {
+  const routes = new Set<string>();
+  function items(nodes: Element[], group: string): DocSidebarItem[] | null {
+    const result: DocSidebarItem[] = [];
+    for (const node of nodes) {
+      if (node instanceof HTMLDetailsElement) {
+        const [summary, ...rows] = node.children;
+        const label = summary?.textContent;
+        if (summary?.localName !== 'summary' || !label?.trim()) return null;
+        const id = group + '/' + result.length;
+        const children = items(rows, id);
+        if (!children?.length) return null;
+        result.push({ id, label, children });
+      } else if (node instanceof HTMLAnchorElement) {
+        const href = node.getAttribute('href');
+        const label = node.textContent;
+        if (!href || !label?.trim() || routes.has(href) || !href.startsWith(localizeRoute('/docs/', locale)) ||
+            node.origin !== location.origin || node.pathname !== href || node.search || node.hash ||
+            node.getAttribute('aria-current') !== (href === activeId ? 'page' : null)) return null;
+        routes.add(href);
+        result.push({ id: href, href, label });
+      } else return null;
     }
-    if (entry.type === 'doc' && entry.id) {
-      const docSlug = locale === 'en' ? entry.id : entry.id.slice(locale.length + 1);
-      const route = pageHref(localizeRoute('/docs/' + docSlug.replace(/\/index$/, ''), locale));
-      return { id: route, href: route, label };
-    }
-    if (entry.type === 'link' && href) return { id, href, label };
-    throw new Error('Invalid sidebar entry: ' + id);
-  });
-}
-
-export function manualFor(locale: SiteLocale = 'en'): DocSidebarItem[] {
-  let cached = manualCache.get(locale);
-  if (!cached) {
-    const key = locale === 'en' ? 'docs' : `${locale}-docs`;
-    const entries = (sidebars as Record<string, ManualEntry[] | undefined>)[key] ?? sidebars.docs;
-    cached = buildSidebar(entries, locale);
-    manualCache.set(locale, cached);
+    return result;
   }
-  return cached;
+  const rows = items(Array.from(index.children), 'root');
+  return routes.has(activeId) && routes.size === Number(index.dataset.links) ? rows : null;
 }
 
-type ManualProps = { activeId: string; title: string; locale?: SiteLocale };
+type ManualProps = { activeId: string; title: string; locale: SiteLocale; label: string };
 
-export function ManualSidebar({ locale = 'en', ...props }: ManualProps) {
-  return <DocSidebar {...props} items={manualFor(locale)} />;
-}
-
-export function MobileManual({ locale = 'en', ...props }: ManualProps & { label: string }) {
-  return <MobileNavigation {...props} locale={locale} items={manualFor(locale)} />;
+export function MobileManual({ activeId, title, locale, label }: ManualProps) {
+  const index = useRef(document.querySelector<HTMLElement>('.lumen-doc-sidebar > nav.manual-index'));
+  const items = useMemo(() => index.current && drawerItems(index.current, locale, activeId), [locale, activeId]);
+  useDocSidebarScroll(index, { title, firstItem: items?.[0]?.id, activeId, enabled: !!items });
+  if (!items) return <span hidden data-manual-fallback="" />;
+  return <MobileNavigation {...{ activeId, title, locale, label, items }} />;
 }

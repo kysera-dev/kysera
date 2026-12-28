@@ -18,7 +18,7 @@ test('keyboard and copy controls use the server-rendered example', async ({ page
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Getting Started')
   await expect(page.locator('body')).not.toContainText('doc-snippet:')
   await expect(page.locator('#kysera-manual-items')).toHaveCount(0)
-  await expect(page.locator('[data-component="ManualSidebar"] a[href="/docs/getting-started/"]')).toBeVisible()
+  await expect(page.locator('.manual-index a[href="/docs/getting-started/"]')).toBeVisible()
   expect(errors).toEqual([])
 })
 
@@ -65,7 +65,7 @@ test('SSR exposes working navigation, code and permalinks without JS', async ({ 
     await expect(page).toHaveURL(/\/docs\/getting-started\/?$/)
     await expect(page.locator('body')).not.toContainText('doc-snippet:')
     await expect(page.locator('#kysera-manual-items')).toHaveCount(0)
-    await expect(page.locator('[data-component="ManualSidebar"] a[href="/docs/getting-started/"]')).toBeVisible()
+    await expect(page.locator('.manual-index a[href="/docs/getting-started/"]')).toBeVisible()
   } finally {
     await page.close()
   }
@@ -104,6 +104,71 @@ for (const path of ['/', '/docs/introduction/', '/ru/docs/introduction/']) {
     expect(requests).toEqual([]);
   });
 }
+
+test('the manual is positioned before the client loads and keeps focus, scroll and disclosures', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 720 });
+  let resume!: () => void;
+  const gate = new Promise<void>(resolve => { resume = resolve; });
+  await page.route('**/assets/*.js', async route => { await gate; await route.continue(); });
+  const rail = page.locator('.lumen-doc-sidebar');
+  const active = rail.locator('[aria-current="page"]');
+  try {
+    await page.goto('/docs/cli/overview/', { waitUntil: 'commit' });
+    await expect(page.locator('head [data-prism-sidebar-init]')).toHaveCount(1);
+    await expect(active).toHaveCount(1);
+    await expect(active).toBeInViewport({ ratio: 1 });
+    await page.evaluate(() => document.fonts.ready);
+    const group = rail.locator('details').first();
+    await group.locator(':scope > summary').click();
+    await expect(group).not.toHaveAttribute('open');
+    const row = rail.locator('a[href="/docs/getting-started/"]');
+    await row.focus();
+    await expect(row).toBeFocused();
+    const before = await rail.evaluate(el => el.scrollTop);
+    resume();
+    await expect(page.getByRole('button', { name: 'Color theme: system' })).toBeVisible();
+    await expect(group).not.toHaveAttribute('open');
+    await expect(row).toBeFocused();
+    expect(await rail.evaluate(el => el.scrollTop)).toBe(before);
+  } finally {
+    resume();
+    await page.unrouteAll({ behavior: 'wait' });
+  }
+  await page.locator('.site-header a[href="/docs/api/overview/"]').click();
+  await expect(active).toHaveCount(1);
+  await expect(active).toHaveAttribute('href', '/docs/api/overview/');
+  await expect(active).toBeInViewport({ ratio: 1 });
+});
+
+test('late article fonts leave the navigation and Japanese active row in place', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  let resume!: () => void;
+  const gate = new Promise<void>(resolve => { resume = resolve; });
+  let held = 0;
+  await page.route('**/*.woff2', async route => { held++; await gate; await route.continue(); });
+  const row = page.locator('.manual-index [aria-current="page"]');
+  const geometry = () => page.evaluate(() =>
+    ['.site-header .main-navigation', '.header-actions', '.manual-index', '.manual-index [aria-current="page"]']
+      .map(selector => {
+        const { x, y, width, height } = document.querySelector(selector)!.getBoundingClientRect();
+        return { x, y, width, height };
+      }),
+  );
+  try {
+    await page.goto('/ja/docs/api/overview/', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.site-header [data-lumen-island="theme"] button')).toBeEnabled();
+    await expect.poll(() => held).toBeGreaterThan(0);
+    await expect(row).toBeInViewport({ ratio: 1 });
+    const initial = await geometry();
+    resume();
+    await page.evaluate(() => document.fonts.ready);
+    await expect(row).toBeInViewport({ ratio: 1 });
+    expect(await geometry()).toEqual(initial);
+  } finally {
+    resume();
+    await page.unrouteAll({ behavior: 'wait' });
+  }
+});
 
 test('mobile menu focus returns to the sticky header without moving the article', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 780 });
