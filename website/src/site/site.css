@@ -105,11 +105,14 @@ summary {
 .mobile-document-nav button,
 .document-context,
 .document-context a,
-.manual-index {
+.manual-index,
+.lumen-doc-toc,
+.lumen-doc-toc .page-tools a {
   font-family: var(--kysera-ui-font);
 }
 .site-header,
-.lumen-doc-sidebar {
+.lumen-doc-sidebar,
+.lumen-doc-toc {
   --kysera-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 }
 .site-header {
@@ -372,6 +375,11 @@ summary {
   max-height: calc(100vh - 72px);
   overflow: auto;
   padding: 30px 20px;
+}
+/* ScrollSpy keeps the current section's color and leading rule. Changing
+   weight here can wrap a long heading and move every following link. */
+.kysera-site .lumen-doc-toc nav li > a[aria-current='location'] {
+  font-weight: 400;
 }
 .page-tools {
   border-top: 1px solid var(--kysera-border);

@@ -30,6 +30,7 @@ import {
 const inter = (subset: string) =>
   new URL(import.meta.resolve(`@fontsource-variable/inter/files/inter-${subset}-wght-normal.woff2`));
 const latin = inter('latin');
+const mono = new URL(import.meta.resolve('@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2'));
 const cyrillic = inter('cyrillic');
 const extended = inter('latin-ext');
 const additional: Partial<Record<SiteLocale, URL>> = {
@@ -72,7 +73,7 @@ export function SiteLayout({ children, document: doc, documents, config, clientA
   if (!doc.routePath) throw new Error(`Page document has no public route: ${doc.id}`);
   const locale = resolveLocale(doc.locale ?? localeFromRoute(doc.routePath));
   const extra = additional[locale];
-  const fonts = new Set([clientAssetUrl?.(latin), extra && clientAssetUrl?.(extra)]);
+  const fonts = new Set([clientAssetUrl?.(latin), extra && clientAssetUrl?.(extra), clientAssetUrl?.(mono)]);
   const strings = SITE_STRINGS[locale];
   const docStrings = DOCUMENT_STRINGS[locale];
   const { byId, byRoute } = corpusIndex(documents);

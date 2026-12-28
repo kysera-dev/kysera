@@ -170,6 +170,58 @@ test('late article fonts leave the navigation and Japanese active row in place',
   }
 });
 
+for (const lang of ['en', 'ru', 'pl', 'ja']) {
+  test('text keeps its metrics across hydration and late fonts in ' + lang, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 880 });
+    let allowScripts!: () => void, allowFonts!: () => void;
+    const scripts = new Promise<void>(resolve => { allowScripts = resolve; });
+    const fonts = new Promise<void>(resolve => { allowFonts = resolve; });
+    const requested: string[] = [];
+    await page.route('**/assets/*.js', async route => { await scripts; await route.continue(); });
+    await page.route('**/*.woff2', async route => {
+      requested.push(route.request().url());
+      await fonts;
+      await route.continue();
+    });
+    const measure = () => page.evaluate(() =>
+      ['.lumen-doc h1', '.lumen-doc p', '.lumen-doc h2', '.lumen-doc pre code', '.lumen-doc-toc nav a']
+        .map(selector => {
+          const element = document.querySelector(selector)!;
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          const { x, y, width, height } = range.getBoundingClientRect();
+          const { fontFamily, fontWeight } = getComputedStyle(element);
+          return { x, y, width, height, fontFamily, fontWeight };
+        }),
+    );
+    try {
+      await page.goto((lang === 'en' ? '' : '/' + lang) + '/docs/cli/overview/', { waitUntil: 'commit' });
+      await expect(page.locator('.lumen-doc h1')).toBeInViewport();
+      await page.waitForFunction(() => performance.getEntriesByName('first-contentful-paint').length > 0);
+      await expect.poll(() => requested.some(url => url.includes('inter-latin-'))).toBe(true);
+      await expect.poll(() => requested.some(url => url.includes('jetbrains-mono-latin-'))).toBe(true);
+      const server = await measure();
+      allowScripts();
+      const current = page.locator('.lumen-doc-toc nav a[aria-current="location"]');
+      await expect(current).toBeVisible();
+      await expect(current).not.toHaveCSS('border-inline-start-color', 'rgba(0, 0, 0, 0)');
+      expect(await measure()).toEqual(server);
+      allowFonts();
+      await page.waitForLoadState('load');
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      });
+      expect(await measure()).toEqual(server);
+      expect(requested.filter(url => /-greek(-ext)?-/.test(url))).toEqual([]);
+    } finally {
+      allowScripts();
+      allowFonts();
+      await page.unrouteAll({ behavior: 'wait' });
+    }
+  });
+}
+
 test('mobile menu focus returns to the sticky header without moving the article', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 780 });
   await page.goto('/docs/introduction/#core-principles');
