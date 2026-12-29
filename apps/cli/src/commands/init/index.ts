@@ -79,7 +79,7 @@ const TEMPLATES = {
     description: 'GraphQL API with Apollo',
     dependencies: {
       '@apollo/server': '^6.0.1',
-      graphql: '^17.1.0',
+      graphql: '^17.2.0',
       dataloader: '^2.2.3'
     },
     devDependencies: {}
@@ -88,7 +88,7 @@ const TEMPLATES = {
     name: 'monorepo',
     description: 'Monorepo setup',
     dependencies: {},
-    devDependencies: { turbo: '^2.11.17' }
+    devDependencies: { turbo: '^2.11.18' }
   }
 }
 
@@ -549,9 +549,10 @@ function generateProjectFiles(projectPath: string, config: ProjectConfig): strin
       '@kysera/cli': cli.version,
       ...(config.typescript
         ? {
-            typescript: cli.devDependencies.typescript,
+            // Starters use the native tsc directly and need no compiler API adapter.
+            typescript: cli.devDependencies['@typescript/native'].replace(/^npm:typescript@/, ''),
             '@types/node': cli.devDependencies['@types/node'],
-            tsx: '^4.23.16',
+            tsx: '^4.23.18',
             ...database.devDependencies,
             ...('typeDependencies' in template ? template.typeDependencies : {})
           }

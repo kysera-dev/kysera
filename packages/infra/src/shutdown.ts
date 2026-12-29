@@ -185,42 +185,7 @@ export function registerShutdownHandlers<DB>(
   db: Kysely<DB>,
   options: RegisterShutdownOptions = {}
 ): void {
-  const { signals = ['SIGTERM', 'SIGINT'], logger = consoleLogger, ...shutdownOptions } = options
-
-  // Check if signal handlers are supported in current runtime
-  const proc = getProcess()
-  if (proc === undefined) {
-    logger.warn(
-      'Process signal handlers are not available in this runtime. ' +
-        'Shutdown handlers will not be registered. ' +
-        'Use createShutdownController().execute() for manual shutdown.'
-    )
-    return
-  }
-
-  // Use object to ensure reference stability and prevent race conditions
-  const shutdownState = { inProgress: false }
-
-  const handleShutdown = async (signal: NodeJS.Signals): Promise<void> => {
-    // Atomic check-and-set pattern to prevent race conditions
-    if (shutdownState.inProgress) return
-    shutdownState.inProgress = true
-
-    logger.info(`Received ${signal}, starting graceful shutdown...`)
-
-    try {
-      await gracefulShutdown(db, { ...shutdownOptions, logger })
-      logger.info('Database connections closed successfully')
-      safeProcessExit(0)
-    } catch (error) {
-      logger.error('Error during shutdown:', error)
-      safeProcessExit(1)
-    }
-  }
-
-  for (const signal of signals) {
-    proc.on(signal, () => void handleShutdown(signal))
-  }
+  createShutdownController(db, options).registerSignals()
 }
 
 /**
@@ -262,29 +227,51 @@ export function createShutdownController<DB>(
   registerSignals: () => void
   isShuttingDown: () => boolean
 } {
-  // Use object to ensure reference stability and prevent race conditions
-  const shutdownState = { inProgress: false }
-  const {
-    logger = consoleLogger,
-    signals: _signals = ['SIGTERM', 'SIGINT'],
-    ...shutdownOpts
-  } = options
+  const { signals = ['SIGTERM', 'SIGINT'], logger = consoleLogger, ...shutdownOpts } = options
+  let shutdown: Promise<void> | undefined
+  let registered = false
+  let exiting = false
 
-  return {
-    execute: async (): Promise<void> => {
-      // Atomic check-and-set pattern to prevent race conditions
-      if (shutdownState.inProgress) return
-      shutdownState.inProgress = true
-
+  // Publish one operation before user hooks run. All callers observe the
+  // same outcome, including a timeout or a failed database close.
+  const execute = (): Promise<void> => {
+    shutdown ??= Promise.resolve().then(async () => {
       logger.info('Starting graceful shutdown...')
       await gracefulShutdown(db, { ...shutdownOpts, logger })
       logger.info('Database connections closed successfully')
-    },
-
-    registerSignals: (): void => {
-      registerShutdownHandlers(db, options)
-    },
-
-    isShuttingDown: (): boolean => shutdownState.inProgress
+    })
+    return shutdown
   }
+
+  const handleShutdown = async (signal: NodeJS.Signals): Promise<void> => {
+    if (exiting) return
+    exiting = true
+    logger.info(`Received ${signal}, starting graceful shutdown...`)
+    try {
+      await execute()
+      safeProcessExit(0)
+    } catch (error) {
+      logger.error('Error during shutdown:', error)
+      safeProcessExit(1)
+    }
+  }
+
+  const registerSignals = (): void => {
+    if (registered) return
+    const proc = getProcess()
+    if (proc === undefined) {
+      logger.warn(
+        'Process signal handlers are not available in this runtime. ' +
+          'Shutdown handlers will not be registered. ' +
+          'Use createShutdownController().execute() for manual shutdown.'
+      )
+      return
+    }
+    registered = true
+    for (const signal of new Set(signals)) {
+      proc.on(signal, () => void handleShutdown(signal))
+    }
+  }
+
+  return { execute, registerSignals, isShuttingDown: () => shutdown !== undefined }
 }

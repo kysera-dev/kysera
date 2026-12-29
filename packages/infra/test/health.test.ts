@@ -744,16 +744,16 @@ describe('HealthMonitor', () => {
     monitor.start()
     expect(monitor.isRunning()).toBe(true)
 
+    // Complete the first probe so there is a result to retain at stop.
+    await vi.advanceTimersByTimeAsync(0)
+    const completed = monitor.getLastCheck()
+    expect(completed).toBeDefined()
     monitor.stop()
     expect(monitor.isRunning()).toBe(false)
 
-    // Advance time - no more checks should happen
     await vi.advanceTimersByTimeAsync(5000)
-    await vi.advanceTimersByTimeAsync(10)
-
-    // getLastCheck should still return the last result from before stop
-    const lastCheck = monitor.getLastCheck()
-    expect(lastCheck).toBeDefined()
+    expect(db.selectNoFrom).toHaveBeenCalledTimes(1)
+    expect(monitor.getLastCheck()).toBe(completed)
   })
 
   it('should allow multiple stop calls safely', () => {

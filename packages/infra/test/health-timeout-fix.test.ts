@@ -4,7 +4,8 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { checkDatabaseHealth } from '../src/health/check.js'
-import { Kysely } from 'kysely'
+import Database from 'better-sqlite3'
+import { Kysely, SqliteDialect } from 'kysely'
 
 describe('M-6: Health check timeout cleanup', () => {
   beforeEach(() => {
@@ -58,6 +59,25 @@ describe('M-6: Health check timeout cleanup', () => {
     expect(result.errors).toBeDefined()
     expect(result.errors?.[0]).toContain('timed out')
     expect(clearTimeoutSpy).toHaveBeenCalled()
+  })
+
+  it('does not run a timed-out ping once the only SQLite connection becomes available', async () => {
+    const statements: string[] = []
+    const sqlite = new Database(':memory:', { verbose: text => statements.push(String(text)) })
+    const db = new Kysely<never>({ dialect: new SqliteDialect({ database: sqlite }) })
+    try {
+      await db.connection().execute(async () => {
+        const pending = checkDatabaseHealth(db)
+        await vi.advanceTimersByTimeAsync(5000)
+        expect((await pending).errors).toEqual(['Health check timed out after 5000ms'])
+      })
+      // A subsequent query must be able to acquire the connection.
+      await db.selectNoFrom(eb => eb.val(2).as('next')).execute()
+      expect(statements).toHaveLength(1)
+      expect(statements[0]).toContain('next')
+    } finally {
+      await db.destroy()
+    }
   })
 
   it('should not leak memory with multiple concurrent health checks', async () => {

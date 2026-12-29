@@ -25,7 +25,8 @@ import {
   validate,
   rlsContext,
   PolicyRegistry,
-  type RLSContext
+  type RLSContext,
+  type RLSSchema
 } from '../../src/index.js'
 import { SelectTransformer } from '../../src/transformer/select.js'
 import { MutationGuard } from '../../src/transformer/mutation.js'

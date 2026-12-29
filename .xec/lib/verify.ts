@@ -88,7 +88,7 @@ const pnpm = (name: string, ...args: string[]): Check => ({
 })
 const types = node(
   'command-types',
-  'node_modules/typescript/bin/tsc',
+  'node_modules/@typescript/native/bin/tsc',
   '--project',
   '.xec/tsconfig.json',
   '--noEmit'

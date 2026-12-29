@@ -18,6 +18,13 @@ export interface RetryOptions {
   maxAttempts?: number
 
   /**
+   * Cancel pending delays and prevent new attempts. An attempt already in
+   * progress is awaited to preserve its actual outcome, including commits.
+   * Pass the signal to the operation too if it supports cancellation.
+   */
+  signal?: AbortSignal
+
+  /**
    * Initial delay between retries in milliseconds.
    * @default 1000
    */
@@ -50,9 +57,10 @@ export interface RetryOptions {
   shouldRetry?: (error: unknown) => boolean
 
   /**
-   * Callback invoked on each retry attempt.
+   * Called before the retry delay. A thrown error or rejected promise stops
+   * retries. Other return values (e.g. a metrics counter) are ignored.
    */
-  onRetry?: (attempt: number, error: unknown) => void
+  onRetry?: (attempt: number, error: unknown) => unknown
 }
 
 /**
@@ -181,7 +189,33 @@ function calculateDelay(
   // This gives us delay * (0.75 to 1.25) for jitterFactor = 0.25
   const jitter = cappedDelay * jitterFactor * (2 * Math.random() - 1)
 
-  return Math.max(0, cappedDelay + jitter)
+  return Math.min(maxDelay, Math.max(0, cappedDelay + jitter))
+}
+
+// Keep delays within the portable timer range. Higher values can silently
+// turn a long backoff into a one-millisecond retry loop.
+function validateDelay(name: string, value: number): void {
+  if (!Number.isFinite(value) || value < 0 || value > 2_147_483_647) {
+    throw new RangeError(`${name} must be between 0 and 2147483647 milliseconds`)
+  }
+}
+
+function waitForRetry(delay: number, signal?: AbortSignal): Promise<void> {
+  // The onRetry hook may itself have cancelled the next attempt.
+  signal?.throwIfAborted()
+  return new Promise<void>(resolve => {
+    const onAbort = (): void => {
+      clearTimeout(timer)
+      // Wake immediately. The loop checks throwIfAborted before fn and
+      // preserves the caller's reason, including non-Error abort reasons.
+      resolve()
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort)
+      resolve()
+    }, delay)
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
 }
 
 /**
@@ -227,6 +261,7 @@ function calculateDelay(
 export async function withRetry<T>(fn: () => Promise<T>, options: RetryOptions = {}): Promise<T> {
   const {
     maxAttempts = 3,
+    signal,
     delayMs = 1000,
     maxDelayMs = 30000,
     backoff = true,
@@ -236,10 +271,16 @@ export async function withRetry<T>(fn: () => Promise<T>, options: RetryOptions =
   } = options
 
   // Validate options
-  if (maxAttempts < 1) {
-    throw new Error(
-      'maxAttempts must be at least 1, got ' + String(maxAttempts)
+  if (!Number.isSafeInteger(maxAttempts) || maxAttempts < 1) {
+    throw new RangeError(
+      'maxAttempts must be at least 1 and a safe integer, got ' + String(maxAttempts)
     )
+  }
+
+  validateDelay('delayMs', delayMs)
+  validateDelay('maxDelayMs', maxDelayMs)
+  if (!Number.isFinite(jitterFactor) || jitterFactor < 0 || jitterFactor > 1) {
+    throw new RangeError('jitterFactor must be between 0 and 1')
   }
 
   if (maxDelayMs < delayMs) {
@@ -251,6 +292,7 @@ export async function withRetry<T>(fn: () => Promise<T>, options: RetryOptions =
   let lastError: unknown
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    signal?.throwIfAborted()
     try {
       return await fn()
     } catch (error) {
@@ -261,14 +303,15 @@ export async function withRetry<T>(fn: () => Promise<T>, options: RetryOptions =
         throw error
       }
 
-      onRetry?.(attempt, error)
+      signal?.throwIfAborted()
+      if (onRetry) await onRetry(attempt, error)
 
       // Calculate delay with optional exponential backoff and jitter
       const delay = backoff
         ? calculateDelay(attempt - 1, delayMs, maxDelayMs, jitterFactor)
         : delayMs
 
-      await new Promise(resolve => setTimeout(resolve, delay))
+      await waitForRetry(delay, signal)
     }
   }
 

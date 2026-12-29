@@ -54,6 +54,18 @@ function createMockLogger(): KyseraLogger {
   }
 }
 
+function observeCommands(db: Kysely<TestDB>, record: (command: string) => void) {
+  return db.withPlugin({
+    transformQuery({ node }) {
+      if (node.kind === 'RawNode') record(node.sqlFragments[0]!.trim())
+      return node
+    },
+    async transformResult({ result }) {
+      return result
+    }
+  })
+}
+
 describe('M-3: Rollback error handling options', () => {
   let db: Kysely<TestDB>
 
@@ -70,6 +82,78 @@ describe('M-3: Rollback error handling options', () => {
     // Clear data between tests
     await db.deleteFrom('users').execute()
   })
+
+  it('releases each rolled back savepoint while the outer transaction stays usable', async () => {
+    const commands: string[] = []
+    const tracked = observeCommands(db, command => commands.push(command))
+    await withTransaction(tracked, async outer => {
+      const failure = new Error('discard work')
+      for (let i = 0; i < 2; i++) {
+        await expect(
+          withTransaction(outer, async inner => {
+            await inner.db.insertInto('users').values({ name: 'test', email: 'same' }).execute()
+            throw failure
+          })
+        ).rejects.toBe(failure)
+      }
+      expect(await outer.db.selectFrom('users').selectAll().execute()).toEqual([])
+      await outer.db.insertInto('users').values({ name: 'keep', email: 'same' }).execute()
+      const sequence = ['SAVEPOINT', 'ROLLBACK TO SAVEPOINT', 'RELEASE SAVEPOINT']
+      expect(commands).toEqual([...sequence, ...sequence])
+    })
+    expect(await db.selectFrom('users').select('name').execute()).toEqual([{ name: 'keep' }])
+  })
+
+  it('does not attempt rollback if creating the savepoint itself failed', async () => {
+    const failure = new Error('savepoint unavailable')
+    const commands: string[] = []
+    const tracked = observeCommands(db, command => {
+      commands.push(command)
+      throw failure
+    })
+    const task = vi.fn()
+    const onRollbackError = vi.fn()
+    await withTransaction(tracked, async outer => {
+      await expect(
+        withTransaction(outer, task, { rollbackErrorMode: 'callback', onRollbackError })
+      ).rejects.toBe(failure)
+    })
+    expect(commands).toEqual(['SAVEPOINT'])
+    expect(task).not.toHaveBeenCalled()
+    expect(onRollbackError).not.toHaveBeenCalled()
+  })
+
+  it.each(['log-only', 'callback', 'throw'] as const)(
+    'keeps the selected error when rollback and its observers fail in %s mode',
+    async rollbackErrorMode => {
+      const original = new Error('original')
+      const rollback = new Error('rollback failed')
+      const callback = new Error('observer failed')
+      const tracked = observeCommands(db, command => {
+        if (command === 'ROLLBACK TO SAVEPOINT') throw rollback
+      })
+      const onRollbackError = vi.fn().mockRejectedValue(callback)
+      const logger = createMockLogger()
+      const report = vi.spyOn(logger, 'error').mockImplementation(() => {
+        throw new Error('logger failed')
+      })
+      await expect(
+        withTransaction(tracked, outer =>
+          withTransaction(outer, () => Promise.reject(original), {
+            logger,
+            rollbackErrorMode,
+            onRollbackError
+          })
+        )
+      ).rejects.toBe(rollbackErrorMode === 'throw' ? rollback : original)
+      if (rollbackErrorMode === 'callback') {
+        expect(onRollbackError).toHaveBeenCalledWith(original, rollback)
+        expect(report.mock.calls[0]?.[1]).toHaveProperty('errors', [rollback, callback])
+      } else {
+        expect(onRollbackError).not.toHaveBeenCalled()
+      }
+    }
+  )
 
   it('should use log-only mode by default (swallow rollback errors)', async () => {
     const mockLogger = createMockLogger()

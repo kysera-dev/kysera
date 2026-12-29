@@ -8,6 +8,8 @@ import Database from 'better-sqlite3'
 import {
   createExecutor,
   destroyExecutor,
+  isKyseraExecutor,
+  withPluginMetadata,
   validatePlugins,
   PluginValidationError,
   type Plugin
@@ -57,18 +59,88 @@ describe('destroyExecutor failure handling', () => {
 
   it('releases earlier hooks on a synchronous failure', async () => {
     const onDestroy = vi.fn()
+    const initError = new Error('failed')
     const pending = createExecutor(db, [
       { name: 'first', version: '1.0.0', onInit: vi.fn(), onDestroy },
       {
         name: 'last',
         version: '1.0.0',
         onInit() {
-          throw new Error('failed')
+          throw initError
         }
       }
     ])
     await expect(pending).rejects.toThrow(/Plugin "last" failed to initialize/)
+    await expect(pending).rejects.toHaveProperty('cause', initError)
     expect(onDestroy).toHaveBeenCalledTimes(1)
+  })
+
+  it('shares shutdown of schema and metadata views, even after a failure', async () => {
+    const failure = new Error('close failed')
+    const close = vi.fn().mockRejectedValue(failure)
+    const release = vi.fn()
+    const executor = await createExecutor(db, [
+      { name: 'first', version: '1.0.0', onDestroy: release },
+      { name: 'last', version: '1.0.0', onDestroy: close }
+    ])
+    const view = withPluginMetadata(executor.withSchema('main'), { mode: 'test' })
+    if (!isKyseraExecutor(view)) throw new Error('missing wrapped executor')
+
+    const errors = await Promise.all(
+      [executor, view].map(instance => destroyExecutor(instance).catch((err: unknown) => err))
+    )
+    expect(errors[0]).toBeInstanceOf(AggregateError)
+    expect(errors[0]).toHaveProperty('errors', [failure])
+    expect(errors[1]).toBe(errors[0])
+    await expect(destroyExecutor(executor)).rejects.toBe(errors[0])
+    expect(close).toHaveBeenCalledTimes(1)
+    expect(release).toHaveBeenCalledTimes(1)
+  })
+
+  it('skips a reentrant shutdown hook but still joins independent callers', async () => {
+    let entered!: () => void
+    let release!: () => void
+    const started = new Promise<void>(resolve => { entered = resolve })
+    const gate = new Promise<void>(resolve => { release = resolve })
+    const failure = new Error('cleanup failed')
+    const order: string[] = []
+    const executor = await createExecutor(db, [{
+      name: 'cleanup',
+      version: '1.0.0',
+      async onDestroy() {
+        await Promise.resolve()
+        entered()
+        await destroyExecutor(view)
+        order.push('reentered')
+        await gate
+        throw failure
+      }
+    }])
+    const derived = executor.withSchema('main')
+    if (!isKyseraExecutor(derived)) throw new Error('missing wrapped executor')
+    const view = derived
+    const owner = destroyExecutor(executor).catch((err: unknown) => err)
+    await started
+    const independent = destroyExecutor(view).catch((err: unknown) => err).finally(() => {
+      order.push('independent')
+    })
+    await new Promise<void>(resolve => setImmediate(resolve))
+    release()
+    expect(order).toEqual(['reentered'])
+    const error = await owner
+    expect(error).toHaveProperty('errors', [failure])
+    expect(await independent).toBe(error)
+    expect(order).toEqual(['reentered', 'independent'])
+  })
+
+  it('isolates shutdown of independent executors initialized from the same plugins', async () => {
+    const release = vi.fn()
+    const plugins = Object.freeze([{ name: 'plugin', version: '1.0.0', onDestroy: release }])
+    const first = await createExecutor(db, plugins)
+    const second = await createExecutor(db, plugins)
+    await Promise.all([destroyExecutor(first), destroyExecutor(first), destroyExecutor(second)])
+    await destroyExecutor(second)
+    expect(release).toHaveBeenCalledTimes(2)
   })
 
   it('continues destroying remaining plugins when one throws, then aggregates', async () => {

@@ -184,7 +184,9 @@ describe('init command', () => {
         expect(pkg.devDependencies[`@types/${driver}`]).toBeDefined()
       }
       expect(pkg.devDependencies['@kysera/cli']).toBe(cli.version)
-      expect(pkg.devDependencies.typescript).toBe(cli.devDependencies.typescript)
+      expect(`npm:typescript@${pkg.devDependencies.typescript}`).toBe(
+        cli.devDependencies['@typescript/native']
+      )
       for (const dependencies of [pkg.dependencies, pkg.devDependencies]) {
         for (const version of Object.values(dependencies)) {
           expect(version).toMatch(/^[~^]?\d+\.\d+\.\d+/)

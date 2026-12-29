@@ -123,7 +123,9 @@ export type TransactionRetryOptions = RetryOptions
  * Each attempt calls `db.transaction().execute(fn)` again, so the previous
  * attempt is fully rolled back before the next begins. Backoff and jitter
  * come from the same helpers as {@link withRetry}; `maxAttempts` defaults
- * to 3 and the `onRetry` hook fires between attempts.
+ * to 3 and the `onRetry` hook fires between attempts. Aborting `signal`
+ * prevents another transaction from starting. The current attempt still
+ * runs to completion, including its commit or rollback.
  *
  * The callback MUST be safe to re-run: keep side effects (queue publishes,
  * HTTP calls, ...) outside of it, or make them idempotent.

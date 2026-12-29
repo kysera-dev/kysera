@@ -281,6 +281,32 @@ export interface TransactionOptionsWithLogger extends TransactionOptions {
   onRollbackError?: (originalError: unknown, rollbackError: unknown) => void | Promise<void>
 }
 
+async function handleRollbackFailure(
+  name: string,
+  originalError: unknown,
+  rollbackError: unknown,
+  options: TransactionOptionsWithLogger
+): Promise<void> {
+  const { logger = silentLogger, rollbackErrorMode, onRollbackError } = options
+  if (rollbackErrorMode === 'throw') throw rollbackError
+
+  let failure = rollbackError
+  if (rollbackErrorMode === 'callback') {
+    try {
+      await onRollbackError?.(originalError, rollbackError)
+      return
+    } catch (observerError) {
+      failure = new AggregateError([rollbackError, observerError], 'Rollback and callback failed')
+    }
+  }
+
+  try {
+    logger.error('Savepoint rollback failed for ' + name + ':', failure)
+  } catch {
+    // A failed diagnostic sink must not replace the transaction error.
+  }
+}
+
 /**
  * Execute a function within a transaction.
  *
@@ -381,14 +407,11 @@ export interface TransactionOptionsWithLogger extends TransactionOptions {
  * });
  * ```
  */
-// eslint-disable-next-line complexity
 export async function withTransaction<DB, T>(
   db: Kysely<DB> | KyseraExecutor<DB> | DbContext<DB>,
   fn: (ctx: DbContext<DB>) => Promise<T>,
   options: TransactionOptionsWithLogger = {}
 ): Promise<T> {
-  const { logger = silentLogger, rollbackErrorMode = 'log-only', onRollbackError } = options
-
   // Handle DbContext input - extract the db instance
   const actualDb: Kysely<DB> | KyseraExecutor<DB> = isDbContext<DB>(db)
     ? (db.db)
@@ -405,16 +428,14 @@ export async function withTransaction<DB, T>(
     // Detect dialect for savepoint syntax
     const dialect = detectDialect(actualDb)
 
-    try {
-      // Create savepoint - use dialect-specific syntax
-      // PostgreSQL/MySQL/SQLite: SAVEPOINT name
-      // MSSQL: SAVE TRANSACTION name
-      if (dialect === 'mssql') {
-        await sql`SAVE TRANSACTION ${sql.id(savepointName)}`.execute(actualDb)
-      } else {
-        await sql`SAVEPOINT ${sql.id(savepointName)}`.execute(actualDb)
-      }
+    // A failed creation leaves no confirmed savepoint to roll back.
+    if (dialect === 'mssql') {
+      await sql`SAVE TRANSACTION ${sql.id(savepointName)}`.execute(actualDb)
+    } else {
+      await sql`SAVEPOINT ${sql.id(savepointName)}`.execute(actualDb)
+    }
 
+    try {
       // Create context with same db (already in transaction)
       // Preserve schema from parent context if available
       const parentSchema = isDbContext<DB>(db) ? db.schema : undefined
@@ -451,27 +472,12 @@ export async function withTransaction<DB, T>(
           await sql`ROLLBACK TO SAVEPOINT ${sql.id(savepointName)}`.execute(
             actualDb
           )
+          // ROLLBACK TO keeps its target active. The outer transaction can
+          // catch this error and continue for many more nested attempts.
+          await sql`RELEASE SAVEPOINT ${sql.id(savepointName)}`.execute(actualDb)
         }
       } catch (rollbackError) {
-        // Handle rollback errors based on configured mode
-        switch (rollbackErrorMode) {
-          case 'throw':
-            // Throw rollback error instead of original error (useful for debugging)
-            throw rollbackError
-          case 'callback':
-            // Call custom callback with both errors
-            // eslint-disable-next-line max-depth
-            if (onRollbackError) {
-              await onRollbackError(error, rollbackError)
-            }
-            break
-          case 'log-only':
-          default:
-            // Log rollback failure (default behavior)
-            // Original error is more important, so we do not throw here
-            logger.error('Savepoint rollback failed for ' + savepointName + ':', rollbackError)
-            break
-        }
+        await handleRollbackFailure(savepointName, error, rollbackError, options)
       }
       throw error
     }

@@ -76,11 +76,18 @@ export async function checkDatabaseHealth<DB>(
 
     let timeoutId: ReturnType<typeof setTimeout> | undefined
 
-    const queryPromise = db.selectNoFrom(eb => eb.val(1).as('ping')).execute()
+    // Cancel connection acquisition too, so a timed-out ping cannot run
+    // when the pool recovers. Keep the deadline for drivers ignoring abort.
+    const controller = new AbortController()
+    const queryPromise = db
+      .selectNoFrom(eb => eb.val(1).as('ping'))
+      .execute({ signal: controller.signal })
 
     const timeoutPromise = new Promise<never>((_, reject) => {
       timeoutId = setTimeout(() => {
-        reject(new Error(`Health check timed out after ${String(timeoutMs)}ms`))
+        const error = new Error(`Health check timed out after ${String(timeoutMs)}ms`)
+        reject(error)
+        controller.abort(error)
       }, timeoutMs)
     })
 

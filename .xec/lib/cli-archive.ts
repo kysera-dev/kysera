@@ -9,7 +9,6 @@ import {
   symlink,
   writeFile
 } from 'node:fs/promises'
-import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { verifyReleaseArtifact, type PrepareReleaseOptions } from '@xec-sh/ops/release'
@@ -133,9 +132,8 @@ export const verifyCliArchive: NonNullable<PrepareReleaseOptions['verifyArtifact
         files: ['consumer.mts']
       })
     )
-    const require = createRequire(join(workspace, 'package.json'))
     await invoke(process.execPath, [
-      require.resolve('typescript/bin/tsc'),
+      join(workspace, 'node_modules/@typescript/native/bin/tsc'),
       '-p',
       join(consumer, 'tsconfig.json')
     ])

@@ -1,6 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { expect, it, vi } from 'vitest'
@@ -11,8 +10,8 @@ import { findConfigFile } from '../../src/config/resolver.js'
 
 vi.unmock('@xec-sh/kit')
 
-const tsc = createRequire(import.meta.url).resolve('typescript/bin/tsc')
 const modules = resolve(import.meta.dirname, '../../../../node_modules')
+const tsc = join(modules, '@typescript/native/bin/tsc')
 
 it.each(['sqlite', 'postgres', 'mysql'])('compiles the generated %s starter', async dialect => {
   const cwd = mkdtempSync(join(tmpdir(), 'kysera-init-'))

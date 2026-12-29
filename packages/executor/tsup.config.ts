@@ -9,7 +9,8 @@ export default defineConfig({
   clean: true,
   minify: true,
   treeshake: true,
-  external: ['kysely'],
+  removeNodeProtocol: false, // Keep node: imports valid in Deno.
+  external: ['kysely', 'node:async_hooks'],
   target: 'esnext',
   platform: 'neutral',
   tsconfig: './tsconfig.build.json'

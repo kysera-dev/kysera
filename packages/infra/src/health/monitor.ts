@@ -77,6 +77,10 @@ export class HealthMonitor<DB = unknown> implements Disposable {
   private intervalId: ReturnType<typeof setInterval> | undefined
   private lastCheck?: HealthCheckResult
   private checkInFlight = false
+  private generation = 0
+  // Manual and scheduled probes share one publication order. Wall-clock
+  // timestamps can tie, and a slow response can arrive after a newer one.
+  private latestProbe = 0
   private readonly pool: MetricsPool | undefined
   private readonly intervalMs: number
   private readonly logger: KyseraLogger
@@ -104,13 +108,15 @@ export class HealthMonitor<DB = unknown> implements Disposable {
    * @param onCheck - Optional callback for each health check result
    */
   start(onCheck?: HealthCheckCallback): void {
-    if (this.intervalId) {
+    if (this.isRunning()) {
       return // Already running
     }
 
     this.logger.debug(`Starting health monitor with ${this.intervalMs.toString()}ms interval`)
 
+    const generation = this.generation
     const check = async (): Promise<void> => {
+      if (generation !== this.generation) return
       // In-flight guard: when a check outlives the interval (slow/hung DB),
       // skip the tick instead of stacking overlapping checks
       if (this.checkInFlight) {
@@ -118,33 +124,42 @@ export class HealthMonitor<DB = unknown> implements Disposable {
         return
       }
       this.checkInFlight = true
+      const probe = ++this.latestProbe
+      let result: HealthCheckResult
       try {
-        this.lastCheck = await checkDatabaseHealth(this.db, this.pool)
-
-        if (this.lastCheck.status !== 'healthy') {
-          this.logger.warn(`Health check status: ${this.lastCheck.status}`)
-        }
-
-        onCheck?.(this.lastCheck)
+        result = await checkDatabaseHealth(this.db, this.pool)
       } catch (error) {
+        if (probe !== this.latestProbe) return
         this.logger.error('Health check failed:', error)
-        // Create an error result for callback
-        const errorResult: HealthCheckResult = {
+        const message = error instanceof Error ? error.message : String(error)
+        result = {
           status: 'unhealthy',
-          checks: [
-            {
-              name: 'Database Connection',
-              status: 'unhealthy',
-              message: error instanceof Error ? error.message : String(error)
-            }
-          ],
-          errors: [error instanceof Error ? error.message : String(error)],
+          checks: [{ name: 'Database Connection', status: 'unhealthy', message }],
+          errors: [message],
           timestamp: new Date()
         }
-        this.lastCheck = errorResult
-        onCheck?.(errorResult)
       } finally {
         this.checkInFlight = false
+      }
+
+      if (probe !== this.latestProbe) return
+      this.lastCheck = result
+      if (result.status !== 'healthy') {
+        this.logger.warn(`Health check status: ${result.status}`)
+      }
+
+      // A failing observer is not a failed database probe. Never notify it
+      // twice or block the next probe on an asynchronous observer.
+      if (onCheck) {
+        const notify: (value: HealthCheckResult) => unknown = onCheck
+        const report = (error: unknown): void => {
+          this.logger.error('Health check callback failed:', error)
+        }
+        try {
+          void Promise.resolve(notify(result)).catch(report)
+        } catch (error) {
+          report(error)
+        }
       }
     }
 
@@ -167,8 +182,11 @@ export class HealthMonitor<DB = unknown> implements Disposable {
    * Stops periodic health checks. Safe to call multiple times.
    */
   stop(): void {
+    // checkNow() can also be in flight without a running interval.
+    this.latestProbe++
     if (this.intervalId !== undefined) {
       this.logger.debug('Stopping health monitor')
+      this.generation++
       clearInterval(this.intervalId)
       this.intervalId = undefined
     }
@@ -223,12 +241,15 @@ export class HealthMonitor<DB = unknown> implements Disposable {
   /**
    * Perform an immediate health check.
    *
-   * Runs a health check outside the regular interval.
+   * Runs a health check outside the regular interval. Returns this probe's
+   * own result even if a newer probe or stop() supersedes it for publication.
    *
    * @returns Health check result
    */
   async checkNow(): Promise<HealthCheckResult> {
-    this.lastCheck = await checkDatabaseHealth(this.db, this.pool)
-    return this.lastCheck
+    const probe = ++this.latestProbe
+    const result = await checkDatabaseHealth(this.db, this.pool)
+    if (probe === this.latestProbe) this.lastCheck = result
+    return result
   }
 }

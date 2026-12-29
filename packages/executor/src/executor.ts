@@ -56,6 +56,7 @@
  * as an escape hatch when identity matters.
  */
 
+import { AsyncLocalStorage } from 'node:async_hooks'
 import type {
   AccessMode,
   ConnectionBuilder,
@@ -534,6 +535,17 @@ const NO_INTERCEPTORS: readonly Plugin[] = Object.freeze([])
 // Marker-only executors expose configured plugins even when interception is disabled.
 const ACTIVE_CHAIN = Symbol('kysera.activeChain')
 const DERIVE_METADATA = Symbol.for('@kysera/executor.deriveMetadata')
+const PLUGIN_LIFETIME = Symbol.for('@kysera/executor.pluginLifetime')
+
+// One initialization owns one shutdown, shared by every derived view.
+interface PluginLifetime {
+  destruction?: Promise<void>
+  inCleanupChain?: () => boolean
+}
+
+// Scope by async call chain rather than by executor alone: independent callers
+// must still join the shutdown. Store tokens, not references to databases.
+const cleanupChain = new AsyncLocalStorage<readonly symbol[]>()
 
 /** Maximum size for LRU caches to prevent unbounded growth */
 const MAX_CACHE_SIZE = 100
@@ -742,7 +754,8 @@ function createProxy<DB>(
   configuredPlugins: readonly Plugin[],
   currentSchema?: string,
   baseMetadata?: Readonly<Record<string, unknown>>,
-  cteNames?: ReadonlySet<string>
+  cteNames?: ReadonlySet<string>,
+  lifetime: PluginLifetime = {}
 ): KyseraExecutor<DB> {
   // The exposed chain must continue to describe this proxy's interceptors
   // if a caller edits its registration array. Derived executors share it.
@@ -767,7 +780,8 @@ function createProxy<DB>(
       allPlugins,
       change && 'schema' in change ? change.schema : currentSchema,
       baseMetadata,
-      change && 'cteName' in change ? new Set([...(cteNames ?? []), change.cteName]) : cteNames
+      change && 'cteName' in change ? new Set([...(cteNames ?? []), change.cteName]) : cteNames,
+      lifetime
     )
 
   const handler: ProxyHandler<Kysely<DB>> = {
@@ -781,12 +795,21 @@ function createProxy<DB>(
       // Fast path: marker properties (O(1) checks)
       if (prop === '__kysera') return true
       if (prop === ACTIVE_CHAIN) return interceptors !== NO_INTERCEPTORS || allPlugins.length === 0
+      if (prop === PLUGIN_LIFETIME) return lifetime
       if (prop === '__plugins') return allPlugins
       if (prop === '__rawDb') return target
       if (prop === '__schema') return currentSchema
       if (prop === DERIVE_METADATA) {
         return (metadata: Readonly<Record<string, unknown>>) =>
-          createProxy(target, interceptors, allPlugins, currentSchema, { ...baseMetadata, ...metadata }, cteNames)
+          createProxy(
+            target,
+            interceptors,
+            allPlugins,
+            currentSchema,
+            { ...baseMetadata, ...metadata },
+            cteNames,
+            lifetime
+          )
       }
 
       // fn is a callable module. Binding it would discard countAll, sum, etc.
@@ -896,6 +919,7 @@ export async function createExecutor<DB>(
         'INITIALIZATION_FAILED',
         { pluginName: plugin.name }
       )
+      failure.cause = error
       try {
         await destroyPlugins(sorted.slice(0, index))
       } catch (cleanup) {
@@ -1120,7 +1144,10 @@ export function getRawDb<DB>(executor: Kysely<DB>): Kysely<DB> {
 }
 
 /**
- * Destroy executor and call onDestroy for all plugins
+ * Destroy executor and call onDestroy for all plugins.
+ * Concurrent and later calls on the same executor or its derived views
+ * share the original shutdown result, including any cleanup failures.
+ * A hook reentering its own shutdown returns immediately to avoid self-wait.
  *
  * @param executor - KyseraExecutor instance to destroy
  *
@@ -1133,7 +1160,27 @@ export function getRawDb<DB>(executor: Kysely<DB>): Kysely<DB> {
  * ```
  */
 export async function destroyExecutor<DB>(executor: KyseraExecutor<DB>): Promise<void> {
-  await destroyPlugins(executor.__plugins)
+  const lifetime = Reflect.get(executor, PLUGIN_LIFETIME) as PluginLifetime | undefined
+  // An executor from an older package version exposes only its plugin list.
+  if (!lifetime) {
+    await destroyPlugins(executor.__plugins)
+    return
+  }
+  if (lifetime.inCleanupChain?.()) return
+  // Publish the operation before any user hook can run. Keep the check on
+  // the shared lifetime so another copy of this package can join the chain.
+  lifetime.destruction ??= Promise.resolve().then(async () => {
+    const token = Symbol()
+    const chain = [...(cleanupChain.getStore() ?? []), token]
+    lifetime.inCleanupChain = () => cleanupChain.getStore()?.includes(token) === true
+    try {
+      await cleanupChain.run(chain, () => destroyPlugins(executor.__plugins))
+    } finally {
+      // A task scheduled by a hook may outlive the shutdown itself.
+      delete lifetime.inCleanupChain
+    }
+  })
+  await lifetime.destruction
 }
 
 async function destroyPlugins(plugins: readonly Plugin[]): Promise<void> {
@@ -1155,6 +1202,9 @@ async function destroyPlugins(plugins: readonly Plugin[]): Promise<void> {
   // If any plugins failed to destroy, throw aggregate error
   if (errors.length > 0) {
     const messages = errors.map(e => `${e.plugin}: ${e.error instanceof Error ? e.error.message : String(e.error)}`)
-    throw new Error(`Failed to destroy ${String(errors.length)} plugin(s): ${messages.join('; ')}`)
+    throw new AggregateError(
+      errors.map(e => e.error),
+      `Failed to destroy ${String(errors.length)} plugin(s): ${messages.join('; ')}`
+    )
   }
 }
