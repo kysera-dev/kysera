@@ -33,8 +33,10 @@ async function expectEmbeddedTypefaces(page: import('@playwright/test').Page, co
     await document.fonts.ready;
     const facesInSheets = Array.from(document.styleSheets).flatMap(sheet => Array.from(sheet.cssRules))
       .filter((rule): rule is CSSFontFaceRule => rule instanceof CSSFontFaceRule);
-    const samples = glyphs.map(glyph => ({ family: 'Inter Variable', weight: '100 900', glyph }));
-    samples.push({ family: 'JetBrains Mono Variable', weight: '100 800', glyph: 'K' });
+    const samples = glyphs.flatMap(glyph => [
+      { family: 'Inter Variable', weight: '100 900', glyph },
+      { family: 'JetBrains Mono Variable', weight: '100 800', glyph },
+    ]);
     const faces = samples.map(({ family, weight, glyph }) => {
       const rules = facesInSheets.filter(rule => rule.style.fontFamily.replace(/["']/g, '') === family &&
         rule.style.fontWeight === weight && rule.style.fontStyle === 'normal');
