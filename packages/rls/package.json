@@ -21,6 +21,7 @@
   },
   "files": [
     "dist",
+    "!**/*.tsbuildinfo",
     "src"
   ],
   "scripts": {

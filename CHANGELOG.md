@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Share one shutdown operation between signals and manual calls on the same controller.
 - Support cancellation during retry delays and await asynchronous `onRetry` hooks. A rejected hook stops retries. Cancelling a transaction retry lets the active transaction complete.
 - Generate TypeScript starters with the native compiler and verify the packed CLI declarations with TypeScript 7.
+- Exclude TypeScript incremental state from published packages, including archives packed after a type check.
 - Add documentation in 16 languages and keep the selected theme, navigation position and fonts stable during page loads.
 
 ## [0.10.7] - 2026-12-26

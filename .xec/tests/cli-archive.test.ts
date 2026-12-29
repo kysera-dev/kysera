@@ -9,7 +9,7 @@ import {
   releaseCommand,
   type ReleaseCommand
 } from '@xec-sh/ops/release'
-import { verifyCliArchive } from '../lib/cli-archive.ts'
+import { verifyPackageArchive } from '../lib/cli-archive.ts'
 
 const workspace = resolve(import.meta.dirname, '../..')
 const identity = { name: '@kysera/cli', version: '1.2.3' }
@@ -20,8 +20,25 @@ test('CLI acceptance ignores other packages and rejects cancellation before invo
     throw new Error('Unexpected command')
   }
   const context = { workspace, artifact, manifest: identity, files: new Set<string>(), run }
-  await verifyCliArchive({ ...context, artifact: { ...artifact, name: '@kysera/core' } })
-  await assert.rejects(verifyCliArchive({ ...context, signal: AbortSignal.abort() }), /abort/i)
+  await verifyPackageArchive({ ...context, artifact: { ...artifact, name: '@kysera/core' } })
+  await assert.rejects(verifyPackageArchive({ ...context, signal: AbortSignal.abort() }), /abort/i)
+})
+
+test('package acceptance rejects incremental build state in every archive before CLI checks', async () => {
+  const run: ReleaseCommand = () => {
+    throw new Error('Unexpected command')
+  }
+  for (const [name, path] of [
+    ['@kysera/core', 'dist/packages/core/tsconfig.tsbuildinfo'],
+    ['@kysera/cli', 'dist/tsconfig.tsbuildinfo']
+  ] as const) {
+    const manifest = { ...identity, name }
+    const artifact = { ...manifest, file: 'absent', integrity: '' }
+    const files = new Set(['dist/index.d.ts', path])
+    await assert.rejects(verifyPackageArchive({ workspace, artifact, manifest, files, run }), {
+      message: `${name}: unexpected build metadata ${path}`
+    })
+  }
 })
 
 test('Xec checks the packed executable, import listeners and declarations in an isolated consumer', async () => {
@@ -55,7 +72,7 @@ test('Xec checks the packed executable, import listeners and declarations in an 
     await releaseCommand(root, 'tar', ['-czf', 'pkg.tgz', 'package'])
     const artifact = { ...identity, file, integrity: artifactIntegrity(await readFile(file)) }
     const inspected = await inspectPackedPackage(workspace, file, artifact)
-    await verifyCliArchive({ workspace, artifact, run, ...inspected })
+    await verifyPackageArchive({ workspace, artifact, run, ...inspected })
   }
   try {
     const completions = join(pkg, 'scripts/completions')
@@ -95,7 +112,7 @@ test('Xec checks the packed executable, import listeners and declarations in an 
     await assert.rejects(verify(), /Invalid package path/)
     await rm(injected, { recursive: true })
     await assert.rejects(
-      verifyCliArchive({
+      verifyPackageArchive({
         workspace,
         run,
         ...(await inspectPackedPackage(workspace, file, identity)),

@@ -17,6 +17,7 @@
   },
   "files": [
     "dist",
+    "!**/*.tsbuildinfo",
     "templates",
     "scripts/completions/kysera.bash",
     "scripts/completions/kysera.zsh",

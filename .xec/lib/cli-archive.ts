@@ -33,7 +33,7 @@ const consumerTypes = `
 `
 
 /** Exercise the public entry points of the actual candidate, never a workspace build in their place. */
-export const verifyCliArchive: NonNullable<PrepareReleaseOptions['verifyArtifact']> = async ({
+export const verifyPackageArchive: NonNullable<PrepareReleaseOptions['verifyArtifact']> = async ({
   workspace,
   artifact,
   manifest,
@@ -42,6 +42,10 @@ export const verifyCliArchive: NonNullable<PrepareReleaseOptions['verifyArtifact
   signal
 }) => {
   signal?.throwIfAborted()
+  // Composite typechecks can write incremental state inside an otherwise valid dist tree.
+  for (const path of files) {
+    assert.ok(!path.endsWith('.tsbuildinfo'), `${artifact.name}: unexpected build metadata ${path}`)
+  }
   if (artifact.name !== '@kysera/cli') return
   const consumer = await mkdtemp(join(tmpdir(), 'kysera-packed-cli-'))
   const invoke = async (exe: string, args: string[]): Promise<string> => {
