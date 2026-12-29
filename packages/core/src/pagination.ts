@@ -412,7 +412,7 @@ export async function paginate<DB, TB extends keyof DB, O>(
   // Resolve the count strategy. 'estimated' is PostgreSQL-only and needs a
   // resolvable single-table FROM plus usable planner statistics; every other
   // situation falls back to an exact COUNT (documented on PaginationCountMode).
-  let effectiveCount: PaginationCountMode = requestedCount
+  let effectiveCount = requestedCount
   let total: number | undefined
 
   if (requestedCount === 'estimated') {

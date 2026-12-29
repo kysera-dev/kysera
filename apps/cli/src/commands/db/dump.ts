@@ -344,7 +344,7 @@ function generateCreateTableSql(tableInfo: TableInfo, dialect: string): string {
   lines.push(`CREATE TABLE "${tableInfo.name}" (`)
 
   // Columns
-  const columnDefs = tableInfo.columns.map((col: TableColumn) => {
+  const columnDefs = tableInfo.columns.map(col => {
     let def = `  "${col.name}" ${mapDataTypeToSql(col.dataType, dialect)}`
 
     if (col.isPrimaryKey && dialect !== 'sqlite') {
@@ -376,7 +376,7 @@ function generateCreateTableSql(tableInfo: TableInfo, dialect: string): string {
 
   // Primary key constraint (if multi-column)
   if (tableInfo.primaryKey && tableInfo.primaryKey.length > 1) {
-    const pkColumns = tableInfo.primaryKey.map((c: string) => `"${c}"`).join(', ')
+    const pkColumns = tableInfo.primaryKey.map(c => `"${c}"`).join(', ')
     lines[lines.length - 1] += ','
     lines.push(`  PRIMARY KEY (${pkColumns})`)
   }
@@ -397,7 +397,7 @@ function generateCreateTableSql(tableInfo: TableInfo, dialect: string): string {
 
 function generateCreateIndexSql(tableName: string, index: TableIndex): string {
   const unique = index.isUnique ? 'UNIQUE ' : ''
-  const columns = index.columns.map((c: string) => `"${c}"`).join(', ')
+  const columns = index.columns.map(c => `"${c}"`).join(', ')
   return `CREATE ${unique}INDEX "${index.name}" ON "${tableName}" (${columns});`
 }
 

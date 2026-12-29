@@ -614,7 +614,5 @@ function formatStatus(status: Plugin['status']): string {
       return prism.gray('● Installed')
     case 'available':
       return prism.blue('◯ Available')
-    default:
-      return status
   }
 }

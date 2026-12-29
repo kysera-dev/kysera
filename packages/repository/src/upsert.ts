@@ -365,7 +365,7 @@ export async function atomicStatusTransition<DB, Table extends keyof DB & string
     set: (data: unknown) => AtomicUpdateQueryBuilder
   }
 
-  let query: AtomicUpdateQueryBuilder = (db.updateTable(table) as unknown as AtomicUpdateQuery).set(updateData)
+  let query = (db.updateTable(table) as unknown as AtomicUpdateQuery).set(updateData)
 
   // Apply WHERE conditions
   for (const [column, value] of Object.entries(where)) {
@@ -390,7 +390,7 @@ export async function atomicStatusTransition<DB, Table extends keyof DB & string
     where: (column: string, op: string, value: unknown) => RefetchQueryBuilder
     executeTakeFirst: () => Promise<unknown>
   }
-  let refetch: RefetchQueryBuilder = (db.selectFrom(table) as unknown as { selectAll: () => RefetchQueryBuilder }).selectAll()
+  let refetch = (db.selectFrom(table) as unknown as { selectAll: () => RefetchQueryBuilder }).selectAll()
   for (const [column, value] of Object.entries(where)) {
     refetch = refetch.where(column, '=', value)
   }

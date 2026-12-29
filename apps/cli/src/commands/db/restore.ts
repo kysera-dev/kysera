@@ -133,7 +133,7 @@ async function restoreFromJson(
           await trx.deleteFrom(tableName).execute()
         }
 
-        const rows: unknown[] = table.data
+        const rows = table.data
         const batchSize = 100
         for (let i = 0; i < rows.length; i += batchSize) {
           const batch = rows.slice(i, i + batchSize) as Record<string, unknown>[]

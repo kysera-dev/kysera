@@ -862,13 +862,13 @@ export function createTableOperations<DB, TableName extends keyof DB & string>(
           const columns = extractColumns(where)
           validateConditions(Object.fromEntries(columns.map(c => [c, true])), pkConfig)
 
-          query = query.where((eb: ExpressionBuilder<DB, TableName>) =>
+          query = query.where(eb =>
             applyWhereClause(eb, where as Record<string, unknown>)
           )
         } else {
           // Simple equality - use inline where (NULL needs IS, see buildDynamicWhere)
           for (const [key, value] of Object.entries(where)) {
-            query = query.where((eb: ExpressionBuilder<DB, TableName>) =>
+            query = query.where(eb =>
               value === null
                 ? eb(key as never, 'is', null as never)
                 : eb(key as never, '=', value as never)

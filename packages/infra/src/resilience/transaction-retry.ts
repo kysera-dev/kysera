@@ -80,7 +80,7 @@ function matchesSerializationCode(error: object): boolean {
  */
 export function isSerializationError(error: unknown): boolean {
   if (retryBlocked(error)) return false
-  let current: unknown = error
+  let current = error
   for (let depth = 0; depth < 5; depth++) {
     if (current === null || current === undefined || typeof current !== 'object') {
       return false

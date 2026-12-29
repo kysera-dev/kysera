@@ -1571,7 +1571,7 @@ function parseAuditLogEntries(logs: unknown[], logger: KyseraLogger): ParsedAudi
     return []
   }
 
-  return logs.map((log: unknown) => {
+  return logs.map(log => {
     const auditLog = log as AuditLogEntry
     return {
       ...auditLog,
