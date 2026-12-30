@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## [0.10.8] - 2026-12-30
+
 - Run plugin cleanup once across an executor and its derived views. Concurrent callers share the outcome, and a plugin can safely await shutdown of its own executor.
 - Release savepoints after nested rollbacks on supported dialects. Preserve the original transaction error if a rollback callback or logger fails.
 - Prevent stale health checks from overwriting newer results after overlapping probes or a monitor restart. Cancel pending connection acquisition when the health check times out.
